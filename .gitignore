@@ -1,0 +1,11 @@
+# Book text is copyrighted — never commit
+cudabook-fulltext.txt
+cudabook.pdf
+*.pdf
+
+# OS
+.DS_Store
+
+# Editors
+.vscode/
+.idea/

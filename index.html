@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GPU Explorer — from CUDA to the runner</title>
+<link rel="stylesheet" href="assets/style.css">
+<style>
+  /* ---------- page-specific ---------- */
+  .journey { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+  .jnode {
+    flex: 1 1 120px; min-width: 118px; cursor: pointer;
+    border: 1px solid var(--line); background: var(--panel); border-radius: 12px;
+    padding: 12px 12px 10px; position: relative; transition: .18s; text-decoration: none; color: var(--ink);
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .jnode:hover { border-color: var(--green); transform: translateY(-3px); text-decoration: none; }
+  .jnode .n { font-family: var(--mono); font-size: 10.5px; color: var(--faint); }
+  .jnode .t { font-weight: 700; font-size: 13px; line-height: 1.25; }
+  .jnode .d { font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+  .jnode .pg { font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+  .jnode:hover .pg { color: var(--green); }
+
+  /* ---------- the big map ---------- */
+  .map-wrap { position: relative; }
+  svg.gpumap { width: 100%; height: auto; display: block; }
+  .gpumap text { font-family: var(--font); }
+  .gpumap .mono-t { font-family: var(--mono); }
+  .zone { cursor: pointer; transition: filter .15s, opacity .15s; }
+  .zone:hover { filter: brightness(1.35) drop-shadow(0 0 6px rgba(118,185,0,.35)); }
+  .zone.dim-others:hover { /* handled via JS */ }
+  .flowline { stroke-dasharray: 6 7; animation: dashmove 1.6s linear infinite; }
+  @keyframes dashmove { to { stroke-dashoffset: -26; } }
+  @media (prefers-reduced-motion: reduce) { .flowline { animation: none; } }
+  .map-caption { font-size: 13px; color: var(--muted); margin-top: 10px; }
+
+  /* ---------- software vs hardware mapping ---------- */
+  .mirror { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; }
+  @media (max-width: 760px) { .mirror { grid-template-columns: 1fr; } }
+  .mirror h3 { text-align: center; }
+  .mlist { display: flex; flex-direction: column; gap: 8px; }
+  .mitem {
+    border: 1px solid var(--line); border-radius: 10px; background: var(--panel);
+    padding: 10px 14px; cursor: default; transition: .15s; display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  }
+  .mitem .mi-t { font-weight: 700; font-size: 14.5px; }
+  .mitem .mi-s { font-size: 12px; color: var(--faint); }
+  .mitem.lit { border-color: var(--green); background: rgba(118,185,0,.07); }
+  .mitem.lit .mi-s { color: var(--muted); }
+  .mitem.hw .mi-t::before { content: "⚙ "; }
+  .mitem.sw .mi-t::before { content: "❏ "; }
+  .mirror-caption {
+    grid-column: 1 / -1; text-align: center; min-height: 52px;
+    border: 1px dashed var(--line); border-radius: 12px; padding: 12px 18px;
+    color: var(--muted); font-size: 14.5px; background: rgba(0,0,0,.15);
+  }
+  .mirror-caption b { color: var(--cyan); }
+
+  .stat-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; }
+</style>
+</head>
+<body data-page="index">
+
+<div class="wrap">
+
+  <header class="hero">
+    <p class="eyebrow">An interactive field guide</p>
+    <h1>GPU Explorer</h1>
+    <p class="lead">
+      You write <code>kernel&lt;&lt;&lt;grid, block&gt;&gt;&gt;(...)</code> and press Enter.
+      A billion transistors light up. This site walks <strong>every layer in between</strong> —
+      the CUDA programming model, the silicon it runs on, and the engine room that connects them —
+      with simulations you can play, step, and break.
+    </p>
+    <div class="tag-row">
+      <span class="badge green">▶ playable simulations</span>
+      <span class="badge">▦ clickable diagrams</span>
+      <span class="badge amber">✓ grounded in Kirk &amp; Hwu</span>
+      <span class="badge violet">100% offline · vanilla JS</span>
+    </div>
+  </header>
+
+  <!-- ============ THE JOURNEY: CUDA to the runner ============ -->
+  <section>
+    <p class="eyebrow">The whole story</p>
+    <h2 class="section-title">From a line of CUDA to the runner</h2>
+    <p class="lead">Ten stages between your keyboard and switching transistors. Click any stage to open its chapter.</p>
+    <div class="journey">
+      <a class="jnode" href="software.html"><span class="n">01</span><span class="t">Write <span class="mono">.cu</span></span><span class="d">ANSI C + CUDA extensions, host &amp; device code in one file</span><span class="pg green">Software</span></a>
+      <a class="jnode" href="software.html"><span class="n">02</span><span class="t">nvcc compiles</span><span class="d">splits host code → CPU binary; device code → PTX → SASS</span><span class="pg green">Software</span></a>
+      <a class="jnode" href="software.html"><span class="n">03</span><span class="t">Driver loads</span><span class="d">kernel binary lands in GPU memory, ready to launch</span><span class="pg green">Software</span></a>
+      <a class="jnode" href="software.html"><span class="n">04</span><span class="t">Launch <span class="mono">&lt;&lt;&lt;&gt;&gt;&gt;</span></span><span class="d">cudaMemcpy H2D, then grid &amp; block dims fly to the GPU</span><span class="pg green">Software</span></a>
+      <a class="jnode" href="execution.html"><span class="n">05</span><span class="t">Blocks → SMs</span><span class="d">blocks distributed to streaming multiprocessors, any order</span><span class="pg magenta">Execution</span></a>
+      <a class="jnode" href="execution.html"><span class="n">06</span><span class="t">Warps born</span><span class="d">hardware chops each block into 32-thread warps</span><span class="pg magenta">Execution</span></a>
+      <a class="jnode" href="execution.html"><span class="n">07</span><span class="t">Scheduler issues</span><span class="d">warp schedulers feed instructions, stall-free switching</span><span class="pg magenta">Execution</span></a>
+      <a class="jnode" href="hardware.html"><span class="n">08</span><span class="t">Cores compute</span><span class="d">CUDA cores, tensor cores, SFUs execute in lockstep lanes</span><span class="pg green">Hardware</span></a>
+      <a class="jnode" href="memory.html"><span class="n">09</span><span class="t">Memory feeds</span><span class="d">registers → shared → L2 → DRAM; coalescing decides speed</span><span class="pg">Memory</span></a>
+      <a class="jnode" href="matmul.html"><span class="n">10</span><span class="t">Results return</span><span class="d">kernel retires, cudaMemcpy D2H brings C home</span><span class="pg amber">MatMul</span></a>
+    </div>
+    <div class="float-note note-tip"><span class="ico">🧭</span><p><strong>New here?</strong> Read in order: Software → Hardware → Execution → Memory → MatMul. Or dive anywhere — every page is self-contained and cross-linked.</p></div>
+  </section>
+
+  <hr class="sep">
+
+  <!-- ============ THE MAP OF EVERYTHING ============ -->
+  <section>
+    <p class="eyebrow">The map of everything</p>
+    <h2 class="section-title">One picture: software stacked on silicon</h2>
+    <p class="lead">The whole machine, host to DRAM, with the CUDA software hierarchy floating where it actually lands. Hover to explore, click a zone to jump to its chapter.</p>
+
+    <div class="sim">
+      <div class="sim-head"><span class="badge green">interactive</span><span class="t">The GPU, un-zipped</span></div>
+      <div class="sim-stage map-wrap">
+        <svg class="gpumap" viewBox="0 0 1160 660" role="img" aria-label="Full GPU map from CUDA software to silicon">
+          <defs>
+            <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0,0 L10,5 L0,10 z" fill="#5b6b80"/>
+            </marker>
+            <linearGradient id="smfill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#121a26"/><stop offset="1" stop-color="#0d141d"/>
+            </linearGradient>
+          </defs>
+
+          <!-- ================= HOST ================= -->
+          <a class="zone" href="software.html">
+            <title>HOST — your CPU. Runs main(), calls cudaMalloc / cudaMemcpy, launches kernels.</title>
+            <rect x="18" y="200" width="160" height="170" rx="14" fill="#10161f" stroke="#a78bfa" stroke-width="1.6"/>
+            <text x="98" y="226" text-anchor="middle" fill="#a78bfa" font-size="13" font-weight="800">HOST · CPU</text>
+            <rect x="36" y="240" width="30" height="30" rx="5" fill="none" stroke="#5b6b80"/>
+            <rect x="74" y="240" width="30" height="30" rx="5" fill="none" stroke="#5b6b80"/>
+            <rect x="112" y="240" width="30" height="30" rx="5" fill="none" stroke="#5b6b80"/>
+            <rect x="36" y="282" width="30" height="30" rx="5" fill="none" stroke="#5b6b80"/>
+            <rect x="74" y="282" width="30" height="30" rx="5" fill="none" stroke="#5b6b80"/>
+            <rect x="112" y="282" width="30" height="30" rx="5" fill="none" stroke="#5b6b80"/>
+            <text x="98" y="336" text-anchor="middle" fill="#8fa0b5" font-size="11">runs main()</text>
+            <text x="98" y="352" text-anchor="middle" fill="#8fa0b5" font-size="11">orchestrates everything</text>
+          </a>
+          <rect x="34" y="150" width="128" height="34" rx="7" fill="#0c1220" stroke="#2a3550"/>
+          <text x="98" y="171" text-anchor="middle" fill="#8fa0b5" font-size="11">system DRAM</text>
+
+          <!-- bus -->
+          <line class="flowline" x1="178" y1="285" x2="252" y2="285" stroke="#5b6b80" stroke-width="2.5" marker-end="url(#arr)"/>
+          <text x="215" y="272" text-anchor="middle" fill="#8fa0b5" font-size="11" font-weight="700">PCIe / NVLink</text>
+
+          <!-- ================= GPU BOUNDARY ================= -->
+          <rect x="252" y="34" width="892" height="592" rx="18" fill="#0a0f16" stroke="#76b900" stroke-width="1.8"/>
+          <text x="272" y="62" fill="#76b900" font-size="14" font-weight="800">GPU · THE DEVICE</text>
+          <text x="1124" y="62" text-anchor="end" fill="#5b6b80" font-size="11">a city of SMs</text>
+
+          <!-- copy engines / front end -->
+          <a class="zone" href="software.html">
+            <title>Front end + copy engines: receive launch commands, shuffle data H↔D without touching cores.</title>
+            <rect x="272" y="78" width="240" height="44" rx="9" fill="#10161f" stroke="#35d0ff" stroke-width="1.4"/>
+            <text x="392" y="98" text-anchor="middle" fill="#35d0ff" font-size="11.5" font-weight="700">front end · copy engines</text>
+            <text x="392" y="112" text-anchor="middle" fill="#5b6b80" font-size="10">DMA for cudaMemcpy</text>
+          </a>
+
+          <!-- SOFTWARE OVERLAY (floating panel) -->
+          <a class="zone" href="software.html">
+            <title>The software hierarchy you declare: grid → blocks → threads. Warps are carved out later BY the hardware.</title>
+            <rect x="680" y="78" width="440" height="112" rx="12" fill="rgba(167,139,250,0.06)" stroke="#a78bfa" stroke-dasharray="7 6" stroke-width="1.5"/>
+            <text x="700" y="100" fill="#a78bfa" font-size="12" font-weight="800">SOFTWARE VIEW — what you declare</text>
+            <rect x="700" y="112" width="120" height="26" rx="6" fill="rgba(167,139,250,0.15)" stroke="#a78bfa"/>
+            <text x="760" y="129" text-anchor="middle" fill="#e8eef7" font-size="11">Grid 10×10</text>
+            <rect x="836" y="112" width="86" height="26" rx="6" fill="rgba(167,139,250,0.12)" stroke="#a78bfa"/>
+            <text x="879" y="129" text-anchor="middle" fill="#e8eef7" font-size="11">Block 100</text>
+            <rect x="938" y="112" width="74" height="26" rx="6" fill="rgba(255,77,158,0.14)" stroke="#ff4d9e"/>
+            <text x="975" y="129" text-anchor="middle" fill="#e8eef7" font-size="11">Warps ~3</text>
+            <rect x="1028" y="112" width="74" height="26" rx="6" fill="rgba(118,185,0,0.14)" stroke="#76b900"/>
+            <text x="1065" y="129" text-anchor="middle" fill="#e8eef7" font-size="11">Threads</text>
+            <text x="700" y="160" fill="#8fa0b5" font-size="10.5">grid = all blocks of one launch · block = team that shares memory &amp; syncs</text>
+            <text x="700" y="175" fill="#8fa0b5" font-size="10.5">warp = 32 consecutive threads, made by HARDWARE (you never declare it)</text>
+          </a>
+
+          <!-- GPC column -->
+          <a class="zone" href="hardware.html">
+            <title>GPC — General Processing Cluster: a small neighborhood of SMs plus raster engines (a graphics relic!).</title>
+            <rect x="272" y="140" width="240" height="212" rx="12" fill="url(#smfill)" stroke="#1f2a3a" stroke-width="1.5"/>
+            <text x="288" y="162" fill="#e8eef7" font-size="12" font-weight="800">GPC 0</text>
+            <rect x="288" y="174" width="100" height="76" rx="8" fill="#10161f" stroke="#76b900"/>
+            <text x="338" y="198" text-anchor="middle" fill="#76b900" font-size="11" font-weight="700">SM 0.0</text>
+            <rect x="300" y="210" width="18" height="14" rx="3" fill="#76b900" opacity=".8"/>
+            <rect x="322" y="210" width="18" height="14" rx="3" fill="#76b900" opacity=".55"/>
+            <rect x="344" y="210" width="18" height="14" rx="3" fill="#76b900" opacity=".8"/>
+            <rect x="366" y="210" width="18" height="14" rx="3" fill="#76b900" opacity=".55"/>
+            <rect x="300" y="228" width="18" height="14" rx="3" fill="#35d0ff" opacity=".6"/>
+            <rect x="322" y="228" width="18" height="14" rx="3" fill="#ffb454" opacity=".7"/>
+            <rect x="344" y="228" width="18" height="14" rx="3" fill="#35d0ff" opacity=".6"/>
+            <rect x="366" y="228" width="18" height="14" rx="3" fill="#ffb454" opacity=".7"/>
+            <rect x="398" y="174" width="100" height="76" rx="8" fill="#10161f" stroke="#76b900"/>
+            <text x="448" y="198" text-anchor="middle" fill="#76b900" font-size="11" font-weight="700">SM 0.1</text>
+            <rect x="410" y="210" width="18" height="14" rx="3" fill="#76b900" opacity=".55"/>
+            <rect x="432" y="210" width="18" height="14" rx="3" fill="#76b900" opacity=".8"/>
+            <rect x="454" y="210" width="18" height="14" rx="3" fill="#76b900" opacity=".55"/>
+            <rect x="476" y="210" width="18" height="14" rx="3" fill="#76b900" opacity=".8"/>
+            <rect x="410" y="228" width="18" height="14" rx="3" fill="#ffb454" opacity=".7"/>
+            <rect x="432" y="228" width="18" height="14" rx="3" fill="#35d0ff" opacity=".6"/>
+            <rect x="454" y="228" width="18" height="14" rx="3" fill="#ffb454" opacity=".7"/>
+            <rect x="476" y="228" width="18" height="14" rx="3" fill="#35d0ff" opacity=".6"/>
+            <rect x="288" y="260" width="210" height="30" rx="7" fill="#0c1220" stroke="#2a3550"/>
+            <text x="393" y="279" text-anchor="middle" fill="#5b6b80" font-size="10.5">raster engine (graphics relic)</text>
+            <rect x="288" y="300" width="210" height="36" rx="7" fill="none" stroke="#1f2a3a" stroke-dasharray="5 5"/>
+            <text x="393" y="322" text-anchor="middle" fill="#5b6b80" font-size="10.5">more SMs…</text>
+          </a>
+          <a class="zone" href="hardware.html">
+            <title>Another GPC. A big GPU is many GPCs — a 132-SM H100 has 8 of them.</title>
+            <rect x="272" y="366" width="240" height="150" rx="12" fill="url(#smfill)" stroke="#1f2a3a" stroke-width="1.5"/>
+            <text x="288" y="388" fill="#e8eef7" font-size="12" font-weight="800">GPC 1</text>
+            <rect x="288" y="400" width="100" height="56" rx="8" fill="#10161f" stroke="#76b900"/>
+            <text x="338" y="424" text-anchor="middle" fill="#76b900" font-size="11" font-weight="700">SM 1.0</text>
+            <rect x="300" y="432" width="18" height="14" rx="3" fill="#76b900" opacity=".8"/>
+            <rect x="322" y="432" width="18" height="14" rx="3" fill="#76b900" opacity=".55"/>
+            <rect x="344" y="432" width="18" height="14" rx="3" fill="#76b900" opacity=".8"/>
+            <rect x="366" y="432" width="18" height="14" rx="3" fill="#76b900" opacity=".55"/>
+            <rect x="398" y="400" width="100" height="56" rx="8" fill="#10161f" stroke="#76b900"/>
+            <text x="448" y="424" text-anchor="middle" fill="#76b900" font-size="11" font-weight="700">SM 1.1</text>
+            <rect x="410" y="432" width="18" height="14" rx="3" fill="#76b900" opacity=".55"/>
+            <rect x="432" y="432" width="18" height="14" rx="3" fill="#76b900" opacity=".8"/>
+            <rect x="454" y="432" width="18" height="14" rx="3" fill="#76b900" opacity=".55"/>
+            <rect x="476" y="432" width="18" height="14" rx="3" fill="#76b900" opacity=".8"/>
+            <text x="393" y="490" text-anchor="middle" fill="#5b6b80" font-size="10.5">… ×8 GPCs on a flagship GPU</text>
+          </a>
+
+          <!-- blocks land arrow from software overlay to SMs -->
+          <path class="flowline" d="M 700 190 C 640 260, 560 300, 512 320" fill="none" stroke="#a78bfa" stroke-width="2" marker-end="url(#arr)"/>
+          <text x="640" y="262" fill="#a78bfa" font-size="10.5" font-weight="700">blocks land on SMs</text>
+
+          <!-- ================= EXPLODED SM ================= -->
+          <a class="zone" href="hardware.html">
+            <title>SM zoomed: warp schedulers pick ready warps; dispatch units issue; CUDA cores (green), tensor cores &amp; SFUs (amber), LD/ST (cyan) execute; register file + shared memory feed them.</title>
+            <rect x="540" y="140" width="330" height="376" rx="12" fill="url(#smfill)" stroke="#76b900" stroke-width="1.8"/>
+            <text x="556" y="164" fill="#e8eef7" font-size="12.5" font-weight="800">SM — streaming multiprocessor</text>
+            <text x="556" y="178" fill="#5b6b80" font-size="10.5">zoomed · one of ~100+ on a flagship</text>
+
+            <!-- schedulers -->
+            <rect x="556" y="190" width="148" height="34" rx="7" fill="rgba(255,77,158,0.12)" stroke="#ff4d9e"/>
+            <text x="630" y="211" text-anchor="middle" fill="#ff4d9e" font-size="10.5" font-weight="700">warp scheduler 0</text>
+            <rect x="712" y="190" width="148" height="34" rx="7" fill="rgba(255,77,158,0.12)" stroke="#ff4d9e"/>
+            <text x="786" y="211" text-anchor="middle" fill="#ff4d9e" font-size="10.5" font-weight="700">warp scheduler 1</text>
+
+            <!-- register file -->
+            <rect x="556" y="232" width="304" height="30" rx="7" fill="#0c1220" stroke="#35d0ff"/>
+            <text x="708" y="251" text-anchor="middle" fill="#35d0ff" font-size="10.5" font-weight="700">register file — private registers per thread (256 KB!)</text>
+
+            <!-- CUDA core grid -->
+            <g>
+              <rect x="556" y="274" width="200" height="120" rx="8" fill="#0c1220" stroke="#1f2a3a"/>
+              <text x="568" y="292" fill="#76b900" font-size="10.5" font-weight="700">CUDA cores (SPs) — FP32</text>
+              <g fill="#76b900">
+                <rect x="568" y="300" width="18" height="14" rx="3" opacity=".9"/><rect x="590" y="300" width="18" height="14" rx="3" opacity=".6"/><rect x="612" y="300" width="18" height="14" rx="3" opacity=".9"/><rect x="634" y="300" width="18" height="14" rx="3" opacity=".6"/><rect x="656" y="300" width="18" height="14" rx="3" opacity=".9"/><rect x="678" y="300" width="18" height="14" rx="3" opacity=".6"/><rect x="700" y="300" width="18" height="14" rx="3" opacity=".9"/><rect x="722" y="300" width="18" height="14" rx="3" opacity=".6"/>
+                <rect x="568" y="320" width="18" height="14" rx="3" opacity=".6"/><rect x="590" y="320" width="18" height="14" rx="3" opacity=".9"/><rect x="612" y="320" width="18" height="14" rx="3" opacity=".6"/><rect x="634" y="320" width="18" height="14" rx="3" opacity=".9"/><rect x="656" y="320" width="18" height="14" rx="3" opacity=".6"/><rect x="678" y="320" width="18" height="14" rx="3" opacity=".9"/><rect x="700" y="320" width="18" height="14" rx="3" opacity=".6"/><rect x="722" y="320" width="18" height="14" rx="3" opacity=".9"/>
+                <rect x="568" y="340" width="18" height="14" rx="3" opacity=".9"/><rect x="590" y="340" width="18" height="14" rx="3" opacity=".6"/><rect x="612" y="340" width="18" height="14" rx="3" opacity=".9"/><rect x="634" y="340" width="18" height="14" rx="3" opacity=".6"/><rect x="656" y="340" width="18" height="14" rx="3" opacity=".9"/><rect x="678" y="340" width="18" height="14" rx="3" opacity=".6"/><rect x="700" y="340" width="18" height="14" rx="3" opacity=".9"/><rect x="722" y="340" width="18" height="14" rx="3" opacity=".6"/>
+                <rect x="568" y="360" width="18" height="14" rx="3" opacity=".6"/><rect x="590" y="360" width="18" height="14" rx="3" opacity=".9"/><rect x="612" y="360" width="18" height="14" rx="3" opacity=".6"/><rect x="634" y="360" width="18" height="14" rx="3" opacity=".9"/><rect x="656" y="360" width="18" height="14" rx="3" opacity=".6"/><rect x="678" y="360" width="18" height="14" rx="3" opacity=".9"/><rect x="700" y="360" width="18" height="14" rx="3" opacity=".6"/><rect x="722" y="360" width="18" height="14" rx="3" opacity=".9"/>
+              </g>
+            </g>
+            <!-- tensor + SFU -->
+            <rect x="766" y="274" width="94" height="56" rx="8" fill="#0c1220" stroke="#ffb454"/>
+            <text x="813" y="292" text-anchor="middle" fill="#ffb454" font-size="10" font-weight="700">tensor cores</text>
+            <text x="813" y="305" text-anchor="middle" fill="#5b6b80" font-size="9">matrix MACs</text>
+            <text x="813" y="317" text-anchor="middle" fill="#5b6b80" font-size="9">Volta 2017+</text>
+            <rect x="766" y="338" width="94" height="56" rx="8" fill="#0c1220" stroke="#ffb454"/>
+            <text x="813" y="356" text-anchor="middle" fill="#ffb454" font-size="10" font-weight="700">SFUs</text>
+            <text x="813" y="369" text-anchor="middle" fill="#5b6b80" font-size="9">sin, rsqrt,</text>
+            <text x="813" y="381" text-anchor="middle" fill="#5b6b80" font-size="9">interpolation</text>
+
+            <!-- LD/ST + shared -->
+            <rect x="556" y="404" width="146" height="40" rx="7" fill="#0c1220" stroke="#35d0ff"/>
+            <text x="629" y="421" text-anchor="middle" fill="#35d0ff" font-size="10" font-weight="700">LD/ST units</text>
+            <text x="629" y="434" text-anchor="middle" fill="#5b6b80" font-size="9">address → memory</text>
+            <rect x="712" y="404" width="148" height="40" rx="7" fill="rgba(53,208,255,0.1)" stroke="#35d0ff"/>
+            <text x="786" y="421" text-anchor="middle" fill="#35d0ff" font-size="10" font-weight="700">shared memory / L1</text>
+            <text x="786" y="434" text-anchor="middle" fill="#5b6b80" font-size="9">per-block scratchpad</text>
+            <text x="556" y="468" fill="#5b6b80" font-size="10">…plus dispatch units, FP64, I/O ports</text>
+            <text x="556" y="484" fill="#5b6b80" font-size="10">hosts 8–32 blocks · 1000s of threads</text>
+            <text x="556" y="500" fill="#5b6b80" font-size="10">zero-overhead warp switching lives here</text>
+          </a>
+
+          <!-- warp pill arrow into scheduler -->
+          <path class="flowline" d="M 975 190 C 950 196, 920 200, 866 204" fill="none" stroke="#ff4d9e" stroke-width="2" marker-end="url(#arr)"/>
+          <text x="960" y="228" fill="#ff4d9e" font-size="10.5" font-weight="700">warps feed schedulers</text>
+
+          <!-- L2 -->
+          <a class="zone" href="memory.html">
+            <title>L2 cache — device-wide backstop between SMs and DRAM.</title>
+            <rect x="540" y="540" width="604" height="44" rx="9" fill="#10161f" stroke="#35d0ff" stroke-width="1.5"/>
+            <text x="842" y="560" text-anchor="middle" fill="#35d0ff" font-size="11.5" font-weight="700">L2 cache — device-wide, ~50 MB on H100</text>
+            <text x="842" y="574" text-anchor="middle" fill="#5b6b80" font-size="10">every SM shares this</text>
+          </a>
+
+          <!-- interconnect lines SM->L2 -->
+          <line class="flowline" x1="392" y1="516" x2="392" y2="540" stroke="#1f2a3a" stroke-width="3"/>
+          <line class="flowline" x1="700" y1="516" x2="700" y2="540" stroke="#1f2a3a" stroke-width="3"/>
+          <line class="flowline" x1="1000" y1="516" x2="1000" y2="540" stroke="#1f2a3a" stroke-width="3"/>
+
+          <!-- DRAM -->
+          <a class="zone" href="memory.html">
+            <title>DRAM / HBM — global memory. Huge, slow (400–800 cycles), off-chip.</title>
+            <rect x="272" y="540" width="240" height="44" rx="9" fill="#0c1220" stroke="#5b6b80"/>
+            <text x="392" y="560" text-anchor="middle" fill="#8fa0b5" font-size="11.5" font-weight="700">memory controllers</text>
+            <text x="392" y="574" text-anchor="middle" fill="#5b6b80" font-size="10">GDDR / HBM PHYs</text>
+          </a>
+          <g>
+            <rect x="900" y="140" width="220" height="100" rx="10" fill="#0c1220" stroke="#35d0ff" stroke-dasharray="6 5"/>
+            <text x="1010" y="164" text-anchor="middle" fill="#35d0ff" font-size="11.5" font-weight="700">DRAM / HBM stacks</text>
+            <rect x="920" y="178" width="40" height="44" rx="5" fill="none" stroke="#35d0ff" opacity=".7"/>
+            <rect x="968" y="178" width="40" height="44" rx="5" fill="none" stroke="#35d0ff" opacity=".7"/>
+            <rect x="1016" y="178" width="40" height="44" rx="5" fill="none" stroke="#35d0ff" opacity=".7"/>
+            <rect x="1064" y="178" width="40" height="44" rx="5" fill="none" stroke="#35d0ff" opacity=".7"/>
+            <text x="1010" y="252" text-anchor="middle" fill="#5b6b80" font-size="10">global memory lives here · 80 GB, ~3 TB/s</text>
+          </g>
+          <path class="flowline" d="M 900 200 C 880 320, 866 480, 848 540" fill="none" stroke="#35d0ff" stroke-width="2" opacity=".6" marker-end="url(#arr)"/>
+        </svg>
+        <p class="map-caption"> hovered zones glow · dashed lines animate actual data paths · <span class="muted">legend:</span>
+          <span class="swatch" style="background:#76b900"></span> compute
+          <span class="swatch" style="background:#35d0ff"></span> memory/data
+          <span class="swatch" style="background:#ffb454"></span> special units
+          <span class="swatch" style="background:#ff4d9e"></span> control/scheduling
+          <span class="swatch" style="background:#a78bfa"></span> host/software view
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <hr class="sep">
+
+  <!-- ============ SOFTWARE vs HARDWARE mirror ============ -->
+  <section>
+    <p class="eyebrow">The one distinction that unlocks everything</p>
+    <h2 class="section-title">Software hierarchy ↔ hardware hierarchy</h2>
+    <p class="lead">CUDA lets you <strong>think</strong> in threads and blocks; the machine <strong>runs</strong> warps on SMs. Hover either side to see who maps to whom — the middle box explains the relationship.</p>
+    <div class="mirror">
+      <div>
+        <h3 class="violet">❏ What you write <span class="faint small">(software)</span></h3>
+        <div class="mlist" id="swlist">
+          <div class="mitem sw" data-pair="hw-kernel" data-note="<b>Kernel → GPU.</b> One kernel launch = one grid running on the whole device. The same compiled code is loaded onto every SM."><span class="mi-t">Kernel</span><span class="mi-s">the function</span></div>
+          <div class="mitem sw" data-pair="hw-gpu" data-note="<b>Grid → the whole GPU.</b> A grid spans every SM on the device; the hardware decides which SM gets which block, in any order (transparent scalability)."><span class="mi-t">Grid</span><span class="mi-s">all blocks</span></div>
+          <div class="mitem sw" data-pair="hw-sm" data-note="<b>Block → one SM.</b> A block lives entirely inside a single SM — that's what makes shared memory and __syncthreads() possible. An SM hosts many blocks at once."><span class="mi-t">Block</span><span class="mi-s">cooperating team</span></div>
+          <div class="mitem sw" data-pair="hw-warp" data-note="<b>Warp — the twist.</b> You never declare warps. The HARDWARE slices each block into warps of 32 consecutive threads. The warp is the real unit of scheduling and execution."><span class="mi-t">Warp</span><span class="mi-s">32 threads · made by hardware</span></div>
+          <div class="mitem sw" data-pair="hw-thread" data-note="<b>Thread → registers + a time-share.</b> A thread is a software execution context with private registers, NOT a core. It gets executed when its warp is scheduled onto the cores."><span class="mi-t">Thread</span><span class="mi-s">execution context</span></div>
+        </div>
+      </div>
+      <div>
+        <h3 class="green">⚙ What executes it <span class="faint small">(hardware)</span></h3>
+        <div class="mlist" id="hwlist">
+          <div class="mitem hw" id="hw-kernel" data-note="<b>The GPU runs your kernel.</b> Every SM receives a copy of the kernel binary and a queue of blocks to chew through."><span class="mi-t">GPU / device</span><span class="mi-s">the whole chip</span></div>
+          <div class="mitem hw" id="hw-gpu" data-note="<b>GPCs tile the die.</b> Purely a hardware partition — invisible to CUDA code. More GPCs = more SMs = more blocks in flight."><span class="mi-t">GPC</span><span class="mi-s">SM neighborhood</span></div>
+          <div class="mitem hw" id="hw-sm" data-note="<b>The SM is the fortress.</b> Schedulers, cores, register file, shared memory — everything a block needs, so it never has to leave."><span class="mi-t">SM</span><span class="mi-s">streams multiprocessor</span></div>
+          <div class="mitem hw" id="hw-warp" data-note="<b>Schedulers rule here.</b> Each cycle: pick a ready warp, issue one instruction to 32 lanes in lockstep (SIMT). Stalled warp? Switch instantly — registers are pre-partitioned."><span class="mi-t">Warp scheduler</span><span class="mi-s">issues instructions</span></div>
+          <div class="mitem hw" id="hw-thread" data-note="<b>Cores are time-shared.</b> A CUDA core executes one thread-lane's instruction per issue. Thousands of threads keep every core fed."><span class="mi-t">CUDA cores / lanes</span><span class="mi-s">the ALUs</span></div>
+        </div>
+      </div>
+      <div class="mirror-caption" id="mirror-cap">👆 Hover any item on either side — its hardware (or software) counterpart lights up, and the story appears here.</div>
+    </div>
+  </section>
+
+  <hr class="sep">
+
+  <!-- ============ STATS ============ -->
+  <section>
+    <p class="eyebrow">Numbers to internalize</p>
+    <h2 class="section-title">Five facts that rewire your intuition</h2>
+    <div class="stat-strip">
+      <div class="card stat"><div class="num">32</div><div class="lbl">threads in every warp</div><p class="small muted" style="margin:8px 0 0">consecutive threadIdx, hardware-carved</p></div>
+      <div class="card stat"><div class="num">~0</div><div class="lbl">cycles to switch warps</div><p class="small muted" style="margin:8px 0 0">registers pre-partitioned — nothing to save</p></div>
+      <div class="card stat"><div class="num">400×</div><div class="lbl">DRAM latency vs registers</div><p class="small muted" style="margin:8px 0 0">why the hierarchy exists at all</p></div>
+      <div class="card stat"><div class="num">10×</div><div class="lbl">less traffic with tiling</div><p class="small muted" style="margin:8px 0 0">2N³ → 2N³/T with T = 10</p></div>
+      <div class="card stat"><div class="num">100+</div><div class="lbl">SMs on a flagship GPU</div><p class="small muted" style="margin:8px 0 0">your grid scales to all of them, unchanged</p></div>
+    </div>
+  </section>
+
+  <hr class="sep">
+
+  <!-- ============ CHAPTER CARDS ============ -->
+  <section>
+    <p class="eyebrow">The chapters</p>
+    <h2 class="section-title">Where to next?</h2>
+    <div class="grid3">
+      <a class="card" href="hardware.html"><span class="badge green">hardware</span><h3>▦ The Silicon</h3><p class="small muted">GPC → SM → CUDA cores, tensor cores, SFUs, schedulers, caches, DRAM. Clickable exploded die + real GPU specs from GT200 to H100.</p><span class="go">explore the chip →</span></a>
+      <a class="card" href="software.html"><span class="badge violet">software</span><h3>{ } The Code</h3><p class="small muted">.cu anatomy, the nvcc pipeline, function qualifiers, built-in variables — and a grid configurator you can drive yourself.</p><span class="go">write the launch →</span></a>
+      <a class="card" href="execution.html"><span class="badge magenta">execution</span><h3>▶ The Engine Room</h3><p class="small muted">Blocks land on SMs, warps are born, schedulers juggle stalls. A full warp-scheduler playground with barriers and divergence.</p><span class="go">run the machine →</span></a>
+      <a class="card" href="memory.html"><span class="badge">memory</span><h3>▤ The Data Journey</h3><p class="small muted">Registers → shared → L2 → DRAM. Coalescing demos, latency trips, and the traffic calculator that proves tiling pays.</p><span class="go">follow the bytes →</span></a>
+      <a class="card" href="matmul.html"><span class="badge amber">case study</span><h3>× The Grand Finale</h3><p class="small muted">Tiled 100×100 matrix multiplication, phase by phase: shared tiles, barriers, MAC loops, live traffic counters. Everything, together.</p><span class="go">watch it all click →</span></a>
+      <a class="card" href="glossary.html"><span class="badge green">reference</span><h3>Aa Glossary &amp; Quiz</h3><p class="small muted">60+ searchable terms and a self-check quiz across every chapter. Prove the wiring stuck.</p><span class="go">test yourself →</span></a>
+    </div>
+    <div class="float-note"><span class="ico">📚</span><p><strong>Sources.</strong> Concepts, terminology and the matmul case study follow Kirk &amp; Hwu, <em>Programming Massively Parallel Processors</em> (1st ed.); modern hardware facts (tensor cores, HBM, H100 specs) from public documentation.</p></div>
+  </section>
+
+</div>
+
+<footer class="site-footer">
+  <div class="wrap">
+    GPU Explorer · built as a static site, fully offline · grounded in Kirk &amp; Hwu PPMP 1st ed. ·
+    <a href="hardware.html">hardware</a> · <a href="software.html">software</a> · <a href="execution.html">execution</a> ·
+    <a href="memory.html">memory</a> · <a href="matmul.html">matmul</a> · <a href="glossary.html">glossary</a>
+  </div>
+</footer>
+
+<script src="assets/nav.js"></script>
+<script>
+(function () {
+  // ---- software <-> hardware mirror highlighting ----
+  var cap = document.getElementById("mirror-cap");
+  var defaultCap = cap.innerHTML;
+  var swItems = document.querySelectorAll("#swlist .mitem");
+  var hwItems = document.querySelectorAll("#hwlist .mitem");
+
+  function clear() {
+    swItems.forEach(function (el) { el.classList.remove("lit"); });
+    hwItems.forEach(function (el) { el.classList.remove("lit"); });
+  }
+  function bind(list, other) {
+    list.forEach(function (el) {
+      el.addEventListener("mouseenter", function () {
+        clear();
+        el.classList.add("lit");
+        var target = document.getElementById(el.getAttribute("data-pair"));
+        if (target) target.classList.add("lit");
+        if (!el.getAttribute("data-pair") && other) {
+          // hardware side: light matching sw item(s) by reverse lookup
+          var myId = el.id;
+          other.forEach(function (sw) {
+            if (sw.getAttribute("data-pair") === myId) sw.classList.add("lit");
+          });
+        }
+        var note = el.getAttribute("data-note");
+        if (note) cap.innerHTML = note;
+      });
+      el.addEventListener("mouseleave", function () {
+        clear();
+        cap.innerHTML = defaultCap;
+      });
+    });
+  }
+  bind(swItems, null);
+  // hardware items: also need notes + reverse matching
+  var notesHw = {
+    "hw-kernel": "<b>The GPU runs your kernel.</b> Every SM receives the kernel binary and a queue of blocks.",
+    "hw-gpu": "<b>GPCs tile the die.</b> A hardware partition invisible to CUDA code. More GPCs = more blocks in flight.",
+    "hw-sm": "<b>The SM is the fortress.</b> Schedulers, cores, register file, shared memory — a block never needs to leave.",
+    "hw-warp": "<b>Schedulers rule here.</b> Pick a ready warp, issue one instruction to 32 lanes in lockstep (SIMT).",
+    "hw-thread": "<b>Cores are time-shared.</b> A CUDA core executes one thread-lane per issue; thousands of threads keep it fed."
+  };
+  hwItems.forEach(function (el) {
+    el.addEventListener("mouseenter", function () {
+      clear();
+      el.classList.add("lit");
+      swItems.forEach(function (sw) {
+        if (sw.getAttribute("data-pair") === el.id) sw.classList.add("lit");
+      });
+      cap.innerHTML = notesHw[el.id] || "";
+    });
+    el.addEventListener("mouseleave", function () {
+      clear();
+      cap.innerHTML = defaultCap;
+    });
+  });
+})();
+</script>
+</body>
+</html>
