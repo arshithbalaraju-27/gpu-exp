@@ -55,7 +55,7 @@ export function addPart(ctx, p) {
   mesh.matrixAutoUpdate = false;
   mesh.updateMatrix();
   group.add(mesh);
-  register(ctx, { mesh, id: p.id, name: p.name, tag: p.tag, sem: p.sem, hint: p.hint, pickable: p.pickable, anchorPos: p.anchorPos, group });
+  register(ctx, { mesh, id: p.id, name: p.name, tag: p.tag, sem: p.sem, hint: p.hint, pickable: p.pickable, anchored: p.anchored, anchorPos: p.anchorPos, group });
   return mesh;
 }
 
@@ -93,7 +93,11 @@ function register(ctx, { mesh, id, name, tag, sem, hint, pickable = true, anchor
   if (!id) throw new Error('machine part needs an id');
   if (ctx.describe.has(id)) throw new Error('machine duplicate id: ' + id);
   const hintObj = typeof hint === 'string' ? HINTS[hint] : (hint || HINTS.unit);
-  const meta = { id, name: name || id, tag: tag || '', sem: sem || 'data', hint: hintObj || HINTS.unit };
+  const meta = {
+    id, name: name || id, tag: tag || '', sem: sem || 'data', hint: hintObj || HINTS.unit,
+    // self-describing registry: which components are inspectable / camera-addressable
+    pickable, anchored,
+  };
   ctx.meshes.set(id, mesh);
   ctx.describe.set(id, meta);
   if (pickable) {

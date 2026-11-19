@@ -82,6 +82,8 @@ export function buildHost(ctx) {
   addAnchor(ctx, 'bridge.start', b.from, 'bridge', g);
   addAnchor(ctx, 'bridge.mid', b.via, 'bridge', g);
   addAnchor(ctx, 'bridge.end', b.to, 'bridge', g);
+  // same-ID anchor for the pickable itself (flyToAnchor(click target) needs it)
+  addAnchor(ctx, 'bridge.pcie', b.via, 'bridge', g);
 
   return g;
 }
