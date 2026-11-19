@@ -1,0 +1,10 @@
+{
+  "name": "gpu-explorer-sim",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Deterministic simulation engines extracted verbatim from the original GPU Explorer inline JS. Zero dependencies — node:test only.",
+  "scripts": {
+    "test": "node --test 'tests/**/*.test.js'"
+  }
+}
