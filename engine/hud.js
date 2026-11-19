@@ -61,8 +61,17 @@ export function inject() {
   .gpu-hud-fps{right:16px;bottom:18px;padding:6px 10px;font-size:11px;color:#9fb0c6;}
   .gpu-hud-fps b{color:#76b900;font-weight:600;}
   .gpu-hud-tooltip{padding:5px 9px;font-size:11.5px;white-space:nowrap;transform:translate(-50%,-130%);border-radius:7px;}
-  .gpu-hud-minimap{left:16px;bottom:80px;padding:8px;}
-  .gpu-hud-minimap canvas{display:block;pointer-events:auto;cursor:pointer;border-radius:6px;}
+  .gpu-hud-minimap{left:16px;bottom:80px;padding:8px 8px 7px;
+    background:linear-gradient(145deg,rgba(232,238,247,.05),transparent 45%),rgba(7,9,13,.93);
+    border:1px solid rgba(53,208,255,.22);
+    box-shadow:0 12px 36px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.06);
+    backdrop-filter:blur(14px) saturate(112%);-webkit-backdrop-filter:blur(14px) saturate(112%);}
+  .gpu-hud-minimap-title{display:flex;align-items:center;gap:6px;padding:0 2px 6px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:8px;letter-spacing:.16em;
+    text-transform:uppercase;color:#5b6b80;}
+  .gpu-hud-minimap-title i{width:5px;height:5px;border-radius:50%;background:#ff4d9e;opacity:.85;}
+  .gpu-hud-minimap canvas{display:block;pointer-events:auto;cursor:pointer;border-radius:6px;
+    border:1px solid rgba(255,255,255,.06);}
   .gpu-hud-status{right:16px;top:16px;padding:6px 10px;font-size:11px;color:#9fb0c6;display:flex;flex-wrap:wrap;
     column-gap:10px;row-gap:3px;align-items:baseline;justify-content:flex-end;line-height:1.4;
     max-width:calc(100vw - 32px);}
@@ -224,6 +233,8 @@ export function createMinimap(parent, opts = {}) {
   const { machine, director, waypoints = [], onWaypoint } = opts;
   const W = opts.width ?? 210;
   const el = div('gpu-hud gpu-hud-minimap gpu-hud-panel', parent);
+  const title = div('gpu-hud-minimap-title', el);
+  title.innerHTML = '<i aria-hidden="true"></i><span>Die map · camera</span>';
   const canvas = document.createElement('canvas');
   const H = Math.round(W * 0.62);
   canvas.width = W * 2; canvas.height = H * 2; // 2x for crispness
@@ -267,39 +278,43 @@ export function createMinimap(parent, opts = {}) {
       acc += dt;
       if (acc < 1 / 15) return;
       acc = 0;
-      // schematic
+      // schematic — dimmed, desaturated, on an opaque near-black panel so the
+      // minimap always reads as HUD chrome, never as another 3D machine.
       c.clearRect(0, 0, W * 2, H * 2);
-      c.fillStyle = 'rgba(7,9,13,.6)';
+      c.fillStyle = '#0b0f16';
       c.fillRect(0, 0, W * 2, H * 2);
       // host board
-      c.fillStyle = 'rgba(167,139,250,.35)';
+      c.fillStyle = 'rgba(167,139,250,.26)';
       c.fillRect(sx(-142), sz(-17), sx(-118) - sx(-142), sz(17) - sz(-17));
       // bridge
-      c.strokeStyle = 'rgba(53,208,255,.5)';
+      c.strokeStyle = 'rgba(53,208,255,.4)';
       c.lineWidth = 2;
       c.beginPath(); c.moveTo(sx(-118), sz(0)); c.lineTo(sx(-52), sz(0)); c.stroke();
       // die silicon
-      c.fillStyle = 'rgba(26,33,48,.9)';
+      c.fillStyle = '#18202e';
       c.fillRect(sx(-32), sz(-26), sx(32) - sx(-32), sz(26) - sz(-26));
+      c.strokeStyle = 'rgba(143,160,181,.18)';
+      c.lineWidth = 1;
+      c.strokeRect(sx(-32), sz(-26), sx(32) - sx(-32), sz(26) - sz(-26));
       // GPCs
-      c.fillStyle = 'rgba(118,185,0,.28)';
+      c.fillStyle = 'rgba(118,185,0,.18)';
       const gpcX = [-23.5, -7.9, 7.7, 23.3], gpcZ = [-16.5, -4.5];
       for (const gx of gpcX) for (const gz of gpcZ) c.fillRect(sx(gx - 7.5), sz(gz - 5), sx(gx + 7.5) - sx(gx - 7.5), sz(gz + 5) - sz(gz - 5));
       // crossbar
-      c.fillStyle = 'rgba(53,208,255,.4)';
+      c.fillStyle = 'rgba(53,208,255,.28)';
       c.fillRect(sx(-33), sz(0.5), sx(33) - sx(-33), sz(5.9) - sz(0.5));
       // L2 row
-      c.fillStyle = 'rgba(53,208,255,.55)';
+      c.fillStyle = 'rgba(53,208,255,.4)';
       for (const lx of [-27, -16.2, -5.4, 5.4, 16.2, 27]) c.fillRect(sx(lx - 4.5), sz(7.8), sx(lx + 4.5) - sx(lx - 4.5), sz(12.6) - sz(7.8));
       // HBM stacks
-      c.fillStyle = 'rgba(53,208,255,.7)';
+      c.fillStyle = 'rgba(53,208,255,.55)';
       for (const hx of [-42, 42]) for (const hz of [-16, 0, 16]) c.fillRect(sx(hx - 2.7), sz(hz - 6), sx(hx + 2.7) - sx(hx - 2.7), sz(hz + 6) - sz(hz - 6));
       // waypoints
       c.font = '9px ui-monospace,Menlo,monospace';
       for (const p of wpPts) {
         c.fillStyle = p.w.color || '#35d0ff';
         c.beginPath(); c.arc(p.x, p.y, 4.5, 0, Math.PI * 2); c.fill();
-        c.fillStyle = '#e8eef7';
+        c.fillStyle = '#c6d2e2';
         if (p.w.label) c.fillText(p.w.label, p.x + 7, p.y + 3);
       }
       // camera dot
