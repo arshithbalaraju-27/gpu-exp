@@ -58,7 +58,7 @@ export function buildHost(ctx) {
     new THREE.Vector3(...b.via),
     new THREE.Vector3(...b.to),
   ]);
-  const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 48, b.radius, 10, false), M.glass);
+  const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 48, b.radius, 10, false), M.ribbon);
   tube.name = 'bridge.pcie';
   tube.matrixAutoUpdate = false;
   tube.updateMatrix();

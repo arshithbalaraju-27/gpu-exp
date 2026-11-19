@@ -65,7 +65,7 @@ export function buildDie(ctx) {
   const x = L.xbar;
   addPart(ctx, {
     id: 'xbar', name: 'Interconnect / Crossbar (NoC)', tag: 'Data path', sem: 'data', hint: 'xbar',
-    size: [x.w, x.h, x.d], pos: [0, x.y, x.z], mat: M.glass, group: g,
+    size: [x.w, x.h, x.d], pos: [0, x.y, x.z], mat: M.ribbon, group: g,
     anchorPos: [0, x.y + 1.2, x.z],
   });
   // 6 contact pads per GPC along the band's rear edge (48 total, one InstancedMesh)

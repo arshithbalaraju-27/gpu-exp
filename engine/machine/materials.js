@@ -118,9 +118,13 @@ export function createMaterials() {
     track.push(m);
     return m;
   }
-  M.glass = glass(SEM.data, 0.34, 0.5);            // caches, L2, HBM, bridge
+  M.glass = glass(SEM.data, 0.34, 0.5);            // caches, L2, HBM
   M.glassHost = glass(SEM.host, 0.34, 0.5);         // system DRAM
   M.glassControl = glass(SEM.control, 0.30, 0.55);  // instruction cache (control-tagged)
+  // Link ribbons (PCIe tube, crossbar/NoC) are seen edge-on and read as long
+  // luminous bands: same cyan family as every other data path, but with less
+  // self-emission so a grazing view stays glass, not a light strip.
+  M.ribbon = glass(SEM.data, 0.30, 0.30);
 
   // ---- emissive: compute / control / special / host -----------------------------
   M.compute = emissive(dim(SEM.compute, 0.35), SEM.compute, 0.42);       // SM blocks
@@ -132,7 +136,10 @@ export function createMaterials() {
   M.data = emissive(dim(SEM.data, 0.4), SEM.data, 0.4);                  // LD/ST units, crossbar ports
   M.host = emissive(dim(SEM.host, 0.5), SEM.host, 0.5);                 // CPU chip
   M.stall = emissive(dim(SEM.stall, 0.4), SEM.stall, 0.5);               // stall indicators
-  M.bridgeCore = new THREE.MeshBasicMaterial({ color: new THREE.Color(SEM.data), transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
+  // The bridge's signal core is additive *light* inside a glass tube. Keep it
+  // a whisper: at ~0.35 opacity the tube reads as a cyan conduit with a pulse
+  // inside it, instead of a blown-out white-hot wire (bloom does the rest).
+  M.bridgeCore = new THREE.MeshBasicMaterial({ color: new THREE.Color(SEM.data), transparent: true, opacity: 0.34, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: true });
 
   // ---- highlight shells moved to labels.js (semantic edge-glow, never white) ----
 
@@ -143,7 +150,7 @@ export function createMaterials() {
 
   /** Glass opacity scaling (x-ray mode will use per-mesh material clones, not this). */
   M.setGlassOpacity = function setGlassOpacity(o) {
-    for (const m of [M.glass, M.glassHost, M.glassControl]) m.opacity = Math.max(0.05, Math.min(1, o));
+    for (const m of [M.glass, M.glassHost, M.glassControl, M.ribbon]) m.opacity = Math.max(0.05, Math.min(1, o));
   };
 
   return M;
