@@ -2,8 +2,9 @@
 
 **Status:** shipped on branch `wave1-engine`. This document is the contract for the
 wave-2 page rebuilds. Every signature below is exactly what `engine/` exports today —
-verified by `.verify-tmp/run.mjs` (Node smoke test: modules import, machine builds,
-scrub purity, congestion queues, morphs, quality ladder).
+verified by `engine/dev/smoke.mjs` (Node regression checks: modules import, machine
+builds, scrub purity, congestion queues, morphs, quality ladder) and by the in-page
+selftest (`engine-demo.html?selftest=1`).
 
 Reference integration: **`engine-demo.html`** — copy its wiring patterns.
 
@@ -155,7 +156,7 @@ Members:
 | `setBloom(bool)` / `setFXAA(bool)` | — | Live toggles. |
 | `setBloomStrength(v)` | — | 0..~1.5. |
 | `setScene(s)` / `setCamera(c)` | — | |
-| `info()` | `→ {drawCalls, triangles, programs, width, height, pixelRatio, bloom, fxaa}` | `drawCalls` reads `renderer.info` — for HUDs/asserts. |
+| `info()` | `→ {drawCalls, triangles, programs, width, height, pixelRatio, bloom, fxaa}` | `drawCalls` reads `renderer.info` — for HUDs/asserts. Counts the **whole frame** (scene + bloom/FXAA/output passes): the stack sets `renderer.info.autoReset = false` and resets once per `render()`. Read it after `stack.render()`. |
 | `renderer`, `composer`, `canvas` | — | Escape hatches. |
 | `dispose()` | — | |
 
@@ -239,11 +240,11 @@ Builds (once, procedurally, real relative proportions — constants in
 | Member | Signature | Notes |
 |---|---|---|
 | `root` | `THREE.Group` | The whole graph (added to your scene already). |
-| `anchor(id)` | `(id) → Object3D \| undefined` | Every component + extra waypoints (`die.center`, `die.over`, `xsm.overview`, `bridge.mid`, `host.over`, …). Anchor has `userData.hint = {dir:[x,y,z], dist, fov}` for flights. **126 anchors** today. |
+| `anchor(id)` | `(id) → Object3D \| undefined` | Every component + extra waypoints (`die.center`, `die.over`, `xsm.overview`, `bridge.mid`, `host.over`, …). Anchor has `userData.hint = {dir:[x,y,z], dist, fov}` for flights. **125 anchors** today (components declared `anchored:false`, like `xbar.ports`, have none). |
 | `anchorWorld(id, out)` | `(id, Vector3) → Vector3` | Zero-allocation world position. |
 | `anchorIds()` | `() → string[]` | |
 | `pickables` | `THREE.Object3D[]` | **Raycast only this list.** Hit → `object.userData.componentId`. 117 meshes today. |
-| `describe(id)` | `(id) → {id, name, tag, sem, hint} \| null` | Label/inspector metadata. |
+| `describe(id)` | `(id) → {id, name, tag, sem, hint, pickable, anchored} \| null` | Label/inspector metadata. `pickable` = raycastable, `anchored` = has a same-ID anchor (`anchored:false` aggregates like `xbar.ports` are camera-addressable only via group anchors). |
 | `describeAll()` | `() → meta[]` | For keyboard nav / focus lists. |
 | `setHover(id \| null)` | — | Label sprite + outline-glow shell (built lazily once per component, cached). The page's raycast decides the id. |
 | `hovered()` | `() → id \| null` | |
@@ -537,5 +538,8 @@ camera `hint`. Full encyclopedia facts stay in page data (wave 2's `engine/data/
 
 ---
 
-*Verify any change with: `cp -r engine .verify-tmp/engine && node --preserve-symlinks .verify-tmp/run.mjs`
-(the harness rebuilds the node_modules `three` shim; see the script header).*
+*Verify any change with `node --import ./engine/dev/register.mjs engine/dev/smoke.mjs`
+(runs in plain Node — the loader maps `three` onto `assets/vendor/`, no install step).
+For the visual/perf checks, serve the repo (`python3 -m http.server 8130`) and open
+`engine-demo.html?selftest=1`; the console prints `SELFTEST PASSED {fps, drawCalls,
+scrubOk, …}`. Keep drawCalls < 300 and fps ≥ 55.*
