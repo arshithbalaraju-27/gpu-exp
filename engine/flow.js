@@ -252,32 +252,31 @@ export class FlowPath {
       }
     }
 
-    // ---- advance ------------------------------------------------------------------
+    // ---- advance ---------------------------------------------------------------
     for (let i = 0; i < this.active; i++) {
-      if (this.congestion > 0 && this.u[i] >= QUEUE_ZONE) {
-        this.queued[i] = 1;
-        this.wait[i] += dt;              // parked: accumulate wait (red-shift)
-      } else {
-        this.queued[i] = 0;
-        this.wait[i] = Math.max(0, this.wait[i] - dt * 2);
-        this.u[i] += (dt * this.speed[i]) / this._travelTime;
-      }
+      this.queued[i] = 0;
+      // crawling into the jam: decelerate hard near the destination under load
+      let f = 1;
+      if (this.congestion > 0 && this.u[i] > QUEUE_ZONE - 0.15) f = 1 - this.congestion * 0.85;
+      this.u[i] += (dt * this.speed[i] * f) / this._travelTime;
+      this.wait[i] = Math.max(0, this.wait[i] - dt * 2);
     }
 
-    // ---- queue spacing: packets pile up behind a throttled arrival wall -------------
+    // ---- congestion pile: arrivals throttle; the queue grows BACKWARD -----------
     let queueCount = 0;
     if (this.congestion > 0 && this.active > 0) {
       this._sortActive();
       const headWall = 1 - 0.095 * this.congestion; // arrivals throttle with congestion
-      let ahead = headWall + QUEUE_GAP;
+      let wall = headWall;
       for (let k = this.active - 1; k >= 0; k--) {
         const i = this._order[k];
-        if (this.u[i] >= QUEUE_ZONE) {
-          const wall = ahead - QUEUE_GAP;
-          if (this.u[i] > wall) this.u[i] = wall;
-          ahead = this.u[i];
+        if (this.u[i] > wall - QUEUE_GAP) {
+          this.u[i] = wall - QUEUE_GAP;      // park it, touching the packet ahead
+          this.queued[i] = 1;
+          this.wait[i] += dt;                // waiting -> red-shift
+          wall = this.u[i];
           queueCount++;
-        } else break;
+        } else break; // everyone behind is still free-flowing
       }
     }
     this.queueCount = queueCount;
