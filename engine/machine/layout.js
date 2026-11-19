@@ -1,53 +1,64 @@
 /**
  * layout.js — every physical constant of the Machine, in one place.
  *
- * Units are arbitrary but *proportions are real*: the die is ~64×52 units
- * (H100-ish square), each GPC holds 6 SMs + 1 raster engine, L2 is a
+ * Units are arbitrary but *proportions are real*: the die is 64×52 units
+ * (H100-ish rectangle), each GPC holds 6 SMs + 1 raster engine, L2 is a
  * 6-slice strip behind the full-width crossbar, 6 HBM stacks flank the
  * die on the interposer, the host board floats far left with DRAM beside
  * it, one cyan bridge spans host→die.
  *
  * Axis convention: +X right, +Y up, +Z toward the default camera.
- * The die's top surface is y = 0; blocks sit ON it.
+ * The die's top surface is y = 0; everything on the die is a *tile* on it.
+ *
+ * Floorplan (Z, back → front):
+ *   -25.8 … +5.6   8 GPC tiles (4 columns × 2 rows, 0.8 / 1.0 gaps)
+ *    +6.3 … +9.7   crossbar band (spans the die width)
+ *   +11.1 … +16.5  6 L2 slices
+ *   south margin   un-etched silicon (dark banks in the die-floor texture)
+ *
+ * Vertical profile is deliberately SHALLOW — a die is a flat mosaic, not an
+ * exploded diagram: tray tops 0.45, SM tops 1.30, crossbar 0.55, L2 0.80,
+ * memory PHY 0.55. HBM stacks grow from the interposer top (y = -2.0) up to
+ * y ≈ 0.56, level with the die's own tiles.
  */
 
 export const L = {
   // ---- die / package -----------------------------------------------------
-  silicon:      { w: 64, h: 2, d: 52, y: -1 },              // slab, top at y=0
-  package:      { w: 104, h: 1.2, d: 66, y: -2.6 },         // interposer under die + HBM
+  silicon:      { w: 64, h: 2.0, d: 52, y: -1 },             // slab, top at y=0
+  package:      { w: 88, h: 1.4, d: 58, y: -2.7 },           // interposer, top at y=-2.0
 
   // ---- GPCs: 2 rows x 4 cols ----------------------------------------------
   gpc: {
-    size:   { w: 15.4, h: 0.5, d: 10.6 },                   // dark tray
-    rowsZ:  [-16.5, -4.5],
-    colsX:  [-23.5, -7.9, 7.7, 23.3],
-    sm:     { w: 5.6, h: 1.5, d: 2.2, colX: [-3.2, 3.2], rowZ: [-2.7, 0, 2.7] },
-    raster: { w: 13.6, h: 0.8, d: 1.0, z: 4.2 },            // strip at GPC front edge
+    size:   { w: 13.6, h: 0.45, d: 15.2 },                   // die tile under the SMs
+    rowsZ:  [-18.2, -2.0],
+    colsX:  [-21.6, -7.2, 7.2, 21.6],                        // 13.6 tile + 0.8 gap
+    sm:     { w: 5.2, h: 0.85, d: 2.6, colX: [-2.85, 2.85], rowZ: [-5.4, -2.2, 1.0] },
+    raster: { w: 11.4, h: 0.32, d: 1.6, z: 5.4 },            // strip at the GPC front edge
   },
 
   // ---- crossbar / NoC ------------------------------------------------------
-  xbar: { w: 66, h: 1.0, d: 5.5, y: 0.5, z: 3.2 },
+  xbar: { w: 61, h: 0.55, d: 3.4, y: 0.275, z: 8.0 },
 
   // ---- L2: 6 slices behind the crossbar ------------------------------------
   l2: {
-    size:   { w: 9, h: 1.2, d: 4.8 },
-    centersX: [-27, -16.2, -5.4, 5.4, 16.2, 27],
-    z: 10.2,
+    size:   { w: 9.0, h: 0.8, d: 5.4 },
+    centersX: [-25, -15, -5, 5, 15, 25],
+    z: 13.8,
   },
 
   // ---- memory controllers: on the die's left/right edges facing the HBM ------
   memctrl: {
-    size: { w: 2.6, h: 1.2, d: 3.6 },
-    x:    [-29.5, 29.5],
+    size: { w: 2.2, h: 0.55, d: 3.2 },
+    x:    [-30.3, 30.3],
     zs:   [-16, 0, 16],
   },
 
-  // ---- HBM stacks: 3 left + 3 right, on the interposer ----------------------
+  // ---- HBM stacks: 3 left + 3 right, seated on the interposer 1.2 off the die
   hbm: {
-    x:  [-42, 42],
+    x:  [-36, 36],
     zs: [-16, 0, 16],
     base:   { w: 5.5, h: 0.7, d: 12 },
-    layer:  { w: 5.0, h: 0.42, d: 11.4, n: 4 },              // stacked DRAM dies
+    layer:  { w: 5.0, h: 0.42, d: 11.4, n: 4, gap: 0.14 },    // stacked DRAM dies
   },
 
   // ---- host board (far left) + system DRAM ----------------------------------

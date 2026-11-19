@@ -36,7 +36,7 @@ export function buildDie(ctx) {
       addPart(ctx, {
         id: `gpc${gi}`, name: `GPC ${gi} — General Processing Cluster`, tag: 'Compute', sem: 'compute', hint: 'gpc',
         size: [gpc.size.w, gpc.size.h, gpc.size.d], pos: [gx, gpc.size.h / 2, gz], mat: M.tray, group: g,
-        anchorPos: [gx, 2.2, gz],
+        anchorPos: [gx, 1.9, gz],
       });
 
       // 6 SMs (individual meshes: hover needs per-SM identity)
@@ -56,7 +56,7 @@ export function buildDie(ctx) {
       // raster engine strip
       addPart(ctx, {
         id: `raster.${gi}`, name: `Raster engine (GPC ${gi})`, tag: 'Graphics', sem: 'compute', hint: 'raster',
-        size: [gpc.raster.w, gpc.raster.h, gpc.raster.d], pos: [gx, gpc.raster.h / 2, gz + gpc.raster.z], mat: M.raster, group: g,
+        size: [gpc.raster.w, gpc.raster.h, gpc.raster.d], pos: [gx, gpc.size.h + gpc.raster.h / 2, gz + gpc.raster.z], mat: M.raster, group: g,
       });
     }
   }
@@ -66,19 +66,19 @@ export function buildDie(ctx) {
   addPart(ctx, {
     id: 'xbar', name: 'Interconnect / Crossbar (NoC)', tag: 'Data path', sem: 'data', hint: 'xbar',
     size: [x.w, x.h, x.d], pos: [0, x.y, x.z], mat: M.glass, group: g,
-    anchorPos: [0, x.y + 1, x.z],
+    anchorPos: [0, x.y + 1.2, x.z],
   });
+  // 6 contact pads per GPC along the band's rear edge (48 total, one InstancedMesh)
   const portPlaces = [];
   for (let gi = 0; gi < 8; gi++) {
-    const gx = gpc.colsX[gi % 4], gz = gpc.rowsZ[(gi / 4) | 0];
+    const gx = gpc.colsX[gi % 4];
     for (let s = 0; s < 6; s++) {
-      const dx = gpc.sm.colX[s % 2];
-      portPlaces.push([gx + dx, x.y + x.h / 2 + 0.09, x.z - x.d / 2 + 0.35]);
+      portPlaces.push([gx - 5.5 + s * 2.2, x.y + x.h / 2 + 0.07, x.z - x.d / 2 + 0.5]);
     }
   }
   addInstanced(ctx, {
     id: 'xbar.ports', name: 'SM ↔ crossbar ports (48)', tag: 'Data path', sem: 'data', hint: 'xbar',
-    size: [0.7, 0.18, 0.7], places: portPlaces, mat: M.data, group: g,
+    size: [0.62, 0.14, 0.42], places: portPlaces, mat: M.data, group: g,
     pickable: false, anchored: false,
   });
 
@@ -104,19 +104,21 @@ export function buildDie(ctx) {
   }
 
   // ---- 6 HBM stacks around the die edge: dark base + ONE instanced layer set ----------
+  const packageTop = L.package.y + L.package.h / 2;   // -2.0, the interposer surface
   const layerPlaces = [];
   for (let side = 0; side < 2; side++) {
     for (let z = 0; z < 3; z++) {
       const i = side * 3 + z;
       const hx = L.hbm.x[side], hz = L.hbm.zs[z];
-      const baseY = -2.0 + L.hbm.base.h / 2; // sits on the interposer top
+      const baseY = packageTop + L.hbm.base.h / 2;      // seated ON the interposer
+      const stackTop = baseY + L.hbm.base.h / 2;        // first DRAM layer sits on the base
       addPart(ctx, {
         id: `hbm.${i}`, name: `HBM3 stack ${i}`, tag: 'Memory', sem: 'data', hint: 'hbm',
         size: [L.hbm.base.w, L.hbm.base.h, L.hbm.base.d], pos: [hx, baseY, hz], mat: M.tray, group: g,
-        anchorPos: [hx, baseY + 2.2, hz],
+        anchorPos: [hx, stackTop + 2.0, hz],
       });
       for (let k = 0; k < L.hbm.layer.n; k++) {
-        layerPlaces.push([hx, baseY + L.hbm.base.h / 2 + L.hbm.layer.h / 2 + k * (L.hbm.layer.h + 0.1), hz]);
+        layerPlaces.push([hx, stackTop + L.hbm.layer.h / 2 + k * (L.hbm.layer.h + L.hbm.layer.gap), hz]);
       }
     }
   }
