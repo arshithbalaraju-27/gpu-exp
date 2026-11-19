@@ -207,7 +207,7 @@
   <p class="eyebrow">Step 1</p>
   <h2 class="section-title">Anatomy of a <code>.cu</code> file</h2>
   <p class="lead">
-    A complete CUDA program, in the style of Kirk &amp; Hwu's Chapter 3 examples — vector addition, one thread per element.
+    A complete CUDA program in the style of Kirk &amp; Hwu's Chapter 3 (whose running example is matrix multiplication) — vector addition, one thread per element.
     The trailing <code>d</code> on <code>Ad</code>, <code>Bd</code>, <code>Pd</code> is the book's convention:
     these pointers live in host code but point into <em>device</em> memory.
     <strong>Hover or click any highlighted region</strong> to dissect it.
@@ -362,7 +362,7 @@ VecAddKernel(float* Ad, float* Bd, float* Pd, int n)</span>
   <div class="float-note">
     <span class="ico">i</span>
     <p><strong>PTX is insurance; SASS is the real thing</strong>
-    <span class="term" data-tip="PTX — Parallel Thread Execution: NVIDIA's virtual instruction set. A hardware-independent assembly-like format that can be compiled to any GPU's real instruction set.">PTX</span>
+    <span class="term" data-tip="PTX — Parallel Thread Execution: NVIDIA's virtual instruction set. A hardware-independent assembly-like format that can be compiled to the real instruction set (SASS) of any GPU at least as new as its target architecture — this is what lets one binary survive GPU generations you never compiled for.">PTX</span>
     lets one binary survive GPU generations you never compiled for: at load time, if the embedded
     <span class="term" data-tip="cubin — the compiled SASS binary for one specific GPU architecture (compute capability, e.g. sm_70). Only loads on that architecture.">cubin</span>
     doesn't match the installed GPU, the driver <strong>just-in-time compiles the PTX</strong> for you.
@@ -450,7 +450,7 @@ VecAddKernel&lt;&lt;&lt;nBlocks, 256&gt;&gt;&gt;(Ad, Bd, Pd, n);</code></pre>
         <div class="num">1024</div><div class="lbl">threads per block (512 in the book's 2008-era hardware)</div>
       </div>
       <div class="stat" style="margin: 0 0 12px;">
-        <div class="num">2³¹−1</div><div class="lbl">blocks in gridDim.x (y/z: 65,535)</div>
+        <div class="num">2³¹−1</div><div class="lbl">blocks in gridDim.x (y/z: 65,535 — modern compute capability 3.0+; book-era GPUs: 65,535 in every dimension, 2D grids only)</div>
       </div>
       <p class="small muted" style="margin-bottom:0;">
         Big grids are normal: the book notes a grid typically has <em>thousands to millions</em> of lightweight threads per launch.
@@ -553,8 +553,9 @@ VecAddKernel&lt;&lt;&lt;nBlocks, 256&gt;&gt;&gt;(Ad, Bd, Pd, n);</code></pre>
 
   <p style="margin-top:22px;">
     In the book's words: the outer two loop levels of the sequential matrix-multiply become the <strong>grid of threads</strong> itself —
-    the loop counters <code>i</code> and <code>j</code> are replaced by <code>threadIdx.y</code> and <code>threadIdx.x</code>,
-    and “the CUDA threading hardware generates all of the threadIdx values for each thread.”
+    the loop counters <code>i</code> and <code>j</code> are replaced by <code>threadIdx.x</code> and <code>threadIdx.y</code>
+    (the book's own Thread(2,3) example maps x to columns and y to rows),
+    and “the CUDA threading hardware generates all of the threadIdx.x and threadIdx.y values for each thread.”
   </p>
 
   <div class="grid2">
@@ -582,7 +583,8 @@ VecAddKernel&lt;&lt;&lt;nBlocks, 256&gt;&gt;&gt;(Ad, Bd, Pd, n);</code></pre>
     (two separate memories, explicit copies) is still what happens under the hood — unified memory just does the copying for you.</p>
     <p><strong>Streams</strong> — the classic sequence below is strictly serial. <code>cudaMemcpyAsync</code> and kernel launches take an optional
     stream argument (<code>Kernel&lt;&lt;&lt;grid, block, 0, stream&gt;&gt;&gt;(…)</code>), letting copies overlap computation across multiple streams —
-    essential for keeping the PCIe bus busy while the GPU computes.</p>
+    provided the host buffer is page-locked (pinned) memory (<code>cudaMallocHost</code> / <code>cudaHostAlloc</code>); pageable-memory
+    copies fall back to synchronous. This is essential for keeping the PCIe bus busy while the GPU computes.</p>
   </details>
 </section>
 
@@ -705,8 +707,9 @@ VecAddKernel&lt;&lt;&lt;nBlocks, 256&gt;&gt;&gt;(Ad, Bd, Pd, n);</code></pre>
     <span class="ico">i</span>
     <p><strong>The bus is the tax</strong>
     Every H2D/D2H arrow crosses PCIe or NVLink. A kernel that moves 8&nbsp;MB to add 8&nbsp;MB of numbers spends most of its
-    time waiting on the bus, not computing. The book's Chapter 5 opens with exactly this problem — and GPU programming
-    performance is largely the art of amortizing these arrows.</p>
+    time waiting on the bus, not computing. The book's Chapter 5 makes the analogous argument one level down — limited
+    global-memory bandwidth forces reuse strategies (the CGMA ratio) — and GPU programming performance is largely the
+    art of amortizing data movement.</p>
   </div>
 </section>
 
@@ -727,7 +730,7 @@ VecAddKernel&lt;&lt;&lt;nBlocks, 256&gt;&gt;&gt;(Ad, Bd, Pd, n);</code></pre>
      ===================================================== */
   var ANN = {
     incl:  { tag: 'HOST',    cls: 'violet',  t: 'Plain C — nothing GPU yet',
-             d: 'A .cu file is a legal C program. These includes go straight to the host compiler; nvcc just passes them through. CUDA is C plus extensions, not a new language.' },
+             d: 'A .cu file is ANSI C plus a small set of CUDA extensions. The plain C parts (these includes, main(), malloc) go straight to the host compiler; nvcc just passes them through. CUDA is C plus extensions, not a new language.' },
     gq:    { tag: 'KERNEL',  cls: 'green',   t: '__global__ — the kernel declaration',
              d: 'This marks the function as a kernel: it executes on the device, is launched from the host, and must return void. One launch runs thousands of copies of this function — one per thread — each with its own blockIdx and threadIdx.' },
     idx:   { tag: 'KERNEL',  cls: 'green',   t: 'The indexing heart of CUDA',
@@ -1134,7 +1137,7 @@ VecAddKernel&lt;&lt;&lt;nBlocks, 256&gt;&gt;&gt;(Ad, Bd, Pd, n);</code></pre>
     { t: 'cudaMemcpy(Ad, A, size, cudaMemcpyHostToDevice)',
       d: 'Input data rides the bus: host DRAM → device global memory over PCIe / NVLink. This is the bandwidth tax you pay for every byte the GPU needs.' },
     { t: 'VecAddKernel<<<dimGrid, dimBlock>>>(Ad, Bd, Pd, n)',
-      d: 'The launch. Control jumps to the device: the runtime creates the grid of blocks and threads, and every thread runs the kernel on data already sitting in global memory.' },
+      d: 'The launch. The host enqueues the grid of blocks and threads on the device and continues immediately (the kernel runs asynchronously) — every thread runs the kernel on data already sitting in global memory.' },
     { t: 'cudaMemcpy(P, Pd, size, cudaMemcpyDeviceToHost)',
       d: 'Results come home: device → host. In the classic model the GPU cannot write into host memory by itself — the copy back is explicit.' },
     { t: 'cudaFree(Ad); cudaFree(Bd); cudaFree(Pd);',
