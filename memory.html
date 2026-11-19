@@ -133,7 +133,7 @@
 <section class="wrap">
   <p class="eyebrow">01 · The map</p>
   <h2 class="section-title">Four floors of memory — and two side wings</h2>
-  <p class="lead">Chapter 5 of Kirk&nbsp;&amp;&nbsp;Hwu draws the device memory model: registers and shared memory are <em>on-chip</em> (small, blazing), global memory is <em>off-chip</em> DRAM (huge, slow), and constant + texture memory are special read-only wings with their own caches. Click any floor to inspect it — scope, lifetime, who manages it, and what it costs.</p>
+  <p class="lead">Chapter 5 of Kirk&nbsp;&amp;&nbsp;Hwu draws the device memory model: registers and shared memory are <em>on-chip</em> (small, blazing), global memory is <em>off-chip</em> DRAM (huge, slow), and constant memory is a read-only wing with its own cache (Ch.5). Texture memory — a graphics-heritage read-only path with its own cache — is this site's modern-era addition; the 1st edition never covers it as CUDA memory (it appears only in the pre-CUDA history of Ch.2 and Appendix B hardware tables). Click any floor to inspect it — scope, lifetime, who manages it, and what it costs.</p>
 
   <div class="grid2" style="align-items:start">
     <div>
@@ -150,7 +150,7 @@
       </div>
       <div class="float-note">
         <div class="ico">i</div>
-        <p><strong>Why the pyramid shape</strong>Going down one floor, capacity grows ~1000× but so does the trip time (~20×). Fast memory is small because it is expensive silicon placed right next to the arithmetic — you cannot afford much of it, so <em>what</em> you put there is a decision. That decision is yours.</p>
+        <p><strong>Why the pyramid shape</strong>From a thread's registers to device DRAM, capacity grows tens of millions of times while the trip time grows ~600× (≈1 → ≈600 cycles). Fast memory is small because it is expensive silicon placed right next to the arithmetic — you cannot afford much of it, so <em>what</em> you put there is a decision. That decision is yours.</p>
       </div>
     </div>
 
@@ -228,7 +228,7 @@
     </div>
     <div class="sim-narration" id="jrn-narr"><span>Pick a location and a pattern, then run the load.</span></div>
   </div>
-  <p class="small faint">Model: ~30 cycles for an on-chip hit, ~200 for L2, ~600 for DRAM — <em>per 128-byte transaction</em>. A scattered warp pays the latency once per transaction. Real hardware overlaps some of the waiting; the traffic bill does not shrink. Best case vs worst case here: <strong>30 vs ~19,400 cycles for the same 32 floats.</strong></p>
+  <p class="small faint">Model: ~30 cycles for an on-chip hit, ~200 for L2, ~600 for DRAM — <em>per 128-byte transaction</em>. A scattered warp pays the latency once per transaction. Real hardware overlaps some of the waiting; the traffic bill does not shrink. Best case vs worst case here: <strong>30 vs ~19,500 cycles for the same 32 floats.</strong></p>
 </section>
 
 <hr class="sep">
@@ -237,7 +237,7 @@
 <section class="wrap">
   <p class="eyebrow">03 · The star of the show</p>
   <h2 class="section-title">Coalescing: 32 requests, 1–32 transactions</h2>
-  <p class="lead">Chapter 6: when all threads of a warp execute a load, the <strong>coalescing hardware</strong> inspects their addresses. If they fall inside the same aligned 128-byte segment, the accesses merge into <strong>one</strong> memory transaction. If they are scattered, every segment touched becomes its own transaction — and every transaction drags a full 128 bytes out of DRAM, wanted or not.</p>
+  <p class="lead">Chapter 6: when all threads of a warp execute a load, the <strong>coalescing hardware</strong> inspects their addresses. On Fermi-class and later GPUs, if they fall inside the same aligned 128-byte segment, the accesses merge into <strong>one</strong> memory transaction. (The book's G80 rule was stricter — consecutive, in-sequence, 16-word aligned — see the footnote below.) If they are scattered, every segment touched becomes its own transaction — and every transaction drags a full 128 bytes out of DRAM, wanted or not.</p>
 
   <div class="sim">
     <div class="sim-head">
@@ -278,12 +278,12 @@
 
   <details class="fold">
     <summary>Ground truth: the book's molecular-visualization case study (Ch 9)</summary>
-    <p>In the electrostatic-potential kernel for VMD (Direct Coulomb Summation), <strong>Kernel Version 2</strong> looked reasonable — each thread computed four <em>adjacent</em> grid points. But that made adjacent threads write <code>energygrid[]</code> locations <strong>three elements apart</strong>: the 16 half-warp writes were spread out and every write was uncoalesced. The fix in <strong>Version 3</strong>: assign 16 <em>consecutive</em> grid points to the 16 threads of a half-warp (8 grid points per thread on G80), and pad each row so it starts on a 16-element boundary. Result: <strong>291 GFLOPS — 39.5 billion atom evaluations per second</strong> on the G80, with coalesced writes and reads hoisted out of the inner loop. The padding itself cost real memory: a 100×100 slice padded to 128×112 — a 43% overhead — a classic engineering trade.</p>
+    <p>In the electrostatic-potential kernel for VMD (Direct Coulomb Summation), <strong>Kernel Version 2</strong> looked reasonable — each thread computed four <em>adjacent</em> grid points. But that made adjacent threads write <code>energygrid[]</code> locations <strong>three elements apart</strong>: the 16 half-warp writes were spread out and every write was uncoalesced. The fix in <strong>Version 3</strong>: assign 16 <em>consecutive</em> grid points to the 16 threads of a half-warp (8 grid points per thread on G80), and pad each row so its length is a multiple of 128 elements (8 grid points per thread × the 16-thread half-warp stride), which also keeps every row start on a 16-element boundary — hence 100×100 → 128×112. Result: <strong>291 GFLOPS — 39.5 billion atom evaluations per second</strong> on the G80, with coalesced writes and the energygrid[] read moved from the top of the kernel to the end — saving eight registers. The padding itself cost real memory: a 100×100 slice padded to 128×112 — a 43% overhead — a classic engineering trade.</p>
   </details>
 
   <div class="float-note">
     <div class="ico">i</div>
-    <p><strong>Historical footnote</strong>On G80/GT200 (compute 1.0–1.1) coalescing demanded consecutive <em>and</em> 16-word-aligned accesses. Since compute 1.2, accesses inside one segment can be out of order and still merge (Appendix B.2), and Fermi+ caches absorb some scatter. But the arithmetic above never lies: scattered traffic still pays 128 bytes per 4 wanted.</p>
+    <p><strong>Historical footnote</strong>On the G80 (compute 1.0–1.1) coalescing demanded consecutive <em>and</em> 16-word-aligned accesses; the GT200 (compute 1.3) already had the relaxed rules. Since compute 1.2, accesses inside one segment can be out of order and still merge (Appendix B.2), and Fermi+ caches absorb some scatter. But the arithmetic above never lies: scattered traffic still pays 128 bytes per 4 wanted.</p>
   </div>
 </section>
 
@@ -309,7 +309,7 @@
       </label>
       <label class="inline">hardware:
         <select id="calc-era">
-          <option value="g80">G80 · 2008 · 86.4 GB/s · 367 GFLOPS (the book)</option>
+          <option value="g80">G80 · 2006 · 86.4 GB/s · 367 GFLOPS (the book)</option>
           <option value="mid" selected>illustrative · 1 TB/s · 10 TFLOPS</option>
           <option value="h100">H100 · 2022 · 3.35 TB/s · 67 TFLOPS</option>
         </select>
@@ -383,7 +383,7 @@ __syncthreads();               // block-wide barrier: wait for it
         <div id="banks-row" class="banks"></div>
         <p id="bank-result" class="small" style="margin-top:14px"></p>
       </div>
-      <div class="sim-narration"><span>Shared memory is 32 banks wide, 4 bytes per bank. A warp's 32 requests are served in one cycle <em>if</em> they hit 32 distinct banks. Two requests to the same bank = a 2-way conflict = serialized into 2 cycles.</span></div>
+      <div class="sim-narration"><span>Shared memory is 32 banks wide, 4 bytes per bank. A warp's 32 requests are served in one cycle <em>if</em> they hit 32 distinct banks. Two requests to the same bank = a 2-way conflict = serialized into 2 cycles. 32 banks on Fermi (2010) and later, H100 included; the book's G80/GT200 had 16 banks (Table B.1), with conflicts counted per 16-thread half-warp — the 32-way worst case below is the Fermi+ case.</span></div>
     </div>
   </div>
 
@@ -413,7 +413,7 @@ __syncthreads();               // block-wide barrier: wait for it
         <tr><td><strong>Global</strong> (DRAM/HBM)</td><td>all threads of all grids + host</td><td>application — <code>cudaMalloc</code> → <code>cudaFree</code></td><td class="red">400–800 cycles</td><td>you — <code>cudaMalloc</code>, <code>__device__</code></td></tr>
         <tr><td><strong>Constant</strong></td><td>all threads, read-only</td><td>application</td><td class="green">≈ register speed on a broadcast; serialized when addresses diverge</td><td>you — <code>__constant__</code> (64 KB limit)</td></tr>
         <tr><td><strong>Texture</strong></td><td>all threads, read-only</td><td>application</td><td>cached — depends on spatial locality</td><td>you — texture objects</td></tr>
-        <tr><td><strong>Local</strong> <span class="badge" style="color:var(--red);border-color:rgba(255,93,93,.3);background:rgba(255,93,93,.08)">spilled</span></td><td>single thread (private)</td><td>kernel launch</td><td class="red">DRAM speed — the slowest place a "private" variable can live</td><td>compiler — register spills &amp; automatic arrays</td></tr>
+        <tr><td><strong>Local</strong> <span class="badge" style="color:var(--red);border-color:rgba(255,93,93,.3);background:rgba(255,93,93,.08)">spilled</span></td><td>single thread (private)</td><td>kernel launch</td><td class="red">DRAM speed in the book's G80/GT200 era (uncached); cached in L1/L2 on Fermi and later — still the slowest home for a "private" variable</td><td>compiler — register spills &amp; automatic arrays</td></tr>
       </tbody>
     </table>
   </div>
@@ -465,9 +465,9 @@ __syncthreads();               // block-wide barrier: wait for it
       mgr: "the compiler — from your automatic variables",
       lat: "≈ 1 cycle",
       latN: "≈ 1 cycle — effectively free",
-      capC: "16,384 × 32-bit registers per SM (64 KB) — G80/GT200 era",
+      capC: "8,192 × 32-bit registers per SM (32 KB) on the G80; 16,384 (64 KB) on the GT200 (compute 1.2+)",
       capM: "65,536 registers per SM (256 KB) — H100; a single thread can use at most 255",
-      desc: "Every automatic scalar variable — <code>tx</code>, <code>ty</code>, <code>Pvalue</code> — lives in a register, one private copy per thread. The register file sits inside each SM and feeds the arithmetic units at full speed. Nothing to manage: the compiler allocates. The only danger is running out — exceed the budget and the compiler spills to local memory, which lives in DRAM. The fastest memory silently becomes the slowest."
+      desc: "Every automatic scalar variable — <code>tx</code>, <code>ty</code>, <code>Pvalue</code> — lives in a register, one private copy per thread. The register file sits inside each SM and feeds the arithmetic units at full speed. Nothing to manage: the compiler allocates. The only danger is running out — exceed the budget and the compiler spills to local memory: DRAM speed in the book's G80/GT200 era (uncached), cached in L1/L2 on Fermi and later — still the slowest home for a \u201Cprivate\u201D variable. The fastest memory silently becomes the slowest."
     },
     shared: {
       name: "Shared memory / L1",
@@ -508,10 +508,10 @@ __syncthreads();               // block-wide barrier: wait for it
       life: "application",
       mgr: "you — __constant__ + cudaMemcpyToSymbol",
       lat: "special",
-      latN: "register speed on a broadcast; serialized when addresses diverge",
+      latN: "≈ register speed on a broadcast — a load instruction still issues; accesses serialize when addresses diverge",
       capC: "65,536 bytes total — the book's hard limit",
       capM: "still 64 KB per module, plus a per-SM constant cache",
-      desc: "A 64 KB read-only space with a broadcast-optimized cache: when every thread in a warp reads the same address, one access serves all 32 — register speed. When threads read different addresses, accesses serialize. The molecular-visualization case (Ch 9) parked atom coordinates here because all threads stream the same atoms — and Chapter 10 shows exactly when that stops working."
+      desc: "A 64 KB read-only space with a broadcast-optimized cache: when every thread in a warp reads the same address, one access serves all 32 — ≈ register speed (a load instruction still issues). When threads read different addresses, accesses serialize. The molecular-visualization case (Ch 9) parked atom coordinates here because all threads stream the same atoms — and Chapter 10 shows exactly when that stops working."
     },
     texture: {
       name: "Texture memory",
@@ -522,7 +522,7 @@ __syncthreads();               // block-wide barrier: wait for it
       latN: "cached; depends on spatial locality — no single number",
       capC: "part of the fixed-function graphics heritage",
       capM: "still present; rarely the answer in pure compute code",
-      desc: "A read-only path inherited from graphics, with its own cache and filtering hardware optimized for spatial locality: nearby addresses hit together. Handy for image-like data and irregular gathers that would defeat coalescing. In the book it is the graphics-heritage way to read large arrays — before global memory grew caches of its own."
+      desc: "A read-only path inherited from graphics, with its own cache and filtering hardware optimized for spatial locality: nearby addresses hit together. Handy for image-like data and irregular gathers that would defeat coalescing. A modern-era addition — the 1st edition never covers texture memory as CUDA memory; it appears only in the pre-CUDA history of Ch.2 and Appendix B hardware tables."
     }
   };
 

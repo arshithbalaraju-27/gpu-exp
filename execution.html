@@ -148,7 +148,7 @@
       <div class="flow-arrow">&rarr;</div>
       <div class="flow-node"><div class="fn-t"><span class="dot" style="background:var(--magenta)"></span>blocks &rarr; warps</div><div class="fn-d">hardware slices 32 consecutive threads</div></div>
       <div class="flow-arrow">&rarr;</div>
-      <div class="flow-node"><div class="fn-t"><span class="dot" style="background:var(--magenta)"></span>warp scheduler</div><div class="fn-d">each cycle: pick a READY warp, issue one instruction</div></div>
+      <div class="flow-node"><div class="fn-t"><span class="dot" style="background:var(--magenta)"></span>warp scheduler</div><div class="fn-d">each dispatch window: pick a READY warp and walk it through the execution units &mdash; 4 clock cycles per warp instruction on the GT200 this page models (one pass per SP pair), 1 per clock per scheduler on Fermi-class and later SMs</div></div>
       <div class="flow-arrow">&rarr;</div>
       <div class="flow-node"><div class="fn-t"><span class="dot" style="background:var(--green)"></span>cores execute</div><div class="fn-d">32 lanes, one instruction &mdash; SIMT</div></div>
       <div class="flow-arrow">&rarr;</div>
@@ -183,8 +183,10 @@
       <strong>2 &mdash; Blocks are sliced into warps.</strong> The instant a block lands on an SM, the SM&rsquo;s hardware cuts it into
       <span class="term" data-tip="32 consecutive threads of a block — the unit of scheduling AND execution. Threads 0–31 form warp 0, threads 32–63 warp 1, and so on.">warps</span>:
       groups of <strong>32 consecutive threads</strong>. Threads 0&ndash;31 form warp 0, threads 32&ndash;63 form warp 1, and so on.
-      From this moment the warp &mdash; not the thread &mdash; is the atom of GPU life: the SM&rsquo;s
-      <span class="magenta">warp scheduler</span> issues <em>one instruction per cycle</em> to <em>one warp</em>, and all 32 threads execute it together.
+      From this moment the warp &mdash; not the thread &mdash; is the atom of GPU life: in each dispatch
+      window the SM&rsquo;s <span class="magenta">warp scheduler</span> picks a READY warp and walks it through the
+      execution units &mdash; <em>4 clock cycles per warp instruction</em> on the GT200 this page models (one pass per
+      SP pair), <em>1 per clock per scheduler</em> on Fermi-class and later SMs &mdash; and all 32 threads execute it together.
     </p>
 
     <div class="float-note note-key">
@@ -256,6 +258,8 @@
       </div>
       <div class="sim-narration" id="wsim-narr"><b>Ready.</b> Press LAUNCH — the hardware will grab blocks for both SMs in arbitrary order.</div>
     </div>
+
+    <p class="small faint">Model: the 20-cycle memory wait is an animation scale &mdash; real book-era global loads stall for hundreds of cycles: the book&rsquo;s worked example uses 200 (Ch.&nbsp;6.4), and this site&rsquo;s memory page models DRAM at ~600 &mdash; so the scheduler must hide far more than 20 cycles.</p>
 
     <details class="fold">
       <summary>Experiments to run</summary>
@@ -435,7 +439,8 @@ out[row*N + col] = tile[tx][ty];</code></pre>
         <h3><span class="badge magenta">zero-overhead switching</span></h3>
         <p>Registers are <strong>statically partitioned</strong> among all resident warps the moment blocks are assigned.
         A warp switch repoints the scheduler &mdash; nothing is saved, restored or flushed. The flip side: a launch
-        can be rejected or serialized if it asks for more registers per thread than an SM can partition.</p>
+        gets fewer resident blocks per SM if its blocks together ask for more registers than the SM can
+        partition &mdash; and is rejected outright only when even a single block cannot fit.</p>
       </div>
       <div class="card">
         <h3><span class="badge green">SIMT &mdash; one instruction, 32 lanes</span></h3>
@@ -475,7 +480,7 @@ out[row*N + col] = tile[tx][ty];</code></pre>
           <tr>
             <td><strong>Block</strong></td>
             <td>you &mdash; 2nd launch parameter of <code>&lt;&lt;&lt;grid, block&gt;&gt;&gt;</code></td>
-            <td>up to 1024 threads <span class="faint">(1st-ed era)</span></td>
+            <td>up to 512 threads <span class="faint">(1st-ed era) — the 1024-thread limit arrived with Fermi (compute 2.0, 2010)</span></td>
             <td><strong>only threads inside the block</strong> &mdash; nobody else, ever</td>
             <td>entirely on ONE SM (resources allocated as a unit)</td>
             <td>unit of assignment and cooperation</td>

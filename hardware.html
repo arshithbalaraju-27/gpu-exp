@@ -261,7 +261,8 @@
         (<code>D = A×B + C</code>) — hundreds of FMAs of work per issue, tuned for the matmul page.
         <strong class="amber">SFUs</strong> compute <code>sinf</code>, <code>rsqrtf</code> and
         friends with polynomial/table approximations — but with only 4 lanes per partition, a warp
-        drains over 8 clocks: transcendentals run at <strong>1/8 the FMA rate</strong>.
+        drains over 8 clocks: transcendentals run at <strong>1/8 the FMA rate</strong> on this SM;
+        on the book's G80/GT200 the ratio was <strong>1/4</strong> — 2 SFUs per 8-core SM (book Fig. 4.10).
       </p>
     </div>
     <div class="card">
@@ -345,7 +346,7 @@
           <td><strong>GT200</strong> · GeForce GTX 280<br><span class="faint small">the book's reference GPU</span></td>
           <td>2008</td><td>30</td><td>240 <span class="faint">(8/SM)</span></td><td>—</td>
           <td>1 GB GDDR3 · 141 GB/s</td><td>236 W</td>
-          <td>First &gt;1 TFLOPS chip; 1024 threads/SM, 8 block slots, 32 warps/SM (book Ch.4); first (tiny) FP64</td>
+          <td>First chip the book credits with &gt;1 TFLOPS (its own count — 240 SPs × MAD+MUL at 1.296 GHz — peaks at ~933 GFLOPS); 1024 threads/SM, 8 block slots, 32 warps/SM (book Ch.4); first (tiny) FP64</td>
         </tr>
         <tr>
           <td><strong>Fermi</strong> · GF100 / GTX 480</td>
@@ -477,7 +478,7 @@ var INFO = {
   nvlink: {
     n: 'NVLink', tag: 'Host \u00B7 GPU\u2194GPU', b: 'violet',
     r: 'Direct, high-bandwidth wires between GPUs (and to IBM POWER / Grace CPUs), bypassing PCIe. It lets a rack of GPUs behave like one big accelerator with a shared address space.',
-    f: ['H100: 18 links, 900 GB/s — about 9\u00D7 its own PCIe Gen5 connection.',
+    f: ['H100: 18 links, 900 GB/s — about 14\u00D7 its own PCIe Gen5 x16 link (64 GB/s per direction).',
         'GPUs on the same NVLink fabric can read each other\u2019s memory directly (peer access) — no staging copies.',
         'NVSwitch (2018+) made the all-to-all topology: 72 GPUs in one coherent DGX pod.'],
     lat: 'link latency: hundreds of nanoseconds',
@@ -560,16 +561,16 @@ var INFO = {
     r: 'The dispatch dock between on-chip L2 and off-chip DRAM: request scheduling, refresh, ECC, and the physical signaling that pushes many GB/s through each pin.',
     f: ['H100: a 5120-bit total HBM3 interface split across controllers.',
         'Book (Ch.5\u20136, DRAM organization): memory serves bursts, not single words — coalescing exists to keep these queues full.',
-        'Access granularity: 32-byte sectors packed into 128-byte lines — a single strided lane wastes 31/32 of a sector.'],
+        'Access granularity: 32-byte sectors packed into 128-byte lines — a single strided lane uses 4 bytes of a 32-byte sector, wasting 7/8 of the sector (or 31/32 of the 128-byte line) per transaction.'],
     lat: 'adds ~50\u2013100 cycles of queueing under load',
     link: ['memory.html', 'DRAM in bursts']
   },
   hbm: {
     n: 'HBM3 Stacks', tag: 'Memory', b: 'cyan',
     r: 'High-Bandwidth Memory: stacks of DRAM dies sitting millimetres from the GPU die on a silicon interposer, wired by thousands of tiny through-silicon vias. The GPU\u2019s biggest weapon: feed-the-beast bandwidth.',
-    f: ['H100 SXM: 80 GB across six stacks, 3.35 TB/s aggregate — 24\u00D7 the book\u2019s GT200.',
+    f: ['H100 SXM: 80 GB HBM3 at 3.35 TB/s aggregate across a 5120-bit interface — 24\u00D7 the book\u2019s GT200.',
         'Book (Ch.1) already had the motto: \u201Cfor massively parallel applications, the higher bandwidth makes up for the longer latency.\u201D HBM is that idea, industrialized.',
-        'Latency is still hundreds of cycles: bandwidth \u2260 speed for a single thread — it\u2019s speed for 30,000 threads.'],
+        'Latency is still hundreds of cycles: bandwidth \u2260 speed for a single thread — it\u2019s speed for the ~270,000 threads resident on an H100 (132 SMs \u00D7 2048).'],
     lat: '~500 cycles round trip; 3.35 TB/s in aggregate',
     link: ['memory.html', 'Bandwidth vs latency']
   },
@@ -597,7 +598,7 @@ var INFO = {
     f: ['Book \u00A76.3 (G80): an 8192-entry register file, dynamically partitioned — more registers per thread \u21D2 fewer resident blocks.',
         'One extra register per thread can visibly cut occupancy — see the fold in the deep-dive section.',
         '256 KB per SM. A big CPU core: a few hundred physical rename registers for 2 threads. GPUs are register-rich by design.'],
-    lat: '~20 cycles, fully pipelined — capacity, not speed, is the constraint',
+    lat: '~1 cycle — capacity, not speed, is the constraint',
     link: ['memory.html', 'Registers and occupancy']
   },
   fp32: {
