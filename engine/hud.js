@@ -55,7 +55,8 @@ export function inject() {
   .gpu-hud-controls button:focus-visible{outline:2px solid #35d0ff;outline-offset:1px;}
   .gpu-hud-controls input[type=range]{pointer-events:auto;width:90px;accent-color:#76b900;}
   .gpu-hud-controls .spd{font-size:11px;color:#9fb0c6;min-width:34px;text-align:right;}
-  .gpu-hud-legend{left:16px;top:16px;display:flex;gap:10px;padding:6px 10px;font-size:11px;color:#c6d2e2;}
+  .gpu-hud-legend{left:16px;top:16px;display:flex;flex-wrap:wrap;gap:10px;row-gap:6px;padding:6px 10px;font-size:11px;
+    color:#c6d2e2;max-width:calc(100vw - 32px);}
   .gpu-hud-legend .sw{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px;}
   .gpu-hud-fps{right:16px;bottom:18px;padding:6px 10px;font-size:11px;color:#9fb0c6;}
   .gpu-hud-fps b{color:#76b900;font-weight:600;}
@@ -76,9 +77,21 @@ export function inject() {
     .gpu-hud-status.gpu-hud-status--qsel .ch{display:none;} /* chapter still exposed via title/aria */
   }
   .gpu-hud-status b{color:#e8eef7;font-weight:600;}
-  .gpu-hud-qsel{pointer-events:auto;display:flex;gap:4px;padding:6px 8px;}
-  .gpu-hud-qsel button{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);color:#9fb0c6;
+  .gpu-hud-qsel{pointer-events:auto;left:16px;top:16px;display:flex;flex-wrap:wrap;align-items:center;gap:4px;row-gap:6px;
+    padding:6px 8px;max-width:calc(100vw - 32px);}
+  .gpu-hud-qsel button{flex:0 0 auto;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);color:#9fb0c6;
     border-radius:6px;font-size:11px;padding:3px 9px;cursor:pointer;text-transform:uppercase;letter-spacing:.06em;}
+  /* Compact, single-line instrument readout; the full governor string is the tooltip. */
+  .gpu-hud-qsel .gpu-hud-tier{flex:0 0 auto;min-width:0;margin-left:4px;padding:3px 4px 3px 10px;
+    border-left:1px solid rgba(255,255,255,.12);font-size:10.5px;letter-spacing:.08em;color:#9fb0c6;
+    text-align:center;white-space:nowrap;}
+  @media (pointer: coarse){
+    .gpu-hud-qsel button{min-height:44px;padding:8px 14px;}
+  }
+  @media (max-width: 760px){
+    .gpu-hud-qsel{max-width:calc(100vw - 152px);} /* leave the top-right status chip its own column */
+    .gpu-hud-qsel .gpu-hud-tier{flex:1 0 100%;margin-left:0;padding-left:0;border-left:none;text-align:left;}
+  }
   .gpu-hud-qsel button[aria-pressed=true]{color:#76b900;border-color:#76b900;}
   .gpu-hud-qsel button:focus-visible{outline:2px solid #35d0ff;outline-offset:1px;}
   `;
@@ -105,6 +118,20 @@ function syncTopChrome(parent) {
   if (!parent || !parent.querySelector) return;
   const status = parent.querySelector(':scope > .gpu-hud-status');
   if (status) status.classList.toggle('gpu-hud-status--qsel', !!parent.querySelector(':scope > .gpu-hud-qsel'));
+  const legend = parent.querySelector(':scope > .gpu-hud-legend');
+  if (!legend) return;
+  const qsel = parent.querySelector(':scope > .gpu-hud-qsel');
+  // Legend sits beneath the selector (which wraps to several rows on narrow
+  // screens), so its offset follows the selector's measured height.
+  legend.style.top = qsel ? `${qsel.offsetTop + qsel.offsetHeight + 8}px` : '';
+}
+
+/** Short inline form of quality governor info(): "TIER 5/7 · HIGH" (+ pause flag). */
+function compactTierLabel(info) {
+  const m = /^\s*QUALITY\s+(\d+)\s*\/\s*(\d+)\s*·\s*([^·]+?)\s*(?:·\s*(.*))?$/.exec(info || '');
+  if (!m) return info || '';
+  const paused = m[4] && /PAUSED/i.test(m[4]);
+  return `TIER ${m[1]}/${m[2]} · ${m[3].toUpperCase()}${paused ? ' · PAUSED' : ''}`;
 }
 
 const SEM_CLASS = { compute: 'green', data: 'cyan', special: 'amber', control: 'magenta', host: 'violet', stall: 'red' };
@@ -343,6 +370,7 @@ export function createLegend(parent, items) {
   inject();
   const el = div('gpu-hud gpu-hud-legend gpu-hud-panel', parent);
   el.setAttribute('aria-hidden', 'true');
+  syncTopChrome(parent);
   const list = items || [
     ['compute', 'compute'], ['data', 'data'], ['special', 'special'],
     ['control', 'control'], ['host', 'host'], ['stall', 'stall'],
@@ -435,7 +463,6 @@ export function createQualityControls(parent, { governor } = {}) {
   const el = div('gpu-hud gpu-hud-qsel gpu-hud-panel', parent);
   el.setAttribute('role', 'group');
   el.setAttribute('aria-label', 'Graphics quality');
-  syncTopChrome(parent);
   const modes = ['auto', 'high', 'medium', 'low'];
   const btns = new Map();
   for (const m of modes) {
@@ -450,12 +477,19 @@ export function createQualityControls(parent, { governor } = {}) {
     btns.set(m, b);
   }
   const tier = document.createElement('span');
-  tier.className = 'gpu-hud-mono';
-  tier.style.cssText = 'font-size:10.5px;color:#9fb0c6;padding:3px 2px;min-width:74px;text-align:center;';
+  tier.className = 'gpu-hud-tier gpu-hud-mono';
   el.appendChild(tier);
+  syncTopChrome(parent);
+  // Narrow viewports wrap the selector into extra rows; keep the legend below it.
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => syncTopChrome(parent)).observe(el);
   function sync(mode) {
     for (const [m, b] of btns) b.setAttribute('aria-pressed', String(m === mode));
-    if (governor) tier.textContent = governor.info();
+    if (governor) {
+      const info = governor.info();
+      tier.textContent = compactTierLabel(info);
+      tier.title = info; // full detail (mode, pause flag) on hover
+      tier.setAttribute('aria-label', info);
+    }
   }
   if (governor && governor.onTierChange) governor.onTierChange(() => sync(governor.mode));
   sync(governor ? governor.mode : 'auto');
