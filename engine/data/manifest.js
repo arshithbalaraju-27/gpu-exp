@@ -22,7 +22,7 @@ export const COUNTS = {
   quiz: 15               // glossary.html  var QUIZ          → glossary-data.js
 };
 
-// Module index for convenience.
+// Module index (paths relative to this manifest file, i.e. engine/data/).
 export const MODULES = {
   encyclopedia:      './encyclopedia.js',
   blueprint:         './blueprint.js',
