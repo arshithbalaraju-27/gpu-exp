@@ -14,7 +14,11 @@
  *     controllers, 6 HBM stacks around the die edge (3 left + 3 right)
  *   one exploded-SM x-ray bay: 4 partitions (scheduler+dispatch, 16 FP32,
  *     16 INT32, tensor core, 4 SFUs, 4 LD/ST, register-file segment) plus
- *     shared-mem/L1 band, instruction cache, constant cache
+ *     shared-mem/L1 band, instruction cache, constant cache. The bay is an
+ *     X-RAY, not part of the machine silhouette: hidden by default, revealed
+ *     when the camera approaches it, when an xsm.* part is hovered, or via
+ *     machine.setXray(true). Hidden parts are also removed from raycasting
+ *     (layer 0 off) so the empty bay volume cannot be clicked by accident.
  *   stage: fog, hemisphere + key lights, reference floor grid
  *
  * Behavior:
@@ -82,10 +86,59 @@ export function buildMachine(scene, opts = {}) {
 
   buildHost(ctx);
   buildDie(ctx);
-  buildSMBay(ctx);
+  const bay = buildSMBay(ctx);
 
   const labels = new Labels(ctx);
   const hover = new Hover(ctx);
+
+  /* ---- V8: the exploded-SM bay is an optional x-ray ------------------------
+   * Hidden by default so wide/tour frames show one solid machine, never an
+   * orphan assembly floating in the background. Revealed by:
+   *   - camera proximity (the bay shot / a close orbit),
+   *   - hovering any xsm.* component (keyboard nav, inspector links),
+   *   - machine.setXray(true) (explicit page mode).
+   * While hidden its meshes are also dropped from layer 0, so the page's
+   * raycaster (which uses the default layer) cannot pick empty space; the
+   * public pickables array is unchanged (dev/pickable assertions keep full
+   * coverage). All checks are zero-allocation and run once per frame.
+   * ------------------------------------------------------------------------- */
+  const bayMeshes = [];
+  bay.traverse((o) => { if (o.isMesh || o.isInstancedMesh) bayMeshes.push(o); });
+  const bayCenter = new THREE.Vector3();
+  bay.getWorldPosition(bayCenter);
+  const REVEAL_D2 = 96 * 96;    // start showing well before the bay shot
+  const HIDE_D2 = 118 * 118;    // hysteresis: no flicker at the boundary
+  const xray = { manual: false, hover: false, near: false };
+  let bayVisible = false;
+  const syncXray = () => {
+    const on = xray.manual || xray.hover || xray.near;
+    if (on === bayVisible) return;
+    bayVisible = on;
+    bay.visible = on;
+    for (const m of bayMeshes) {
+      if (on) m.layers.enable(0); else m.layers.disable(0);
+    }
+    if (!on && hover.current && hover.current.startsWith('xsm.')) {
+      xray.hover = false;
+      hover.set(null);
+      labels.hide();
+    }
+  };
+  // Start as an x-ray: not in the silhouette, not pickable, not rendered.
+  bay.visible = false;
+  for (const m of bayMeshes) m.layers.disable(0);
+  // Proximity probe: Scene.onBeforeRender runs once per frame with the camera
+  // (no extra draw call, no allocation). The bay is static, so its world
+  // centre is cached above.
+  const prevSceneBefore = scene.onBeforeRender;
+  const sceneProbe = function (renderer, sc, camera, renderTarget) {
+    if (prevSceneBefore) prevSceneBefore.call(this, renderer, sc, camera, renderTarget);
+    if (!camera || !camera.isCamera) return;
+    const limit = xray.near ? HIDE_D2 : REVEAL_D2;
+    const near = camera.position.distanceToSquared(bayCenter) < limit;
+    if (near !== xray.near) { xray.near = near; syncXray(); }
+  };
+  scene.onBeforeRender = sceneProbe;
 
   const machine = {
     root,
@@ -127,12 +180,25 @@ export function buildMachine(scene, opts = {}) {
      * Pages get ids from raycasting machine.pickables → object.userData.componentId.
      */
     setHover(id) {
+      // Hovering part of the exploded SM reveals the x-ray bay (keyboard nav /
+      // inspector links can reach it even while it is hidden).
+      const wantsBay = !!(id && id.startsWith('xsm.'));
+      if (wantsBay !== xray.hover) { xray.hover = wantsBay; syncXray(); }
       hover.set(id);
       if (id) labels.show(id); else labels.hide();
     },
 
     /** Currently hovered id (or null). */
     hovered() { return hover.current; },
+
+    /**
+     * Force the exploded-SM x-ray bay on/off (otherwise proximity + hover
+     * decide). Returns nothing; read machine.xrayOn() for the current state.
+     */
+    setXray(on) { xray.manual = !!on; syncXray(); },
+
+    /** Is the x-ray bay currently visible? */
+    xrayOn() { return bayVisible; },
 
     /** Quality-ladder hook: dim/boost every emissive material (1 = neutral). */
     setEmissiveScale(v) { M.setEmissiveScale(v); },
@@ -152,6 +218,7 @@ export function buildMachine(scene, opts = {}) {
 
     dispose() {
       tweens.clear();
+      if (scene.onBeforeRender === sceneProbe) scene.onBeforeRender = prevSceneBefore;
       scene.remove(root);
       root.traverse((o) => {
         if (o.isMesh || o.isInstancedMesh || o.isSprite) {
