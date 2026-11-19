@@ -29,7 +29,7 @@ export function inject() {
   if (injected || typeof document === 'undefined') return;
   injected = true;
   const css = `
-  .gpu-hud{position:absolute;font:14px/1.5 ui-sans-serif,system-ui,sans-serif;color:var(--hud-ink,#e8eef7);z-index:20;pointer-events:none;}
+  .gpu-hud{position:absolute;box-sizing:border-box;font:14px/1.5 ui-sans-serif,system-ui,sans-serif;color:var(--hud-ink,#e8eef7);z-index:20;pointer-events:none;}
   .gpu-hud *{box-sizing:border-box;}
   .gpu-hud-panel{pointer-events:auto;background:rgba(11,16,23,.78);border:1px solid rgba(53,208,255,.14);
     border-radius:10px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
@@ -62,7 +62,19 @@ export function inject() {
   .gpu-hud-tooltip{padding:5px 9px;font-size:11.5px;white-space:nowrap;transform:translate(-50%,-130%);border-radius:7px;}
   .gpu-hud-minimap{left:16px;bottom:80px;padding:8px;}
   .gpu-hud-minimap canvas{display:block;pointer-events:auto;cursor:pointer;border-radius:6px;}
-  .gpu-hud-status{right:16px;top:16px;padding:6px 10px;font-size:11px;color:#9fb0c6;display:flex;gap:12px;}
+  .gpu-hud-status{right:16px;top:16px;padding:6px 10px;font-size:11px;color:#9fb0c6;display:flex;flex-wrap:wrap;
+    column-gap:10px;row-gap:3px;align-items:baseline;justify-content:flex-end;line-height:1.4;
+    max-width:calc(100vw - 32px);}
+  /* Segments shrink independently; the chapter is the least important and yields first. */
+  .gpu-hud-status > span{min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .gpu-hud-status .ch{flex:0 1 auto;}
+  .gpu-hud-status .cy,.gpu-hud-status .fl{flex:0 0 auto;}
+  /* With a quality selector pinned top-left, reserve its column so the chip never slides under it. */
+  .gpu-hud-status.gpu-hud-status--qsel{max-width:calc(100vw - 480px);}
+  @media (max-width: 760px){
+    .gpu-hud-status.gpu-hud-status--qsel{max-width:144px;row-gap:2px;}
+    .gpu-hud-status.gpu-hud-status--qsel .ch{display:none;} /* chapter still exposed via title/aria */
+  }
   .gpu-hud-status b{color:#e8eef7;font-weight:600;}
   .gpu-hud-qsel{pointer-events:auto;display:flex;gap:4px;padding:6px 8px;}
   .gpu-hud-qsel button{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);color:#9fb0c6;
@@ -81,6 +93,18 @@ function div(cls, parent) {
   el.className = cls;
   if (parent) parent.appendChild(el);
   return el;
+}
+
+/**
+ * Corner chrome coordination. The status chip (top-right) and the quality
+ * selector (top-left) share a row, so the chip reserves the selector's column
+ * instead of sliding underneath it on narrow viewports. Purely presentational;
+ * the public factory API is unchanged. Safe to call in any factory order.
+ */
+function syncTopChrome(parent) {
+  if (!parent || !parent.querySelector) return;
+  const status = parent.querySelector(':scope > .gpu-hud-status');
+  if (status) status.classList.toggle('gpu-hud-status--qsel', !!parent.querySelector(':scope > .gpu-hud-qsel'));
 }
 
 const SEM_CLASS = { compute: 'green', data: 'cyan', special: 'amber', control: 'magenta', host: 'violet', stall: 'red' };
@@ -387,11 +411,18 @@ export function createStatus(parent) {
   const el = div('gpu-hud gpu-hud-status gpu-hud-panel', parent);
   el.innerHTML = '<span class="ch"></span><span class="cy gpu-hud-mono"></span><span class="fl gpu-hud-mono"></span>';
   const ch = el.querySelector('.ch'), cy = el.querySelector('.cy'), fl = el.querySelector('.fl');
+  syncTopChrome(parent);
   return {
     el,
     /** set({ chapter?, cycle?, flows? }) */
     set(s = {}) {
-      if ('chapter' in s) ch.textContent = s.chapter ? '⌘ ' + s.chapter : '';
+      // The chapter may ellipsize (or drop off very narrow screens): keep the
+      // full string readable as a tooltip / accessible description either way.
+      if ('chapter' in s) {
+        ch.textContent = s.chapter ? '⌘ ' + s.chapter : '';
+        ch.title = s.chapter || '';
+        ch.setAttribute('aria-label', s.chapter || '');
+      }
       if ('cycle' in s) cy.textContent = s.cycle != null ? 'CY ' + s.cycle : '';
       if ('flows' in s) fl.textContent = s.flows != null ? s.flows + ' FLOWS' : '';
     },
@@ -404,6 +435,7 @@ export function createQualityControls(parent, { governor } = {}) {
   const el = div('gpu-hud gpu-hud-qsel gpu-hud-panel', parent);
   el.setAttribute('role', 'group');
   el.setAttribute('aria-label', 'Graphics quality');
+  syncTopChrome(parent);
   const modes = ['auto', 'high', 'medium', 'low'];
   const btns = new Map();
   for (const m of modes) {
