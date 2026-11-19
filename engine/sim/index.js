@@ -24,6 +24,12 @@
 export { fmt as matmulFmt } from './matmul-engine.js';
 export { fmt as trafficFmt } from './traffic-math.js';
 
+/* NOTE on `NARRATION`: the barrier and divergence demos each export a
+   NARRATION table of their page's strings. Aliased below for the same
+   star-export reason as `fmt`. */
+export { NARRATION as BARRIER_NARRATION } from './barrier-engine.js';
+export { NARRATION as DIVERGENCE_NARRATION } from './divergence-model.js';
+
 export * from './scheduler-engine.js';
 export * from './matmul-engine.js';
 export * from './coalescing-model.js';
@@ -31,3 +37,6 @@ export * from './memory-cost-model.js';
 export * from './traffic-math.js';
 export * from './grid-math.js';
 export * from './instruction-tracer.js';
+export * from './barrier-engine.js';
+export * from './divergence-model.js';
+export * from './bank-conflict-model.js';

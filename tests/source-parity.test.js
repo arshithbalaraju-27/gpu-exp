@@ -81,6 +81,32 @@ test('software.html still carries the default grid and the focused elements C[5]
   assert.ok(html.includes('var FOCUS2D = { r: 2, c: 3 };'));
 });
 
+/* ---------- execution.html — barrier + divergence ---------- */
+
+test('execution.html still carries the barrier speed tables and the 55% barrier', () => {
+  const html = read('execution.html');
+  assert.ok(html.includes('var BAR_PRE = [4.2, 3.2, 2.2, 1.5];'));
+  assert.ok(html.includes('var BAR_POST = [5.5, 4.5, 3.5, 2.8];'));
+  assert.ok(html.includes("if (w.pos >= 55) { w.pos = 55; w.st = 'wait'; arrived = i; }"));
+});
+
+test('execution.html still pins the divergence split, the phase cycle and the ready state', () => {
+  const html = read('execution.html');
+  assert.ok(html.includes('var DIV = { ph: -1, timer: null };'));
+  assert.ok(html.includes('laneA = i < 16;'));
+  assert.ok(html.includes('DIV.ph = (DIV.ph + 1) % 4;'));
+});
+
+/* ---------- memory.html — bank conflicts ---------- */
+
+test('memory.html still pins the bank-conflict counting loop, both verdicts and the padding fix', () => {
+  const html = read('memory.html');
+  assert.ok(html.includes('hits[(t * n) % 32]++;'));
+  assert.ok(html.includes('all 32 words served in 1 cycle'));
+  assert.ok(html.includes('2-way bank conflict — serialized into 2 cycles'));
+  assert.ok(html.includes('tile[T][T+1]'));
+});
+
 /* ---------- hardware.html — the instruction tracer ---------- */
 
 test('hardware.html still carries the three instructions with their colors', () => {
