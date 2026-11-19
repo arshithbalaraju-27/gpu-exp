@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GPU Explorer — 3D Engine Demo (wave 1)</title>
 <meta name="robots" content="noindex">
+<link rel="icon" href="data:,">
 <style>
   :root{
     --green:#76b900; --cyan:#35d0ff; --amber:#ffb454; --magenta:#ff4d9e;
@@ -137,7 +138,7 @@ if (!gate.ok) {
   });
 }
 
-function main(gate) {
+async function main(gate) {
   const reducedMotion = gate.reducedMotion;
 
   /* ---- scene / renderer / camera ----------------------------------------- */
@@ -661,6 +662,7 @@ function main(gate) {
   /* ---- the frame loop ---------------------------------------------------------------------------- */
   let last = performance.now();
   let demoClock = 0;
+  window.__engineStats = { frames: 0, seconds: 0, drawCalls: 0, lastFps: 0 };
   function frame(now) {
     requestAnimationFrame(frame);
     const dt = Math.min(0.05, (now - last) / 1000);
@@ -685,6 +687,10 @@ function main(gate) {
     fpsMeter.frame(dt, stack.info().drawCalls);
     stack.render(dt);
     governor.frame(dt);
+
+    // stats for the self-test hook (and wave-2 QA)
+    const st = window.__engineStats;
+    st.frames++; st.seconds += dt; st.drawCalls = stack.info().drawCalls; st.lastFps = fpsMeter.fps;
   }
   let stepAccumulator = 0;
 
@@ -693,6 +699,31 @@ function main(gate) {
   // initial state
   narrateForProgress(0);
   controlsBar.setSpeed(2);
+
+  /* ---- self-test hook (?selftest=1): QA + CI verification ----------------------------- */
+  if (new URLSearchParams(location.search).has('selftest')) {
+    setTimeout(() => {
+      try {
+        const st = window.__engineStats;
+        const fps = Math.round(st.frames / Math.max(0.001, st.seconds));
+        // backward-scrub purity: jump around, then verify the pure pose returns
+        director.setProgress(1);
+        director.setProgress(0.32);
+        director.setProgress(0);
+        const p0 = camera.position.clone();
+        const d0 = p0.distanceTo(new THREE.Vector3(95, 78, 175));
+        const scrubOk = d0 < 6; // shot 0 pose (+drift tolerance)
+        const drawCalls = stack.info().drawCalls;
+        const result = { fps, drawCalls, scrubOk, distance: +d0.toFixed(2), tier: governor.tier.index, mode: governor.mode };
+        console.log('SELFTEST ' + (scrubOk && drawCalls < 300 ? 'PASSED' : 'FAILED') + ' ' + JSON.stringify(result));
+        window.__selftestDone = true;
+      } catch (err) {
+        console.log('SELFTEST ERROR ' + (err && err.message));
+        window.__selftestDone = true;
+      }
+    }, 4000);
+  }
+
   return { machine, director, flows, governor, stack };
 }
 </script>

@@ -38,7 +38,7 @@ export function inject() {
   .gpu-hud-narration{left:50%;transform:translateX(-50%);bottom:18px;max-width:min(720px,86vw);
     padding:10px 18px;border-left:3px solid var(--hud-accent,#35d0ff);text-align:center;}
   .gpu-hud-narration b{color:#fff;}
-  .gpu-hud-inspector{right:16px;top:16px;width:300px;max-width:86vw;padding:14px 16px;}
+  .gpu-hud-inspector{right:16px;top:56px;width:300px;max-width:86vw;padding:14px 16px;}
   .gpu-hud-inspector h4{margin:0 0 2px;font-size:15px;letter-spacing:-.01em;}
   .gpu-hud-inspector .tag{font-size:10.5px;text-transform:uppercase;letter-spacing:.14em;}
   .gpu-hud-inspector .role{margin:8px 0;font-size:13px;color:#9fb0c6;}
@@ -60,9 +60,9 @@ export function inject() {
   .gpu-hud-fps{right:16px;bottom:18px;padding:6px 10px;font-size:11px;color:#9fb0c6;}
   .gpu-hud-fps b{color:#76b900;font-weight:600;}
   .gpu-hud-tooltip{padding:5px 9px;font-size:11.5px;white-space:nowrap;transform:translate(-50%,-130%);border-radius:7px;}
-  .gpu-hud-minimap{left:16px;bottom:64px;padding:8px;}
+  .gpu-hud-minimap{left:16px;bottom:80px;padding:8px;}
   .gpu-hud-minimap canvas{display:block;pointer-events:auto;cursor:pointer;border-radius:6px;}
-  .gpu-hud-status{right:16px;top:64px;padding:6px 10px;font-size:11px;color:#9fb0c6;display:flex;gap:12px;}
+  .gpu-hud-status{right:16px;top:16px;padding:6px 10px;font-size:11px;color:#9fb0c6;display:flex;gap:12px;}
   .gpu-hud-status b{color:#e8eef7;font-weight:600;}
   .gpu-hud-qsel{pointer-events:auto;display:flex;gap:4px;padding:6px 8px;}
   .gpu-hud-qsel button{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);color:#9fb0c6;

@@ -50,6 +50,12 @@ export function createStack(opts = {}) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  // The composer issues several internal render calls per frame (scene pass,
+  // bloom mip chain, FXAA, output quad). With autoReset the counter is wiped
+  // between them, so info().drawCalls reported only the LAST pass (the final
+  // fullscreen quad = 1). Count the whole frame instead: reset manually at
+  // the top of each stack.render().
+  renderer.info.autoReset = false;
 
   let scene = opts.scene || null;
   let camera = opts.camera || null;
@@ -99,6 +105,9 @@ export function createStack(opts = {}) {
      */
     render(_dt) {
       if (!scene || !camera) return;
+      // One manual reset per frame -> info() aggregates every internal pass
+      // (scene + bloom chain + fxaa + output) instead of just the last quad.
+      renderer.info.reset();
       if (composer && bloomPass && bloomPass.enabled) composer.render();
       else renderer.render(scene, camera);
     },
