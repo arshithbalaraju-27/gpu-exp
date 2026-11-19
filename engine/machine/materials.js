@@ -74,24 +74,7 @@ export function createMaterials() {
   M.stall = emissive(dim(SEM.stall, 0.4), SEM.stall, 0.5);               // stall indicators
   M.bridgeCore = new THREE.MeshBasicMaterial({ color: new THREE.Color(SEM.data), transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
 
-  // ---- highlight shells (hover outline glow) ---------------------------------------
-  function shell(colorHex) {
-    const m = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(colorHex),
-      transparent: true,
-      opacity: 0.0,
-      blending: THREE.AdditiveBlending,
-      side: THREE.BackSide,
-      depthWrite: false,
-      toneMapped: false,
-    });
-    return m;
-  }
-  M.shellCompute = shell(SEM.compute);
-  M.shellData = shell(SEM.data);
-  M.shellControl = shell(SEM.control);
-  M.shellSpecial = shell(SEM.special);
-  M.shellHost = shell(SEM.host);
+  // ---- highlight shells moved to labels.js (semantic edge-glow, never white) ----
 
   /** Global emissive scaling — quality tiers and moods dim/boost the whole machine. */
   M.setEmissiveScale = function setEmissiveScale(v) {
