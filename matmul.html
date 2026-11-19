@@ -228,7 +228,7 @@
     <h2 class="section-title">The kernel — every line is a page of this site</h2>
     <p class="lead">
       Ten lines of CUDA that use <em>everything</em>: threads and blocks, registers,
-      <span class="term" data-tip="Per-block on-chip SRAM inside an SM. Fast (~20 cycles) and visible to all threads of the block, but only to that block.">shared memory</span>,
+      <span class="term" data-tip="Per-block on-chip SRAM inside an SM. Fast (~30 cycles) and visible to all threads of the block, but only to that block.">shared memory</span>,
       barriers, and <span class="term" data-tip="Fused Multiply-Add: one instruction computes a*b+c with a single rounding. The workhorse of every CUDA core.">FMA</span>.
       <strong>Click any highlighted fragment</strong> to see what it does and which silicon it runs on.
     </p>
@@ -474,7 +474,7 @@ __global__ void TiledMatrixMul(float* A, float* B,
         <tbody>
           <tr><td>global reads per thread</td><td class="red">2N = 200</td><td class="green">2N/T = 20</td><td>10×</td></tr>
           <tr><td>global reads, whole matrix</td><td class="red">2N³ = 2,000,000</td><td class="green">2N³/T = 200,000</td><td>10×</td></tr>
-          <tr><td>where MAC operands come from</td><td class="red">DRAM (hundreds of cycles)</td><td class="green">shared SRAM (~20 cycles)</td><td>latency ~10×</td></tr>
+          <tr><td>where MAC operands come from</td><td class="red">DRAM (hundreds of cycles)</td><td class="green">shared SRAM (~30 cycles)</td><td>latency ~16×</td></tr>
           <tr><td>per-tile storage needed</td><td>—</td><td class="green">2×T²×4 B = 800 B/block</td><td>—</td></tr>
         </tbody>
       </table>
@@ -741,7 +741,7 @@ __global__ void TiledMatrixMul(float* A, float* B,
       t: '__shared__ tiles — the block\u2019s staging area',
       what: 'Two 10\u00d710 float arrays declared <code>__shared__</code>: one copy per <em>block</em>, visible to all 100 of its threads, alive as long as the block lives on its SM.',
       why: 'This is where the whole trick lives: DRAM values are copied here once per phase, then read ~10\u00d7 each by different threads at near-register speed. Without it, every FMA would cost a DRAM round-trip.',
-      hw: '<span class="badge">SM shared memory</span> On-chip SRAM inside the SM — 16 KB/SM on the book\u2019s G80, ~100 KB on modern SMs. ~20-cycle loads vs hundreds for DRAM. Block-scoped: two blocks never see each other\u2019s tiles.'
+      hw: '<span class="badge">SM shared memory</span> On-chip SRAM inside the SM — 16 KB/SM on the book\u2019s G80, ~100 KB on modern SMs. ~30-cycle loads vs hundreds for DRAM. Block-scoped: two blocks never see each other\u2019s tiles.'
     },
     idx: {
       t: 'thread & block IDs → registers',
@@ -788,7 +788,7 @@ __global__ void TiledMatrixMul(float* A, float* B,
     mac: {
       t: 'the inner product — from shared memory',
       what: '<code>for k: Cval += As[ty][k] * Bs[k][tx]</code>. Thread(2,3) walks row 2 of As and column 3 of Bs — 10 FMAs per phase.',
-      why: 'Both operands come from shared memory: ~20-cycle loads, zero DRAM traffic. Every tile element is read by exactly TILE_WIDTH = 10 threads — the reuse that pays for the loads.',
+      why: 'Both operands come from shared memory: ~30-cycle loads, zero DRAM traffic. Every tile element is read by exactly TILE_WIDTH = 10 threads — the reuse that pays for the loads.',
       hw: '<span class="badge green">FMA on CUDA cores</span> Fused multiply-add: one instruction, one rounding, operands fetched shared→register. <a href="hardware.html">hardware.html</a>'
     },
     bar2: {
