@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPU Explorer — 3D Engine Demo (wave 1)</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:,">
+<style>
+  :root{
+    --green:#76b900; --cyan:#35d0ff; --amber:#ffb454; --magenta:#ff4d9e;
+    --violet:#a78bfa; --red:#ff5d5d; --ink:#e8eef7; --bg:#07090d; --bg2:#0b1017; --line:#1b2735;
+  }
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);
+    font:14px/1.5 ui-sans-serif,system-ui,sans-serif;}
+  #stage{position:fixed;inset:0;}
+  #stage canvas{display:block;width:100%;height:100%;touch-action:none;}
+  /* scroll runway for the scrubbed master timeline */
+  #runway{height:900vh;}
+  .hudroot{position:fixed;inset:0;pointer-events:none;z-index:10;}
+  .hudroot > *{pointer-events:none;}
+  /* README — shown at top; the page IS its own documentation for wave 2 */
+  .readme{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:30;
+    max-width:min(680px,92vw);max-height:70vh;overflow:auto;pointer-events:auto;
+    background:rgba(7,9,13,.92);border:1px solid var(--line);border-radius:12px;padding:18px 22px;}
+  .readme h1{font-size:18px;margin:0 0 2px;letter-spacing:-.01em;}
+  .readme h1 em{color:var(--green);font-style:normal;}
+  .readme p{margin:6px 0;color:#c6d2e2;font-size:12.5px;}
+  .readme .mono{font-family:ui-monospace,Menlo,monospace;font-size:11px;color:#9fb0c6;}
+  .readme kbd{font-family:ui-monospace,Menlo,monospace;font-size:10.5px;background:var(--bg2);
+    border:1px solid var(--line);border-radius:4px;padding:1px 5px;color:var(--cyan);}
+  .readme .row{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap;}
+  .readme button{pointer-events:auto;font:600 12px/1 inherit;color:var(--ink);background:var(--bg2);
+    border:1px solid var(--line);border-radius:7px;padding:7px 12px;cursor:pointer;}
+  .readme button:hover{border-color:var(--green);color:#fff;}
+  .readme button.primary{background:var(--green);border-color:var(--green);color:#0b1002;}
+  .readme.closed{display:none;}
+  .readme .close{position:absolute;top:10px;right:12px;background:none;border:none;color:#9fb0c6;
+    font-size:15px;cursor:pointer;}
+  /* demo deck buttons */
+  .deck{position:fixed;right:16px;bottom:64px;z-index:25;display:flex;flex-direction:column;gap:6px;align-items:flex-end;}
+  .deck button{pointer-events:auto;font:600 12px/1 inherit;color:var(--ink);background:rgba(11,16,23,.85);
+    border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer;backdrop-filter:blur(8px);}
+  .deck button:hover{border-color:var(--magenta);color:#fff;}
+  .deck button[aria-pressed=true]{border-color:var(--red);color:var(--red);}
+  .orbittip{position:fixed;left:50%;bottom:58px;transform:translateX(-50%);z-index:25;display:none;
+    font:600 12px/1 inherit;color:var(--ink);background:rgba(11,16,23,.9);border:1px solid var(--magenta);
+    border-radius:999px;padding:9px 16px;cursor:pointer;pointer-events:auto;}
+  .nolfallback{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:20px;z-index:50;}
+  .nolfallback .card{max-width:560px;background:var(--bg2);border:1px solid var(--line);
+    border-radius:12px;padding:26px 30px;}
+  @media (prefers-reduced-motion: reduce){ .readme{max-height:60vh;} }
+</style>
+</head>
+<body>
+
+<div id="stage"></div>
+<div class="hudroot" id="hudroot"></div>
+
+<div class="readme" id="readme" aria-label="About this demo">
+  <button class="close" aria-label="Close intro">✕</button>
+  <h1>GPU Explorer · <em>3D engine demo</em> (wave&nbsp;1)</h1>
+  <p><b>What you're looking at:</b> the full procedural Machine — host CPU board + system DRAM,
+    the PCIe/NVLink bridge, and an H100-proportioned die (8 GPCs × 6 SMs + raster engines,
+    full-width crossbar, 6 L2 slices, memory controllers, 6 HBM stacks) — plus one exploded-SM
+    x-ray bay floating behind the die.</p>
+  <p><b>How to drive it:</b> <kbd>scroll</kbd> scrubs the camera timeline (both directions, nothing breaks).
+    <kbd>drag</kbd> or the <kbd>Free orbit</kbd> button breaks away into OrbitControls;
+    <kbd>Rejoin the tour</kbd> flies you back to the scripted shot. <kbd>hover</kbd> any component for its
+    label + real numbers; <kbd>click</kbd> for the inspector card + a camera flight.
+    <kbd>[</kbd> / <kbd>]</kbd> cycle hover targets, <kbd>Enter</kbd> inspects.</p>
+  <p><b>Demos wired:</b> HBM→L2→SM flows with a live congestion toggle (watch the queue grow and redden),
+    warp bars morphing through READY/ISSUING/STALLED/DONE, a barrier sweep-and-release, warp divergence
+    (split → serial sides → reconverge), adaptive quality ladder + FPS counter.</p>
+  <p class="mono">engine/ modules: machine · camera-director · flow · states · hud · quality · fx · boot · tween · palette
+    — public API documented in docs/engine-api.md. This page is the reference integration for the wave-2 page rebuilds.</p>
+  <div class="row">
+    <button class="primary" id="btnStart">Enter the machine</button>
+    <button id="btnReadDocs">API docs</button>
+  </div>
+</div>
+
+<button class="orbittip" id="rejoinBtn">⟲ Rejoin the tour</button>
+
+<div class="deck" id="deck"></div>
+
+<div class="nolfallback" id="fallbackBox" style="display:none">
+  <div class="card">
+    <h2 style="margin:0 0 6px;font-size:16px;color:var(--green);">WebGL unavailable — don't feel lost.</h2>
+    <p style="color:#c6d2e2;">This demo needs WebGL. The 2D edition of GPU Explorer works everywhere —
+    every chapter, simulator, and number is still there.</p>
+    <p><a href="index.html" style="color:var(--cyan);">← Back to GPU Explorer</a></p>
+  </div>
+</div>
+
+<div id="runway" aria-hidden="true"></div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "./assets/vendor/three.module.min.js",
+    "three/addons/": "./assets/vendor/three/addons/",
+    "engine/": "./engine/"
+  }
+}
+</script>
+<script src="./assets/vendor/gsap/gsap.min.js"></script>
+<script src="./assets/vendor/gsap/ScrollTrigger.min.js"></script>
+
+<script type="module">
+/* ============================================================================
+   engine-demo.html — reference integration of the wave-1 engine layer.
+   Every wave-2 page rebuilds against this exact wiring (see docs/engine-api.md).
+   ========================================================================== */
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+import * as boot from 'engine/boot.js';
+import { PALETTE } from 'engine/palette.js';
+import { createStack } from 'engine/fx.js';
+import * as quality from 'engine/quality.js';
+import { buildMachine, applyMood } from 'engine/machine/index.js';
+import { CameraDirector } from 'engine/camera-director.js';
+import { FlowSystem } from 'engine/flow.js';
+import { WarpBar, Barrier, DivergenceRig } from 'engine/states.js';
+import * as hud from 'engine/hud.js';
+
+/* ---- gate: WebGL + reduced motion ---------------------------------------- */
+const gate = boot.webglGate();
+if (!gate.ok) {
+  document.getElementById('fallbackBox').style.display = '';
+  document.getElementById('stage').style.display = 'none';
+  document.getElementById('runway').style.display = 'none';
+} else {
+  main(gate).catch((err) => {
+    console.error('[engine-demo] fatal:', err);
+    document.getElementById('fallbackBox').style.display = '';
+  });
+}
+
+async function main(gate) {
+  const reducedMotion = gate.reducedMotion;
+
+  /* ---- scene / renderer / camera ----------------------------------------- */
+  const stageEl = document.getElementById('stage');
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.5, 1200);
+  const stack = createStack({ scene, camera, bloom: true, fxaa: true });
+  stageEl.appendChild(stack.canvas);
+
+  const controls = new OrbitControls(camera, stack.canvas);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.maxDistance = 420;
+  controls.minDistance = 4;
+
+  /* ---- the machine -------------------------------------------------------- */
+  const machine = buildMachine(scene, { mood: 'boot' });
+
+  /* ---- camera director: the scrubbed tour ---------------------------------- */
+  const director = new CameraDirector({ camera, controls, reducedMotion });
+  director.setShots([
+    { id: 'system',  position: [95, 78, 175],   target: [-30, 0, -10],  fov: 42, hold: 0.8 },
+    { id: 'host',    position: [-88, 30, 66],   target: [-128, 2, 2],   fov: 40, hold: 1.4 },
+    { id: 'bridge',  position: [-84, 15, 54],    target: [-84, 2, 0],    fov: 45, hold: 1.2 },
+    { id: 'die',    position: [34, 88, 100],    target: [0, 0, 0],       fov: 42, hold: 1.2 },
+    { id: 'gpc',    position: [16, 26, 40],     target: [-7.9, 1, -6],   fov: 40, hold: 1.2 },
+    { id: 'memory', position: [-14, 26, 56],    target: [-6, 1, 8],     fov: 42, hold: 1.4 },
+    { id: 'bay',    position: [10, 36, -26],    target: [0, 20, -84],   fov: 44, hold: 1.2 },
+    { id: 'part',   position: [-4, 27, -64],    target: [-4.5, 20, -84],fov: 42, hold: 1.2 },
+    { id: 'demos',  position: [0, 24, 96],      target: [0, 2, 56],     fov: 44, hold: 2.0 },
+  ]);
+  director.setProgress(0);
+
+  const rejoinBtn = document.getElementById('rejoinBtn');
+  director.onModeChange((mode) => {
+    rejoinBtn.style.display = mode === 'free' ? '' : 'none';
+    if (mode === 'free') {
+      narration.say('Free orbit — <b>drag</b> to fly, <b>Rejoin the tour</b> to return to the script.', 'control');
+    }
+  });
+  rejoinBtn.addEventListener('click', () => director.rejoin({
+    onArrive: () => narration.say('Back on the timeline — scroll to scrub.', 'data'),
+  }));
+
+  /* ---- flows: real numbers from the spec sheet ------------------------------ */
+  const flows = new FlowSystem(scene, { timeScale: 1.4, qualityScale: 1 });
+  const A = (id) => machine.anchor(id);
+  flows.createPath({
+    id: 'hbm-l2', name: 'HBM → L2 (stack 2 → slice 0)', color: 'data', tube: 'glass',
+    from: A('hbm.2'), via: [[-36.5, 1.4, 16], [-27, 1.4, 12]],
+    to: A('l2.0'), bandwidth: 558, latencyCycles: 500, capacity: 128,
+  });
+  flows.createPath({
+    id: 'l2-sm', name: 'L2 → SM 0.0 (via crossbar)', color: 'data', tube: 'glass',
+    from: A('l2.0'), via: [[-27, 1.6, 6], [-14, 1.6, 1]],
+    to: A('sm.0.0'), bandwidth: 64, latencyCycles: 250, capacity: 64,
+  });
+  flows.createPath({
+    id: 'miss-dram', name: 'L2 MISS → DRAM (the stall trip)', color: 'stall', tube: 'glass',
+    from: A('sm.0.0'), via: [[-14, 1.8, 1], [-27, 1.8, 12], [-36.5, 1.8, 16]],
+    to: A('hbm.2'), bandwidth: 40, latencyCycles: 800, capacity: 48,
+  });
+  flows.createPath({
+    id: 'd2h', name: 'D2H → system DRAM (PCIe Gen4 ×16)', color: 'host', tube: 'glass',
+    from: A('l2.2'), via: [[-34, 3.2, 10], [-52, 1.6, 0], [-84.5, 6.5, 0]],
+    to: A('host.dram'), bandwidth: 32, latencyCycles: 30000, capacity: 40,
+  });
+
+  /* ---- state-shift demos ------------------------------------------------------ */
+  // warp strip: 6 warps, 2 rows x 3
+  const warpBars = [];
+  for (let i = 0; i < 6; i++) {
+    const bar = new WarpBar(scene, {
+      position: [-11 + (i % 3) * 11, 1.2, 40 + ((i / 3) | 0) * 6],
+      laneWidth: 0.28, reducedMotion, label: 'W' + i,
+    });
+    warpBars.push(bar);
+  }
+  const barrier = new Barrier(scene, {
+    position: [0, 0, 56], span: 34, sweep: [52, 60], reducedMotion,
+  });
+  const divBar = new WarpBar(scene, { position: [0, 1.2, 70], laneWidth: 0.34, reducedMotion, label: 'DIV' });
+  const divRig = new DivergenceRig(divBar, { reducedMotion });
+
+  /* ---- HUD --------------------------------------------------------------------- */
+  const hudroot = document.getElementById('hudroot');
+  const narration = hud.createNarration(hudroot);
+  const inspector = hud.createInspector(hudroot);
+  const fpsMeter = hud.createFps(hudroot);
+  const tooltip = hud.createTooltip(hudroot);
+  const status = hud.createStatus(hudroot);
+  status.set({ chapter: 'ENGINE DEMO', cycle: 0, flows: 4 });
+  hud.createLegend(hudroot);
+
+  const SHOT_NARRATION = [
+    ['Everything starts on the CPU: main() allocates buffers and queues the kernel launch.', 'host'],
+    ['Matrices begin life in system DRAM — the GPU can\'t reach them directly.', 'host'],
+    ['cudaMemcpy hauls data across PCIe/NVLink — <b>cross the bridge once</b>, not per-thread. Gen4 ×16 ≈ 32 GB/s vs HBM\'s 3.35 TB/s.', 'data'],
+    ['The whole GPU: 8 GPCs, full-width crossbar, 6 L2 slices, 6 HBM stacks. Real relative proportions.', 'compute'],
+    ['A GPC: one raster engine + a band of 6 SMs. Blocks scatter across GPCs — any GPC, any order.', 'compute'],
+    ['L2 backstops every SM — miss here and the request goes to DRAM, ~500 cycles away.', 'data'],
+    ['One SM, exploded: 4 partitions × (scheduler + dispatch + 16 FP32 + 16 INT32 + tensor + SFUs + LD/ST + register segment).', 'compute'],
+    ['A partition up close: the warp scheduler picks one ready warp per clock — picking a different warp is the entire mechanism.', 'control'],
+    ['State-shift demos: 4 warp forms, a barrier sweep, and divergence — every state change is a physical morph.', 'control'],
+  ];
+  function narrateForProgress(p) {
+    const idx = Math.min(SHOT_NARRATION.length - 1, Math.max(0, Math.round(p * (SHOT_NARRATION.length - 1))));
+    narration.say(...SHOT_NARRATION[idx]);
+  }
+
+  /* ---- inspector facts (verbatim from hardware.html's encyclopedia) ------------- */
+  const INFO = {
+    pcie: { name: 'PCIe / NVLink bridge', tag: 'Host', sem: 'host',
+      role: "The GPU's only doorway to the CPU host. Kernel launches, kernel parameters, and bulk host↔device transfers all funnel through this interface — asynchronously: the host writes commands and moves on.",
+      facts: ['Gen4 ×16 ≈ 32 GB/s, Gen5 ×16 ≈ 64 GB/s — an order of magnitude slower than the GPU\u2019s own HBM.',
+        'This is why CUDA style is \u201Cmove data to the GPU once, compute there, bring one result back.\u201D',
+        'Book (Ch.1, G80): ~8 GB/s total host bandwidth vs 86 GB/s device memory — the gap that shaped the whole programming model.'],
+      latency: 'µs-scale round trips — never touch it inside a hot kernel', link: ['software.html', 'How a kernel launch actually works'] },
+    gpc: { name: 'General Processing Cluster (GPC)', tag: 'Compute', sem: 'compute',
+      role: 'A hardware province of the die: one raster engine plus a band of SMs (six here; up to ~18 on H100) sharing routing into the crossbar. It is the granularity of \u201Cwhere your block landed.\u201D',
+      facts: ['Modern GPUs have 7\u20138 GPCs; cheaper SKUs of the same architecture simply disable some.',
+        'Thread blocks never migrate between SMs — so a GPC\u2019s SMs share nothing with other GPCs except L2.',
+        'In graphics workloads the GPC\u2019s raster engine owns triangle setup; in CUDA it idles.'],
+      latency: 'not a latency-relevant unit — a routing and floorplan unit', link: ['execution.html', 'Block → SM assignment'] },
+    raster: { name: 'Raster engine', tag: 'Graphics', sem: 'compute',
+      role: 'Pure graphics machinery: triangle setup, rasterization, z-culling — the fixed-function pixel pipeline. A CUDA kernel never touches it.',
+      facts: ['On compute-only boards (Tesla/A100/H100 as configured) it is absent or dark silicon.',
+        'Fixed-function rasterizers outperform programmable versions at their one job by orders of magnitude.',
+        'Great example of the GPU\u2019s design language: specialize ruthlessly when the workload is predictable.'],
+      latency: 'idle in GEMM-only workloads', link: ['index.html', 'Graphics origins'] },
+    sm: { name: 'Streaming Multiprocessor (SM)', tag: 'Compute', sem: 'compute',
+      role: 'The GPU\u2019s core building block — a miniature many-core computer. Each SM owns thread-block slots, a 256 KB register file, shared memory, and four warp schedulers. Blocks are assigned to SMs wholesale and execute there to completion.',
+      facts: ['Book (Ch.4): a GT200 had 30 SMs, each holding up to 8 blocks / 1024 threads / 32 warps.',
+        'An H100 has 132 of them. The whole GPU is just N copies of this box plus memory wiring.',
+        'Same code runs on any N — the unit of transparent scalability.'],
+      latency: 'the unit of transparent scalability — same code runs on any N', link: ['execution.html', 'Blocks, warps, and scheduling'] },
+    xbar: { name: 'Interconnect / Crossbar (NoC)', tag: 'Data path', sem: 'data',
+      role: 'The die\u2019s internal switchboard: every SM can reach every L2 slice, the copy engines, and the host interface. This is what makes global memory uniform — no SM sees \u201Cnear\u201D or \u201Cfar\u201D addresses.',
+      facts: ['A network-on-chip carrying terabytes per second between SMs and L2 slices.',
+        'Uniform access means no NUMA-style data pinning — any block can touch any address. Programmer-friendly, wire-expensive.',
+        'Under uncoalesced traffic these queues back up — a classic profiler hotspot.'],
+      latency: 'tens of cycles SM→L2 — cheap, but not free', link: ['memory.html', 'The data journey'] },
+    l2: { name: 'L2 Cache (slices)', tag: 'Memory', sem: 'data',
+      role: 'One device-wide cache, cut into address-interleaved slices. Every load and store from every SM lands here before touching DRAM — and it is the coherence point between SMs, copy engines, and peers.',
+      facts: ['A100: 40 MB. H100: 50 MB. GT200 (the book\u2019s GPU): zero — Fermi introduced the L2 in 2010.',
+        'A hit saves ~400+ cycles of DRAM latency; effective reuse is what makes or breaks kernels.',
+        'Atomic units live here — which is why atomics scale when contended addresses are spread across slices.'],
+      latency: '~200–300 cycles; the DRAM behind it ~400–800', link: ['memory.html', 'L2 and locality'] },
+    memctrl: { name: 'Memory Controllers (PHY)', tag: 'Memory', sem: 'data',
+      role: 'The dispatch dock between on-chip L2 and off-chip DRAM: request scheduling, refresh, ECC, and the physical signaling that pushes many GB/s through each pin.',
+      facts: ['H100: a 5120-bit total HBM3 interface split across controllers.',
+        'Book (Ch.5–6, DRAM organization): memory serves bursts, not single words — coalescing exists to keep these queues full.',
+        'Access granularity: 32-byte sectors packed into 128-byte lines — a single strided lane wastes 31/32 of a sector.'],
+      latency: 'adds ~50–100 cycles of queueing under load', link: ['memory.html', 'DRAM in bursts'] },
+    hbm: { name: 'HBM3 Stacks', tag: 'Memory', sem: 'data',
+      role: 'High-Bandwidth Memory: stacks of DRAM dies sitting millimetres from the GPU die on a silicon interposer, wired by thousands of tiny through-silicon vias. The GPU\u2019s biggest weapon: feed-the-beast bandwidth.',
+      facts: ['H100 SXM: 80 GB across six stacks, 3.35 TB/s aggregate — 24× the book\u2019s GT200.',
+        'Book (Ch.1) already had the motto: \u201Cfor massively parallel applications, the higher bandwidth makes up for the longer latency.\u201D HBM is that idea, industrialized.',
+        'Latency is still hundreds of cycles: bandwidth ≠ speed for a single thread — it\u2019s speed for 30,000 threads.'],
+      latency: '~500 cycles round trip; 3.35 TB/s in aggregate', link: ['memory.html', 'Bandwidth vs latency'] },
+    wsc: { name: 'Warp Scheduler', tag: 'Control', sem: 'control',
+      role: 'A tiny state machine per SM partition. Each clock it scans its resident warps, checks the scoreboard for ready operands, and picks one warp instruction to issue. No reorder buffers, no speculation — picking a different warp is the entire mechanism.',
+      facts: ['One instruction issue per clock per scheduler; four per SM.',
+        'The warp is the unit of scheduling (book, Ch.4) — 32 lanes issued together or not at all.',
+        'When a warp stalls on memory, the scheduler simply issues another warp that same cycle. This is latency hiding.'],
+      latency: 'issue decision: 0 cycles — that is the whole trick', link: ['execution.html', 'Scheduling & latency hiding'] },
+    disp: { name: 'Dispatch Unit', tag: 'Control', sem: 'control',
+      role: 'The scheduler\u2019s hands: decodes the picked instruction and routes it to the correct execution pipe — FP32, INT32, tensor, SFU, or LD/ST — then broadcasts it to that pipe\u2019s lanes.',
+      facts: ['One dispatch per scheduler per clock (the old dual-issue era ended with Kepler).',
+        'It is pure steering: no data ever flows through the scheduler or dispatch unit.',
+        'In-order per warp: the scoreboard blocks consumers until producers write back.'],
+      latency: 'part of the same clock as issue — no extra cost', link: ['execution.html', 'Issue and scoreboarding'] },
+    regfile: { name: 'Register File', tag: 'Data', sem: 'data',
+      role: 'The SM\u2019s fastest and largest on-chip storage: 64K × 32-bit registers (256 KB) per SM. Every thread owns a private slice — thread 100\u2019s R7 can never collide with thread 101\u2019s — and the file is dynamically partitioned among resident blocks.',
+      facts: ['Book §6.3 (G80): an 8192-entry register file, dynamically partitioned — more registers per thread ⇒ fewer resident blocks.',
+        'One extra register per thread can visibly cut occupancy — see the fold in the deep-dive section.',
+        '256 KB per SM. A big CPU core: a few hundred physical rename registers for 2 threads. GPUs are register-rich by design.'],
+      latency: '~20 cycles, fully pipelined — capacity, not speed, is the constraint', link: ['memory.html', 'Registers and occupancy'] },
+    fp32: { name: 'FP32 CUDA Cores', tag: 'Compute', sem: 'compute',
+      role: 'The workhorse: simple fused multiply-add (FMA) pipelines, 32 lanes per partition, 128 per SM. One FFMA instruction maps a 32-lane warp onto 32 lanes — a perfect fit, one warp per clock per partition.',
+      facts: ['Each lane: one a×b+c per clock with a single rounding step (book, numerics chapter) — this is the atom of GPU math.',
+        'GT200 (2008): 8 of these per SM. H100: 128. Your FMA loop got 16× more lanes, not 16× smarter.',
+        'No branch prediction, no out-of-order machinery — transistors the CPU spends guessing, the GPU spends multiplying.'],
+      latency: '1 clock per warp per partition; ~4-cycle pipeline before the result is readable', link: ['execution.html', 'What a core actually executes'] },
+    int32: { name: 'INT32 Cores', tag: 'Compute', sem: 'compute',
+      role: 'A separate integer pipe beside the FP32 lanes since Turing (2018). Address arithmetic, loop counters, and predicates execute here without stealing FMA issue slots.',
+      facts: ['Ampere: 64 INT32 lanes per SM — an INT and an FP instruction can issue to a partition in the same clock.',
+        'This is why address-math-heavy kernels suddenly got faster on Turing without touching the FP32 path.',
+        'Book-era GPUs had no separate INT pipe — integer work competed with floating point for the same silicon.'],
+      latency: 'same 1-warp-per-clock cadence as FP32', link: ['execution.html', 'Issue slots and ILP'] },
+    tensor: { name: 'Tensor Core', tag: 'Special', sem: 'special',
+      role: 'A matrix-multiply-in-one-instruction unit: D = A×B + C over small tiles, at FP16/BF16/TF32/FP8 precision. Where an FFMA does one multiply-add, a tensor core does hundreds per issue — that is the entire AI-boom speedup in one sentence.',
+      facts: ['Introduced with Volta V100 (2017): 640 per GPU, 8 per SM — the book\u2019s era had none.',
+        'H100 SXM: 528 4th-gen cores, ~989 dense FP16 TFLOPS (1979 with sparsity).',
+        'Before tensor cores, matrix multiply ran on the green cores — the classic tiled algorithm the MatMul page teaches.'],
+      latency: '~16–32 clocks per MMA instruction — enormous work per issue slot', link: ['matmul.html', 'The full tiled-matmul walkthrough'] },
+    sfu: { name: 'Special Function Unit (SFU)', tag: 'Special', sem: 'special',
+      role: 'The transcendental shortcut unit: sinf, cosf, rsqrtf, rcp, exp — computed by polynomial/table approximation at slightly reduced precision.',
+      facts: ['Book (Ch.1): \u201CSFUs perform floating-point functions such as square root, as well as transcendental functions.\u201D',
+        'Only 4 lanes per partition: a 32-lane warp drains over 8 clocks — 1/8th the FMA rate. sin() in an inner loop is a silent killer.',
+        'The fast intrinsics (__sinf) trade a few ULPs of accuracy for that speed — validate for your math.'],
+      latency: '≈8 clocks per warp — throughput-limited, not latency-limited', link: ['execution.html', 'Arithmetic throughput budgets'] },
+    ldst: { name: 'LD/ST Units', tag: 'Data path', sem: 'data',
+      role: 'The SM\u2019s memory interface: compute 32 effective addresses, coalesce them into as few 32-byte-sector transactions as possible, and fire requests at L1 → L2 → DRAM. On the way back, data is scattered per-lane into registers.',
+      facts: ['Coalescing happens here: 32 consecutive floats = 1–4 transactions; a 32-stride = 32 (Memory page).',
+        'Address arithmetic can ride the INT32 pipe in parallel with FP math.',
+        'Book (Ch.5–6): the entire coalescing chapter is about keeping this unit efficient.'],
+      latency: '1 issue; then L1 ~30 cycles, L2 ~250, DRAM ~500', link: ['memory.html', 'Coalescing in full'] },
+    smem: { name: 'Shared Memory / L1 Cache', tag: 'Memory', sem: 'data',
+      role: '228–256 KB of fast SRAM that is physically the same hardware as the L1 cache — the programmer chooses the carve-out. Threads in a block use it as a shared scratchpad: load a tile once from DRAM, then reuse it at ~30-cycle latency.',
+      facts: ['32 banks of 4 bytes each; a bank conflict serializes the access (classic silent slowdown).',
+        'Book, tiled matmul: \u201CMds is in shared memory, which does not require coalescing\u201D — the whole tiling trick in one sentence.',
+        '~128 B/clock of bandwidth — dozens of times DRAM, right next to the cores.'],
+      latency: '~30 cycles — ~16× faster than DRAM', link: ['memory.html', 'Tiling and shared memory'] },
+    icache: { name: 'L1 Instruction Cache', tag: 'Control', sem: 'control',
+      role: 'Caches the kernel\u2019s machine code at SM level, feeding tiny per-partition L0 buffers (since Volta). Instruction fetch is almost never a bottleneck — because thousands of threads run the same code.',
+      facts: ['One code path amortized over millions of threads is the GPU\u2019s favorite shape.',
+        'Branch divergence multiplies fetch/issue work: both sides of an if/else must be fetched and issued.',
+        'Warps from all resident blocks share it — a GEMM kernel\u2019s entire hot loop is a few hundred bytes.'],
+      latency: 'fetch is pipelined and effectively hidden', link: ['execution.html', 'Divergence and its cost'] },
+    constc: { name: 'Constant Cache', tag: 'Memory', sem: 'data',
+      role: 'A small read-only cache for __constant__ memory with one superpower and one trap: if all 32 lanes read the SAME address, it broadcasts in one access. If they read different addresses, it serializes — up to 32×.',
+      facts: ['64 KB of __constant__ space — perfect for filter coefficients and transform matrices.',
+        'Book (Ch.5): the broadcast model is the performance contract — index it with constants, not per-thread data.',
+        'Writable only by the host (cudaMemcpyToSymbol) — hence \u201Cconstant.\u201D'],
+      latency: 'broadcast: like a register read; scattered: up to 32 serialized accesses', link: ['memory.html', 'Memory spaces compared'] },
+  };
+  // machine component id -> encyclopedia entry
+  const INFO_FOR = (id) => {
+    if (id === 'bridge.pcie') return INFO.pcie;
+    if (/^gpc\d+$/.test(id)) return INFO.gpc;
+    if (/^raster\./.test(id)) return INFO.raster;
+    if (/^sm\./.test(id)) return INFO.sm;
+    if (id === 'xbar') return INFO.xbar;
+    if (/^l2\./.test(id)) return INFO.l2;
+    if (/^memctrl\./.test(id)) return INFO.memctrl;
+    if (/^hbm\./.test(id)) return INFO.hbm;
+    if (/^xsm\.sched/.test(id)) return INFO.wsc;
+    if (/^xsm\.disp/.test(id)) return INFO.disp;
+    if (/^xsm\.reg/.test(id)) return INFO.regfile;
+    if (id === 'xsm.fp32') return INFO.fp32;
+    if (id === 'xsm.int32') return INFO.int32;
+    if (/^xsm\.tensor/.test(id)) return INFO.tensor;
+    if (id === 'xsm.sfu') return INFO.sfu;
+    if (id === 'xsm.ldst') return INFO.ldst;
+    if (id === 'xsm.smem') return INFO.smem;
+    if (id === 'xsm.icache') return INFO.icache;
+    if (id === 'xsm.constc') return INFO.constc;
+    return null;
+  };
+
+  /* ---- hover / click raycast -------------------------------------------------- */
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  let hoveredId = null;
+  let pointerClient = { x: 0, y: 0 };
+  const flowPick = flows.pickables;
+
+  function pickAt(clientX, clientY) {
+    const r = stack.canvas.getBoundingClientRect();
+    pointer.x = ((clientX - r.left) / r.width) * 2 - 1;
+    pointer.y = -((clientY - r.top) / r.height) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+    const hits = raycaster.intersectObjects(machine.pickables, false);
+    if (hits.length) return { kind: 'part', id: hits[0].object.userData.componentId };
+    const fh = raycaster.intersectObjects(flowPick, false);
+    if (fh.length) {
+      const path = flows.path(fh[0].object.userData.pathId);
+      if (path) return { kind: 'flow', path };
+    }
+    return null;
+  }
+
+  stack.canvas.addEventListener('pointermove', (e) => {
+    pointerClient = { x: e.clientX, y: e.clientY };
+    const hit = pickAt(e.clientX, e.clientY);
+    if (!hit) {
+      if (hoveredId) { machine.setHover(null); hoveredId = null; tooltip.hide(); }
+      return;
+    }
+    if (hit.kind === 'flow') {
+      machine.setHover(null); hoveredId = null;
+      tooltip.show(e.clientX, e.clientY, hit.path.tooltip());
+    } else {
+      if (hoveredId !== hit.id) { machine.setHover(hit.id); hoveredId = hit.id; }
+      const meta = machine.describe(hit.id);
+      tooltip.show(e.clientX, e.clientY, `${meta.name} · ${meta.tag}`);
+    }
+  });
+  stack.canvas.addEventListener('pointerleave', () => {
+    if (hoveredId) { machine.setHover(null); hoveredId = null; }
+    tooltip.hide();
+  });
+  stack.canvas.addEventListener('click', (e) => {
+    const hit = pickAt(e.clientX, e.clientY);
+    if (!hit) { inspector.hide(); return; }
+    if (hit.kind === 'flow') {
+      narration.say(hit.path.tooltip() + ' — <b>hover numbers are real</b>.', 'data');
+      return;
+    }
+    const info = INFO_FOR(hit.id);
+    const meta = machine.describe(hit.id);
+    if (info) {
+      inspector.show(info);
+    } else {
+      inspector.show({ name: meta.name, tag: meta.tag, sem: meta.sem, role: 'Part of the machine\'s structure.', facts: [], latency: '', link: null });
+    }
+    director.flyToAnchor(machine.anchor(hit.id));
+  });
+
+  // keyboard: [ / ] cycle components, Enter inspect
+  let kbIndex = -1;
+  const componentIds = machine.describeAll().filter((c) => INFO_FOR(c.id)).map((c) => c.id);
+  window.addEventListener('keydown', (e) => {
+    if (e.key === '[' || e.key === ']') {
+      kbIndex = (kbIndex + (e.key === ']' ? 1 : -1) + componentIds.length) % componentIds.length;
+      const id = componentIds[kbIndex];
+      machine.setHover(id);
+      hoveredId = id;
+      const meta = machine.describe(id);
+      narration.say(`<b>${meta.name}</b> — press Enter to inspect.`, meta.sem);
+      e.preventDefault();
+    } else if (e.key === 'Enter' && hoveredId) {
+      const info = INFO_FOR(hoveredId);
+      if (info) inspector.show(info);
+      director.flyToAnchor(machine.anchor(hoveredId));
+    } else if (e.key === 'Escape') {
+      inspector.hide();
+    }
+  });
+
+  /* ---- minimap + waypoints ------------------------------------------------------ */
+  const minimap = hud.createMinimap(hudroot, {
+    machine, director,
+    waypoints: [
+      { label: 'HOST', target: [-128, 0, 0], color: PALETTE.violet, fly: { position: [-88, 30, 66], target: [-128, 2, 2], fov: 40 } },
+      { label: 'DIE', target: [0, 0, 0], color: PALETTE.green, fly: { position: [34, 88, 100], target: [0, 0, 0], fov: 42 } },
+      { label: 'L2', target: [-6, 0, 10], color: PALETTE.cyan, fly: { position: [-14, 26, 56], target: [-6, 1, 8], fov: 42 } },
+      { label: 'HBM', target: [-42, 0, 16], color: PALETTE.cyan, fly: { position: [-56, 22, 40], target: [-42, 1, 12], fov: 42 } },
+      { label: 'SM×', target: [0, 20, -84], color: PALETTE.amber, fly: { position: [10, 36, -26], target: [0, 20, -84], fov: 44 } },
+    ],
+    onWaypoint: (w) => director.flyTo(w.fly),
+  });
+
+  /* ---- quality ladder ------------------------------------------------------------- */
+  const governor = quality.attach(stack, {
+    width: innerWidth, height: innerHeight,
+    onApply: (tier) => {
+      flows.setQualityScale(Math.max(0.25, tier.particles));
+      machine.setEmissiveScale(tier.glow);
+    },
+  });
+  hud.createQualityControls(hudroot, { governor });
+
+  /* ---- controls bar + the warp-strip demo loop ------------------------------------- */
+  // a tiny deterministic scenario engine for the demo strip (the real scheduler
+  // engine lands with the sim stream — this one just choreographs morphs)
+  let playing = false;
+  let speed = 1;
+  let cycle = 0;
+  const CYCLES_PER_ROUND = 26;
+
+  const controlsBar = hud.createControls(hudroot, {
+    onPlay: () => { playing = true; },
+    onPause: () => { playing = false; },
+    onStep: () => { stepCycle(); },
+    onReset: () => { cycle = 0; resetStrip(); status.set({ cycle: 0 }); },
+    onSpeed: (v) => { speed = v; },
+  });
+
+  function resetStrip() {
+    warpBars.forEach((b) => b.setState('ready'));
+    divBar.setState('ready');
+    divRig.stop();
+    divBar.fuse();
+  }
+
+  function stepCycle() {
+    cycle++;
+    status.set({ cycle });
+    const c = cycle % CYCLES_PER_ROUND;
+    const [w0, w1, w2, w3, w4, w5] = warpBars;
+    if (c === 1) { w0.setState('issuing'); narrStrip('CY ' + cycle + ' — <b>W0 issues FFMA</b> across 32 lanes.', 'compute'); }
+    if (c === 4) { w1.setState('issuing'); narrStrip('CY ' + cycle + ' — <b>W1 issues FFMA</b>; W0 still in flight.', 'compute'); }
+    if (c === 6) { w0.setState('ready'); narrStrip('CY ' + cycle + ' — W0 back to <b>READY</b> (scoreboard clear).', 'compute'); }
+    if (c === 8) {
+      w2.setState('stalled', { tetherTo: machine.anchor('hbm.2') });
+      narrStrip('CY ' + cycle + ' — <b>W2\'s LDG misses L2</b> → the tether stretches toward HBM. Scheduler:', 'stall');
+    }
+    if (c === 9) { w3.setState('issuing'); narrStrip('CY ' + cycle + ' — <b>zero-overhead switch</b>: W3 issues the same cycle W2 stalled.', 'control'); }
+    if (c === 14) { w1.setState('done'); narrStrip('CY ' + cycle + ' — <b>W1 retires</b> — collapses to a tick.', 'compute'); }
+    if (c === 17) { w3.setState('done'); narrStrip('CY ' + cycle + ' — <b>W3 retires</b>.', 'compute'); }
+    if (c === 20) { w2.setState('issuing'); narrStrip('CY ' + cycle + ' — data returned: <b>W2 issues at last</b>.', 'data'); }
+    if (c === 24) { w2.setState('done'); narrStrip('CY ' + cycle + ' — <b>W2 retires</b>.', 'compute'); }
+    if (c === 25) { narrStrip('CY ' + cycle + ' — round complete. Press <b>↺</b> to run it again.', 'data'); }
+  }
+
+  let stripNarrTimer = null;
+  function narrStrip(text, sem) {
+    narration.say(text, sem);
+    void stripNarrTimer;
+  }
+
+  /* ---- demo deck buttons -------------------------------------------------------------- */
+  const deck = document.getElementById('deck');
+  function deckBtn(label, title, onclick) {
+    const b = document.createElement('button');
+    b.textContent = label; b.title = title; b.setAttribute('aria-label', title);
+    b.addEventListener('click', onclick);
+    deck.appendChild(b);
+    return b;
+  }
+  let congested = false;
+  const congBtn = deckBtn('⏱ Congest HBM→L2', 'Toggle congestion on the HBM→L2 flow', () => {
+    congested = !congested;
+    flows.path('hbm-l2').setCongestion(congested ? 0.9 : 0);
+    congBtn.setAttribute('aria-pressed', String(congested));
+    narration.say(congested
+      ? 'Congestion on: the path <b>backs up</b> — packets cluster and redden; the queue grows.'
+      : 'Congestion off: the queue drains.', congested ? 'stall' : 'data');
+  });
+  deckBtn('∥ Warp states', 'Replay the 4 warp-state morphs', () => { cycle = 0; resetStrip(); playing = false; controlsBar.setPlaying(false); for (let i = 0; i < 6; i++) setTimeout(stepCycle, i * 450); });
+  deckBtn('⌖ Barrier', 'Run the barrier sweep-and-release', () => runBarrier());
+  deckBtn('⑃ Divergence', 'Run warp divergence + reconvergence', () => {
+    divRig.play('a');
+    divRig.onPhase = (ph) => {
+      if (ph === 'split') narration.say('Divergence: the warp <b>physically splits</b> — both sides must execute serially.', 'control');
+      if (ph === 'exec-a') narration.say('Path A executes; <b>path B\'s lanes are masked ghosts</b>.', 'compute');
+      if (ph === 'exec-b') narration.say('Now path B — path A\'s lanes are ghosts.', 'special');
+      if (ph === 'fused') narration.say('Reconvergence: the halves <b>re-fuse</b>. (Volta+: independent thread scheduling relaxes this.)', 'control');
+    };
+  });
+
+  let barrierTimers = [];
+  function runBarrier() {
+    barrierTimers.forEach(clearTimeout); barrierTimers = [];
+    const bars = warpBars.slice(0, 4);
+    bars.forEach((b, i) => { b.setState('ready'); b.group.position.z = 40 + (i % 2) * 6; });
+    barrier.arm();
+    narration.say('__syncthreads(): the <b>magenta barrier</b> sweeps the block.', 'control');
+    bars.forEach((b, i) => {
+      barrierTimers.push(setTimeout(() => {
+        barrier.arrive(b);
+        narration.say(`Warp ${i} reached the barrier — <b>dims and docks</b>. (${i + 1}/4)`, 'control');
+      }, 700 + i * 650));
+    });
+    barrierTimers.push(setTimeout(() => {
+      barrier.release();
+      narration.say('All arrived → barrier <b>flashes green</b> and releases everyone together.', 'compute');
+    }, 700 + 4 * 650 + 400));
+  }
+
+  /* ---- scroll-scrub binding (GSAP ScrollTrigger — the Noomo model) ------------------ */
+  // one scrub pipeline: progress -> director + narration + mood regrades
+  const progressHooks = [];
+  function onScrub(p) {
+    director.setProgress(p);
+    narrateForProgress(p);
+    for (const f of progressHooks) f(p);
+  }
+  if (window.gsap && window.ScrollTrigger) {
+    gsap.registerPlugin(ScrollTrigger);
+    ScrollTrigger.create({
+      trigger: '#runway',
+      start: 'top top',
+      end: 'bottom bottom',
+      onUpdate: (self) => onScrub(self.progress),
+    });
+  } else {
+    // fallback: raw scroll binding
+    const onScroll = () => {
+      const max = document.documentElement.scrollHeight - innerHeight;
+      onScrub(max > 0 ? scrollY / max : 0);
+    };
+    addEventListener('scroll', onScroll, { passive: true });
+  }
+
+  /* ---- free-orbit entry --------------------------------------------------------------- */
+  // a real drag on the canvas breaks away from the timeline; a click stays a click
+  let downPt = null, dragged = false;
+  stack.canvas.addEventListener('pointerdown', (e) => { downPt = { x: e.clientX, y: e.clientY }; dragged = false; });
+  stack.canvas.addEventListener('pointermove', (e) => {
+    if (downPt && (Math.abs(e.clientX - downPt.x) + Math.abs(e.clientY - downPt.y)) > 7) dragged = true;
+  });
+  stack.canvas.addEventListener('pointerup', () => {
+    if (dragged && director.mode === 'timeline') director.enterFreeFlight();
+    downPt = null;
+  });
+  deckBtn('⤿ Free orbit', 'Break away into free orbit (drag to fly)', () => director.enterFreeFlight());
+
+  /* ---- mood per shot: the regrade IS the chapter marker -------------------------------- */
+  const SHOT_MOOD = ['boot', 'software', 'software', 'hardware', 'hardware', 'memory', 'memory', 'execution', 'execution'];
+  let lastMood = -1;
+  progressHooks.push((p) => {
+    const idx = Math.min(SHOT_MOOD.length - 1, Math.max(0, Math.round(p * (SHOT_MOOD.length - 1))));
+    if (idx !== lastMood) {
+      lastMood = idx;
+      applyMood(machine, SHOT_MOOD[idx], { duration: reducedMotion ? 0 : 0.6 });
+    }
+  });
+
+  /* ---- resize ---------------------------------------------------------------------------- */
+  addEventListener('resize', () => {
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    governor.resize(innerWidth, innerHeight);
+  });
+  governor.resize(innerWidth, innerHeight);
+
+  /* ---- README wiring ------------------------------------------------------------------------ */
+  const readme = document.getElementById('readme');
+  document.getElementById('btnStart').addEventListener('click', () => {
+    readme.classList.add('closed');
+    narration.say('Scroll to scrub the tour — or grab the scene to orbit.', 'data');
+  });
+  readme.querySelector('.close').addEventListener('click', () => readme.classList.add('closed'));
+  document.getElementById('btnReadDocs').addEventListener('click', () => {
+    open('docs/engine-api.md', '_blank'); // static hosting serves it as text
+  });
+
+  /* ---- the frame loop ---------------------------------------------------------------------------- */
+  let last = performance.now();
+  let demoClock = 0;
+  window.__engineStats = { frames: 0, seconds: 0, drawCalls: 0, lastFps: 0 };
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    if (!governor.shouldRender()) return; // hidden tab: pause rendering entirely
+
+    const simDt = playing ? dt * speed : 0;
+    demoClock += simDt;
+    if (playing) {
+      // advance the strip at ~4 cycles/sec * speed
+      stepAccumulator += simDt;
+      while (stepAccumulator >= 0.25) { stepAccumulator -= 0.25; stepCycle(); }
+    }
+
+    machine.update(dt);        // advances the shared tween clock + hover/labels
+    director.update(dt);
+    flows.update(dt);
+    for (const b of warpBars) b.update(dt);
+    divBar.update(dt);
+    barrier.update(dt);
+    minimap.update(dt);
+    fpsMeter.frame(dt, stack.info().drawCalls);
+    stack.render(dt);
+    governor.frame(dt);
+
+    // stats for the self-test hook (and wave-2 QA)
+    const st = window.__engineStats;
+    st.frames++; st.seconds += dt; st.drawCalls = stack.info().drawCalls; st.lastFps = fpsMeter.fps;
+  }
+  let stepAccumulator = 0;
+
+  requestAnimationFrame(frame);
+
+  // initial state
+  narrateForProgress(0);
+  controlsBar.setSpeed(2);
+
+  /* ---- self-test hook (?selftest=1): QA + CI verification ----------------------------- */
+  if (new URLSearchParams(location.search).has('selftest')) {
+    setTimeout(() => {
+      try {
+        const st = window.__engineStats;
+        const fps = Math.round(st.frames / Math.max(0.001, st.seconds));
+        // backward-scrub purity: jump around, then verify the pure pose returns
+        director.setProgress(1);
+        director.setProgress(0.32);
+        director.setProgress(0);
+        const p0 = camera.position.clone();
+        const d0 = p0.distanceTo(new THREE.Vector3(95, 78, 175));
+        const scrubOk = d0 < 6; // shot 0 pose (+drift tolerance)
+        const drawCalls = stack.info().drawCalls;
+        const result = { fps, drawCalls, scrubOk, distance: +d0.toFixed(2), tier: governor.tier.index, mode: governor.mode };
+        console.log('SELFTEST ' + (scrubOk && drawCalls < 300 ? 'PASSED' : 'FAILED') + ' ' + JSON.stringify(result));
+        window.__selftestDone = true;
+      } catch (err) {
+        console.log('SELFTEST ERROR ' + (err && err.message));
+        window.__selftestDone = true;
+      }
+    }, 4000);
+  }
+
+  return { machine, director, flows, governor, stack };
+}
+</script>
+</body>
+</html>

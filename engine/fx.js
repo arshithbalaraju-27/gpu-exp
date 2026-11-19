@@ -1,0 +1,165 @@
+/**
+ * fx.js — RenderStack: one renderer, one canvas, switchable postprocessing.
+ *
+ * Wraps THREE.WebGLRenderer + (optionally) an EffectComposer with
+ * UnrealBloom + FXAA. The renderer is created ONCE and never rebuilt;
+ * quality.js toggles the stack live (bloom on/off, FXAA on/off, render
+ * resolution) by flipping pass `.enabled` flags and calling setSize —
+ * never by reconstructing renderer or composer.
+ *
+ * Stack layout when bloom is enabled:
+ *   RenderPass -> UnrealBloomPass -> FXAA ShaderPass -> OutputPass
+ * Without composer (lowest tiers): plain renderer.render().
+ *
+ * Public API (see docs/engine-api.md):
+ *   createStack({ canvas?, scene, camera, bloom?, fxaa?, maxPixelRatio? })
+ *   stack.render(dt) / stack.setSize(w,h) / stack.setBloom(on) / stack.setFXAA(on)
+ *   stack.setRenderScale(s) / stack.renderer / stack.composer / stack.info()
+ */
+
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
+
+/**
+ * @param {object} opts
+ *   canvas          HTMLCanvasElement (created and returned if omitted)
+ *   scene           THREE.Scene to render (required for composer; may be set later via stack.setScene())
+ *   camera          THREE.PerspectiveCamera (may be set later via stack.setCamera())
+ *   bloom           boolean — create the composer chain with UnrealBloom (default true)
+ *   fxaa            boolean — include an FXAA pass (default true when bloom)
+ *   maxPixelRatio   hard cap, default min(devicePixelRatio, 2) — spec: never above 2
+ *   antialias       passed to WebGLRenderer (default true; MSAA for the no-composer path)
+ */
+export function createStack(opts = {}) {
+  const canvas = opts.canvas || document.createElement('canvas');
+  const dprCap = Math.min(opts.maxPixelRatio ?? (typeof devicePixelRatio !== 'undefined' ? devicePixelRatio : 1), 2);
+
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: opts.antialias !== false,
+    alpha: false,
+    powerPreference: 'high-performance',
+    stencil: false,
+  });
+  renderer.setPixelRatio(dprCap);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  // The composer issues several internal render calls per frame (scene pass,
+  // bloom mip chain, FXAA, output quad). With autoReset the counter is wiped
+  // between them, so info().drawCalls reported only the LAST pass (the final
+  // fullscreen quad = 1). Count the whole frame instead: reset manually at
+  // the top of each stack.render().
+  renderer.info.autoReset = false;
+
+  let scene = opts.scene || null;
+  let camera = opts.camera || null;
+
+  // Composer chain (built once; toggled via .enabled — never rebuilt)
+  let composer = null, renderPass = null, bloomPass = null, fxaaPass = null, outputPass = null;
+  let bloomWanted = opts.bloom !== false;
+  let fxaaWanted = opts.fxaa !== false;
+
+  if (bloomWanted || fxaaWanted) {
+    // Give the composer's internal RT MSAA samples for WebGL2 so the
+    // postprocessed path still antialiases geometry edges.
+    const size = renderer.getSize(new THREE.Vector2());
+    const rt = new THREE.WebGLRenderTarget(size.x * dprCap, size.y * dprCap, {
+      type: THREE.HalfFloatType,
+      samples: renderer.capabilities.isWebGL2 ? 4 : 0,
+    });
+    composer = new EffectComposer(renderer, rt);
+    renderPass = new RenderPass(scene || new THREE.Scene(), camera || new THREE.PerspectiveCamera());
+    composer.addPass(renderPass);
+    if (bloomWanted) {
+      bloomPass = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.55 /*strength*/, 0.55 /*radius*/, 0.72 /*threshold*/);
+      composer.addPass(bloomPass);
+    }
+    if (fxaaWanted) {
+      fxaaPass = new ShaderPass(FXAAShader);
+      composer.addPass(fxaaPass);
+    }
+    outputPass = new OutputPass();
+    composer.addPass(outputPass);
+  }
+
+  const stack = {
+    canvas,
+    renderer,
+    get composer() { return composer; },
+    get bloomPass() { return bloomPass; },
+
+    setScene(s) { scene = s; if (renderPass) renderPass.scene = s; },
+    setCamera(c) { camera = c; if (renderPass) renderPass.camera = c; },
+
+    /**
+     * Render one frame. Uses the composer only while bloom is enabled
+     * AND the scene has emissive content worth blooming; otherwise the
+     * plain (MSAA) renderer path is cheaper.
+     * @param {number} [dt] frame delta seconds (reserved; unused today)
+     */
+    render(_dt) {
+      if (!scene || !camera) return;
+      // One manual reset per frame -> info() aggregates every internal pass
+      // (scene + bloom chain + fxaa + output) instead of just the last quad.
+      renderer.info.reset();
+      if (composer && bloomPass && bloomPass.enabled) composer.render();
+      else renderer.render(scene, camera);
+    },
+
+    /** Resize (CSS pixels). Applies pixelRatio = min(dpr,2) * renderScale. */
+    setSize(w, h, renderScale = 1) {
+      const pr = Math.min(dprCap, 2) * renderScale;
+      renderer.setPixelRatio(pr);
+      renderer.setSize(w, h, false);
+      if (composer) composer.setSize(w * pr, h * pr);
+      if (fxaaPass) {
+        // FXAA resolution uniform expects 1/width in device pixels
+        fxaaPass.material.uniforms.resolution.value.set(1 / (w * pr), 1 / (h * pr));
+      }
+    },
+
+    /** Live-toggle bloom without rebuilding anything. */
+    setBloom(on) {
+      bloomWanted = !!on;
+      if (bloomPass) bloomPass.enabled = bloomWanted;
+    },
+
+    /** Live-toggle FXAA. */
+    setFXAA(on) {
+      fxaaWanted = !!on;
+      if (fxaaPass) fxaaPass.enabled = fxaaWanted;
+    },
+
+    /** Bloom strength 0..~1.5 (quality tiers soften it on weak GPUs). */
+    setBloomStrength(v) { if (bloomPass) bloomPass.strength = v; },
+
+    /** Introspection for HUDs/tests. */
+    info() {
+      const size = renderer.getSize(new THREE.Vector2());
+      return {
+        drawCalls: renderer.info.render.calls,
+        triangles: renderer.info.render.triangles,
+        programs: renderer.info.programs ? renderer.info.programs.length : -1,
+        width: size.x, height: size.y,
+        pixelRatio: renderer.getPixelRatio(),
+        bloom: !!(bloomPass && bloomPass.enabled),
+        fxaa: !!(fxaaPass && fxaaPass.enabled),
+      };
+    },
+
+    dispose() {
+      renderer.dispose();
+      if (composer) composer.dispose?.();
+    },
+  };
+
+  return stack;
+}
+
+export default createStack;
