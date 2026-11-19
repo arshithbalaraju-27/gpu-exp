@@ -57,10 +57,10 @@
 
   /* ---------- blueprint svg ---------- */
   .bp-svg { width: 100%; min-width: 960px; height: auto; display: block; }
-  .bp-svg text { font-family: var(--font); fill: var(--muted); }
+  .bp-svg text { font-family: var(--font); fill: #a9b8cc; }
   .bp-svg .bp-t { font-weight: 700; fill: var(--ink); }
   .bp { cursor: pointer; }
-  .bp .shape { fill: rgba(255,255,255,.012); stroke-width: 1.4; stroke: var(--c, #8fa0b5); }
+  .bp .shape { fill: rgba(255,255,255,.02); fill: color-mix(in srgb, var(--c, #8fa0b5) 9%, #0d1420); stroke-width: 1.6; stroke: var(--c, #8fa0b5); }
   .bp .shape2 { fill: none; stroke: var(--c, #8fa0b5); stroke-width: 1.1; opacity: .75; }
   .bp .hit { fill: transparent; stroke: none; pointer-events: all; }
   .pan-hint { margin-left: auto; color: var(--cyan); }
@@ -72,8 +72,8 @@
   .cat-spec { --c: #ffb454; }
   .cat-ctl  { --c: #ff4d9e; }
   .bp:hover .shape, .bp.sel .shape {
-    fill: rgba(255,255,255,.05);
-    fill: color-mix(in srgb, var(--c) 16%, transparent);
+    fill: rgba(255,255,255,.06);
+    fill: color-mix(in srgb, var(--c) 22%, #0d1420);
   }
   .bp:hover .shape2, .bp.sel .shape2 { opacity: 1; stroke-width: 1.7; }
   .bp.sel .shape, .bp:focus .shape { stroke-width: 2.4; }
@@ -92,6 +92,18 @@
 
   /* raw text + <b> children must not become separate flex items (phone wrapping) */
   #tourNarr { display: block; }
+
+  /* full-screen: let the blueprint break out of the 1180px wrap */
+  @media (min-width: 1500px) {
+    .skel-layout {
+      width: min(2000px, calc(100vw - 96px));
+      margin-left: 50%;
+      transform: translateX(-50%);
+      grid-template-columns: minmax(0, 1fr) 380px;
+      gap: 24px;
+    }
+    .skel-layout .card-panel { padding: 28px; }
+  }
 
   @media (prefers-reduced-motion: reduce) {
     .flowline { animation: none; }
@@ -148,7 +160,7 @@
     <div class="skel-layout">
       <div class="sim skel-sim">
         <div class="sim-head">
-          <span class="t">🔲 GPU blueprint</span>
+          <span class="t">GPU blueprint</span>
           <span class="muted small">host → PCIe → GPCs → one SM, X-rayed → L2 → HBM</span>
         </div>
         <div class="sim-controls">
@@ -163,7 +175,7 @@
           <svg class="bp-svg" viewBox="0 0 1240 800" role="group" aria-label="Blueprint of a GPU: host CPU, bus, GPCs, an exploded SM, L2 cache and HBM">
             <defs>
               <pattern id="bgrid" width="25" height="25" patternUnits="userSpaceOnUse">
-                <path d="M25 0H0V25" fill="none" stroke="rgba(53,208,255,.05)" stroke-width="1"/>
+                <path d="M25 0H0V25" fill="none" stroke="rgba(53,208,255,.03)" stroke-width="1"/>
               </pattern>
               <pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
                 <path d="M0 0V7" stroke="rgba(53,208,255,.3)" stroke-width="1.4"/>
@@ -184,25 +196,25 @@
               <rect class="shape2" x="108" y="168" width="62" height="58" rx="6"/>
               <rect class="shape2" x="40" y="236" width="62" height="58" rx="6"/>
               <rect class="shape2" x="108" y="236" width="62" height="58" rx="6"/>
-              <text x="105" y="315" text-anchor="middle" font-size="11.5">cores</text>
-              <text x="105" y="333" text-anchor="middle" font-size="11">runs main(),</text>
-              <text x="105" y="348" text-anchor="middle" font-size="11">launches kernels</text>
+              <text x="105" y="315" text-anchor="middle" font-size="12.5">cores</text>
+              <text x="105" y="333" text-anchor="middle" font-size="12">runs main(),</text>
+              <text x="105" y="348" text-anchor="middle" font-size="12">launches kernels</text>
             </g>
 
             <g class="bp cat-mem" data-c="sysmem" tabindex="0" role="button" aria-label="System DRAM">
               <rect class="shape" x="20" y="390" width="170" height="80" rx="10"/>
-              <text class="bp-t" x="105" y="416" text-anchor="middle" font-size="13">SYSTEM DRAM</text>
-              <text x="105" y="436" text-anchor="middle" font-size="11">a[], b[], c[] start here</text>
+              <text class="bp-t" x="105" y="416" text-anchor="middle" font-size="14">SYSTEM DRAM</text>
+              <text x="105" y="436" text-anchor="middle" font-size="12">a[], b[], c[] start here</text>
             </g>
 
             <!-- ============ BUS ============ -->
             <g class="bp cat-mem" data-c="bus" tabindex="0" role="button" aria-label="PCIe / NVLink bus">
               <rect class="shape" x="194" y="204" width="104" height="82" rx="8" stroke-dasharray="5 4"/>
-              <text class="bp-t" x="246" y="198" text-anchor="middle" font-size="11.5">PCIe / NVLink</text>
+              <text class="bp-t" x="246" y="198" text-anchor="middle" font-size="12.5">PCIe / NVLink</text>
               <line x1="202" y1="230" x2="294" y2="230" stroke="#35d0ff" stroke-width="1.4" marker-end="url(#arr)"/>
               <line x1="294" y1="268" x2="202" y2="268" stroke="#35d0ff" stroke-width="1.4" marker-end="url(#arr)"/>
-              <text x="246" y="222" text-anchor="middle" font-size="9.5" fill="#35d0ff">H2D</text>
-              <text x="246" y="281" text-anchor="middle" font-size="9.5" fill="#35d0ff">D2H</text>
+              <text x="246" y="222" text-anchor="middle" font-size="11" fill="#35d0ff">H2D</text>
+              <text x="246" y="281" text-anchor="middle" font-size="11" fill="#35d0ff">D2H</text>
             </g>
 
             <!-- ============ DIE FRAME ============ -->
@@ -216,113 +228,101 @@
             <!-- ============ COMMAND PROCESSOR ============ -->
             <g class="bp cat-ctl" data-c="cmd" tabindex="0" role="button" aria-label="Command processor and copy engines">
               <rect class="shape" x="320" y="58" width="220" height="58" rx="8"/>
-              <text class="bp-t" x="430" y="82" text-anchor="middle" font-size="13">COMMAND PROCESSOR</text>
-              <text x="430" y="100" text-anchor="middle" font-size="11">grid setup · copy engines</text>
+              <text class="bp-t" x="430" y="82" text-anchor="middle" font-size="14">COMMAND PROCESSOR</text>
+              <text x="430" y="100" text-anchor="middle" font-size="12">grid setup · copy engines</text>
             </g>
 
             <!-- ============ GPC 0 ============ -->
             <g class="bp cat-comp" data-c="gpc" tabindex="0" role="button" aria-label="GPC 0">
               <rect class="shape" x="320" y="140" width="270" height="280" rx="10"/>
-              <text class="bp-t" x="334" y="164" font-size="14.5">GPC 0</text>
+              <text class="bp-t" x="334" y="164" font-size="15.5">GPC 0</text>
             </g>
             <g class="bp cat-comp" data-c="sm" tabindex="0" role="button" aria-label="SM">
               <rect class="shape" x="332" y="174" width="118" height="92" rx="6"/>
-              <text class="bp-t" x="391" y="196" text-anchor="middle" font-size="13">SM</text>
-              <rect class="shape2" x="345" y="212" width="12" height="12"/><rect class="shape2" x="361" y="212" width="12" height="12"/><rect class="shape2" x="377" y="212" width="12" height="12"/><rect class="shape2" x="393" y="212" width="12" height="12"/><rect class="shape2" x="409" y="212" width="12" height="12"/><rect class="shape2" x="425" y="212" width="12" height="12"/>
-              <rect class="shape2" x="345" y="230" width="12" height="12"/><rect class="shape2" x="361" y="230" width="12" height="12"/><rect class="shape2" x="377" y="230" width="12" height="12"/><rect class="shape2" x="393" y="230" width="12" height="12"/><rect class="shape2" x="409" y="230" width="12" height="12"/><rect class="shape2" x="425" y="230" width="12" height="12"/>
+              <text class="bp-t" x="391" y="196" text-anchor="middle" font-size="14">SM</text>
+              <text x="391" y="232" text-anchor="middle" font-size="12.5">128 CUDA cores</text>
             </g>
             <g class="bp cat-comp" data-c="sm" tabindex="0" role="button" aria-label="SM">
               <rect class="shape" x="460" y="174" width="118" height="92" rx="6"/>
-              <text class="bp-t" x="519" y="196" text-anchor="middle" font-size="13">SM</text>
-              <rect class="shape2" x="473" y="212" width="12" height="12"/><rect class="shape2" x="489" y="212" width="12" height="12"/><rect class="shape2" x="505" y="212" width="12" height="12"/><rect class="shape2" x="521" y="212" width="12" height="12"/><rect class="shape2" x="537" y="212" width="12" height="12"/><rect class="shape2" x="553" y="212" width="12" height="12"/>
-              <rect class="shape2" x="473" y="230" width="12" height="12"/><rect class="shape2" x="489" y="230" width="12" height="12"/><rect class="shape2" x="505" y="230" width="12" height="12"/><rect class="shape2" x="521" y="230" width="12" height="12"/><rect class="shape2" x="537" y="230" width="12" height="12"/><rect class="shape2" x="553" y="230" width="12" height="12"/>
+              <text class="bp-t" x="519" y="196" text-anchor="middle" font-size="14">SM</text>
+              <text x="519" y="232" text-anchor="middle" font-size="12.5">128 CUDA cores</text>
             </g>
             <g class="bp cat-comp" data-c="sm" tabindex="0" role="button" aria-label="SM">
               <rect class="shape" x="332" y="276" width="118" height="92" rx="6"/>
-              <text class="bp-t" x="391" y="298" text-anchor="middle" font-size="13">SM</text>
-              <rect class="shape2" x="345" y="314" width="12" height="12"/><rect class="shape2" x="361" y="314" width="12" height="12"/><rect class="shape2" x="377" y="314" width="12" height="12"/><rect class="shape2" x="393" y="314" width="12" height="12"/><rect class="shape2" x="409" y="314" width="12" height="12"/><rect class="shape2" x="425" y="314" width="12" height="12"/>
-              <rect class="shape2" x="345" y="332" width="12" height="12"/><rect class="shape2" x="361" y="332" width="12" height="12"/><rect class="shape2" x="377" y="332" width="12" height="12"/><rect class="shape2" x="393" y="332" width="12" height="12"/><rect class="shape2" x="409" y="332" width="12" height="12"/><rect class="shape2" x="425" y="332" width="12" height="12"/>
+              <text class="bp-t" x="391" y="298" text-anchor="middle" font-size="14">SM</text>
+              <text x="391" y="334" text-anchor="middle" font-size="12.5">128 CUDA cores</text>
             </g>
             <g class="bp cat-comp" data-c="sm" tabindex="0" role="button" aria-label="SM">
               <rect class="shape" x="460" y="276" width="118" height="92" rx="6"/>
-              <text class="bp-t" x="519" y="298" text-anchor="middle" font-size="13">SM</text>
-              <rect class="shape2" x="473" y="314" width="12" height="12"/><rect class="shape2" x="489" y="314" width="12" height="12"/><rect class="shape2" x="505" y="314" width="12" height="12"/><rect class="shape2" x="521" y="314" width="12" height="12"/><rect class="shape2" x="537" y="314" width="12" height="12"/><rect class="shape2" x="553" y="314" width="12" height="12"/>
-              <rect class="shape2" x="473" y="332" width="12" height="12"/><rect class="shape2" x="489" y="332" width="12" height="12"/><rect class="shape2" x="505" y="332" width="12" height="12"/><rect class="shape2" x="521" y="332" width="12" height="12"/><rect class="shape2" x="537" y="332" width="12" height="12"/><rect class="shape2" x="553" y="332" width="12" height="12"/>
+              <text class="bp-t" x="519" y="298" text-anchor="middle" font-size="14">SM</text>
+              <text x="519" y="334" text-anchor="middle" font-size="12.5">128 CUDA cores</text>
             </g>
             <g class="bp cat-spec" data-c="raster" tabindex="0" role="button" aria-label="Raster engine">
               <rect class="hit" x="328" y="372" width="254" height="42"/>
               <rect class="shape" x="332" y="380" width="246" height="26" rx="5"/>
-              <text class="bp-t" x="455" y="397" text-anchor="middle" font-size="11.5">raster engine</text>
+              <text class="bp-t" x="455" y="397" text-anchor="middle" font-size="12.5">raster engine</text>
             </g>
 
             <!-- ============ GPC 1 ============ -->
             <g class="bp cat-comp" data-c="gpc" tabindex="0" role="button" aria-label="GPC 1">
               <rect class="shape" x="610" y="140" width="270" height="280" rx="10"/>
-              <text class="bp-t" x="624" y="164" font-size="14.5">GPC 1</text>
+              <text class="bp-t" x="624" y="164" font-size="15.5">GPC 1</text>
             </g>
             <g class="bp cat-comp" data-c="sm" tabindex="0" role="button" aria-label="SM">
               <rect class="shape" x="622" y="174" width="118" height="92" rx="6"/>
-              <text class="bp-t" x="681" y="196" text-anchor="middle" font-size="13">SM</text>
-              <rect class="shape2" x="635" y="212" width="12" height="12"/><rect class="shape2" x="651" y="212" width="12" height="12"/><rect class="shape2" x="667" y="212" width="12" height="12"/><rect class="shape2" x="683" y="212" width="12" height="12"/><rect class="shape2" x="699" y="212" width="12" height="12"/><rect class="shape2" x="715" y="212" width="12" height="12"/>
-              <rect class="shape2" x="635" y="230" width="12" height="12"/><rect class="shape2" x="651" y="230" width="12" height="12"/><rect class="shape2" x="667" y="230" width="12" height="12"/><rect class="shape2" x="683" y="230" width="12" height="12"/><rect class="shape2" x="699" y="230" width="12" height="12"/><rect class="shape2" x="715" y="230" width="12" height="12"/>
+              <text class="bp-t" x="681" y="196" text-anchor="middle" font-size="14">SM</text>
+              <text x="681" y="232" text-anchor="middle" font-size="12.5">128 CUDA cores</text>
             </g>
             <g class="bp cat-comp" data-c="sm" tabindex="0" role="button" aria-label="SM">
               <rect class="shape" x="748" y="174" width="118" height="92" rx="6"/>
-              <text class="bp-t" x="807" y="196" text-anchor="middle" font-size="13">SM</text>
-              <rect class="shape2" x="761" y="212" width="12" height="12"/><rect class="shape2" x="777" y="212" width="12" height="12"/><rect class="shape2" x="793" y="212" width="12" height="12"/><rect class="shape2" x="809" y="212" width="12" height="12"/><rect class="shape2" x="825" y="212" width="12" height="12"/><rect class="shape2" x="841" y="212" width="12" height="12"/>
-              <rect class="shape2" x="761" y="230" width="12" height="12"/><rect class="shape2" x="777" y="230" width="12" height="12"/><rect class="shape2" x="793" y="230" width="12" height="12"/><rect class="shape2" x="809" y="230" width="12" height="12"/><rect class="shape2" x="825" y="230" width="12" height="12"/><rect class="shape2" x="841" y="230" width="12" height="12"/>
+              <text class="bp-t" x="807" y="196" text-anchor="middle" font-size="14">SM</text>
+              <text x="807" y="232" text-anchor="middle" font-size="12.5">128 CUDA cores</text>
             </g>
             <g class="bp cat-comp" data-c="sm" tabindex="0" role="button" aria-label="SM">
               <rect class="shape" x="622" y="276" width="118" height="92" rx="6"/>
-              <text class="bp-t" x="681" y="298" text-anchor="middle" font-size="13">SM</text>
-              <rect class="shape2" x="635" y="314" width="12" height="12"/><rect class="shape2" x="651" y="314" width="12" height="12"/><rect class="shape2" x="667" y="314" width="12" height="12"/><rect class="shape2" x="683" y="314" width="12" height="12"/><rect class="shape2" x="699" y="314" width="12" height="12"/><rect class="shape2" x="715" y="314" width="12" height="12"/>
-              <rect class="shape2" x="635" y="332" width="12" height="12"/><rect class="shape2" x="651" y="332" width="12" height="12"/><rect class="shape2" x="667" y="332" width="12" height="12"/><rect class="shape2" x="683" y="332" width="12" height="12"/><rect class="shape2" x="699" y="332" width="12" height="12"/><rect class="shape2" x="715" y="332" width="12" height="12"/>
+              <text class="bp-t" x="681" y="298" text-anchor="middle" font-size="14">SM</text>
+              <text x="681" y="334" text-anchor="middle" font-size="12.5">128 CUDA cores</text>
             </g>
             <g class="bp cat-comp" data-c="sm" tabindex="0" role="button" aria-label="SM">
               <rect class="shape" x="748" y="276" width="118" height="92" rx="6"/>
-              <text class="bp-t" x="807" y="298" text-anchor="middle" font-size="13">SM</text>
-              <rect class="shape2" x="761" y="314" width="12" height="12"/><rect class="shape2" x="777" y="314" width="12" height="12"/><rect class="shape2" x="793" y="314" width="12" height="12"/><rect class="shape2" x="809" y="314" width="12" height="12"/><rect class="shape2" x="825" y="314" width="12" height="12"/><rect class="shape2" x="841" y="314" width="12" height="12"/>
-              <rect class="shape2" x="761" y="332" width="12" height="12"/><rect class="shape2" x="777" y="332" width="12" height="12"/><rect class="shape2" x="793" y="332" width="12" height="12"/><rect class="shape2" x="809" y="332" width="12" height="12"/><rect class="shape2" x="825" y="332" width="12" height="12"/><rect class="shape2" x="841" y="332" width="12" height="12"/>
+              <text class="bp-t" x="807" y="298" text-anchor="middle" font-size="14">SM</text>
+              <text x="807" y="334" text-anchor="middle" font-size="12.5">128 CUDA cores</text>
             </g>
             <g class="bp cat-spec" data-c="raster" tabindex="0" role="button" aria-label="Raster engine">
               <rect class="hit" x="618" y="372" width="254" height="42"/>
               <rect class="shape" x="622" y="380" width="246" height="26" rx="5"/>
-              <text class="bp-t" x="745" y="397" text-anchor="middle" font-size="11.5">raster engine</text>
+              <text class="bp-t" x="745" y="397" text-anchor="middle" font-size="12.5">raster engine</text>
             </g>
 
             <!-- ============ GPC 2 ============ -->
             <g class="bp cat-comp" data-c="gpc" tabindex="0" role="button" aria-label="GPC 2">
               <rect class="shape" x="320" y="440" width="270" height="280" rx="10"/>
-              <text class="bp-t" x="334" y="464" font-size="14.5">GPC 2</text>
+              <text class="bp-t" x="334" y="464" font-size="15.5">GPC 2</text>
             </g>
             <g class="bp cat-comp" data-c="sm" tabindex="0" role="button" aria-label="SM">
               <rect class="shape" x="332" y="474" width="118" height="92" rx="6"/>
-              <text class="bp-t" x="391" y="496" text-anchor="middle" font-size="13">SM</text>
-              <rect class="shape2" x="345" y="512" width="12" height="12"/><rect class="shape2" x="361" y="512" width="12" height="12"/><rect class="shape2" x="377" y="512" width="12" height="12"/><rect class="shape2" x="393" y="512" width="12" height="12"/><rect class="shape2" x="409" y="512" width="12" height="12"/><rect class="shape2" x="425" y="512" width="12" height="12"/>
-              <rect class="shape2" x="345" y="530" width="12" height="12"/><rect class="shape2" x="361" y="530" width="12" height="12"/><rect class="shape2" x="377" y="530" width="12" height="12"/><rect class="shape2" x="393" y="530" width="12" height="12"/><rect class="shape2" x="409" y="530" width="12" height="12"/><rect class="shape2" x="425" y="530" width="12" height="12"/>
+              <text class="bp-t" x="391" y="496" text-anchor="middle" font-size="14">SM</text>
+              <text x="391" y="532" text-anchor="middle" font-size="12.5">128 CUDA cores</text>
             </g>
             <g class="bp cat-comp" data-c="sm" tabindex="0" role="button" aria-label="SM">
               <rect class="shape" x="460" y="474" width="118" height="92" rx="6"/>
-              <text class="bp-t" x="519" y="496" text-anchor="middle" font-size="13">SM</text>
-              <rect class="shape2" x="473" y="512" width="12" height="12"/><rect class="shape2" x="489" y="512" width="12" height="12"/><rect class="shape2" x="505" y="512" width="12" height="12"/><rect class="shape2" x="521" y="512" width="12" height="12"/><rect class="shape2" x="537" y="512" width="12" height="12"/><rect class="shape2" x="553" y="512" width="12" height="12"/>
-              <rect class="shape2" x="473" y="530" width="12" height="12"/><rect class="shape2" x="489" y="530" width="12" height="12"/><rect class="shape2" x="505" y="530" width="12" height="12"/><rect class="shape2" x="521" y="530" width="12" height="12"/><rect class="shape2" x="537" y="530" width="12" height="12"/><rect class="shape2" x="553" y="530" width="12" height="12"/>
+              <text class="bp-t" x="519" y="496" text-anchor="middle" font-size="14">SM</text>
+              <text x="519" y="532" text-anchor="middle" font-size="12.5">128 CUDA cores</text>
             </g>
             <g class="bp cat-comp" data-c="sm" tabindex="0" role="button" aria-label="SM">
               <rect class="shape" x="332" y="576" width="118" height="92" rx="6"/>
-              <text class="bp-t" x="391" y="598" text-anchor="middle" font-size="13">SM</text>
-              <rect class="shape2" x="345" y="614" width="12" height="12"/><rect class="shape2" x="361" y="614" width="12" height="12"/><rect class="shape2" x="377" y="614" width="12" height="12"/><rect class="shape2" x="393" y="614" width="12" height="12"/><rect class="shape2" x="409" y="614" width="12" height="12"/><rect class="shape2" x="425" y="614" width="12" height="12"/>
-              <rect class="shape2" x="345" y="632" width="12" height="12"/><rect class="shape2" x="361" y="632" width="12" height="12"/><rect class="shape2" x="377" y="632" width="12" height="12"/><rect class="shape2" x="393" y="632" width="12" height="12"/><rect class="shape2" x="409" y="632" width="12" height="12"/><rect class="shape2" x="425" y="632" width="12" height="12"/>
+              <text class="bp-t" x="391" y="598" text-anchor="middle" font-size="14">SM</text>
+              <text x="391" y="634" text-anchor="middle" font-size="12.5">128 CUDA cores</text>
             </g>
             <g class="bp cat-comp" data-c="sm" tabindex="0" role="button" aria-label="SM">
               <rect class="shape" x="460" y="576" width="118" height="92" rx="6"/>
-              <text class="bp-t" x="519" y="598" text-anchor="middle" font-size="13">SM</text>
-              <rect class="shape2" x="473" y="614" width="12" height="12"/><rect class="shape2" x="489" y="614" width="12" height="12"/><rect class="shape2" x="505" y="614" width="12" height="12"/><rect class="shape2" x="521" y="614" width="12" height="12"/><rect class="shape2" x="537" y="614" width="12" height="12"/><rect class="shape2" x="553" y="614" width="12" height="12"/>
-              <rect class="shape2" x="473" y="632" width="12" height="12"/><rect class="shape2" x="489" y="632" width="12" height="12"/><rect class="shape2" x="505" y="632" width="12" height="12"/><rect class="shape2" x="521" y="632" width="12" height="12"/><rect class="shape2" x="537" y="632" width="12" height="12"/><rect class="shape2" x="553" y="632" width="12" height="12"/>
+              <text class="bp-t" x="519" y="598" text-anchor="middle" font-size="14">SM</text>
+              <text x="519" y="634" text-anchor="middle" font-size="12.5">128 CUDA cores</text>
             </g>
             <g class="bp cat-spec" data-c="raster" tabindex="0" role="button" aria-label="Raster engine">
               <rect class="hit" x="328" y="672" width="254" height="42"/>
               <rect class="shape" x="332" y="680" width="246" height="26" rx="5"/>
-              <text class="bp-t" x="455" y="697" text-anchor="middle" font-size="11.5">raster engine</text>
+              <text class="bp-t" x="455" y="697" text-anchor="middle" font-size="12.5">raster engine</text>
             </g>
 
             <!-- BLOCK software overlay (around GPC 2's top-left SM) -->
@@ -333,36 +333,32 @@
             <!-- ============ GPC 3 ============ -->
             <g class="bp cat-comp" data-c="gpc" tabindex="0" role="button" aria-label="GPC 3">
               <rect class="shape" x="610" y="440" width="270" height="280" rx="10"/>
-              <text class="bp-t" x="624" y="464" font-size="14.5">GPC 3</text>
+              <text class="bp-t" x="624" y="464" font-size="15.5">GPC 3</text>
             </g>
             <g class="bp cat-comp" data-c="sm" tabindex="0" role="button" aria-label="SM">
               <rect class="shape" x="622" y="474" width="118" height="92" rx="6"/>
-              <text class="bp-t" x="681" y="496" text-anchor="middle" font-size="13">SM</text>
-              <rect class="shape2" x="635" y="512" width="12" height="12"/><rect class="shape2" x="651" y="512" width="12" height="12"/><rect class="shape2" x="667" y="512" width="12" height="12"/><rect class="shape2" x="683" y="512" width="12" height="12"/><rect class="shape2" x="699" y="512" width="12" height="12"/><rect class="shape2" x="715" y="512" width="12" height="12"/>
-              <rect class="shape2" x="635" y="530" width="12" height="12"/><rect class="shape2" x="651" y="530" width="12" height="12"/><rect class="shape2" x="667" y="530" width="12" height="12"/><rect class="shape2" x="683" y="530" width="12" height="12"/><rect class="shape2" x="699" y="530" width="12" height="12"/><rect class="shape2" x="715" y="530" width="12" height="12"/>
+              <text class="bp-t" x="681" y="496" text-anchor="middle" font-size="14">SM</text>
+              <text x="681" y="532" text-anchor="middle" font-size="12.5">128 CUDA cores</text>
             </g>
             <g class="bp cat-comp" data-c="sm" tabindex="0" role="button" aria-label="SM">
               <rect class="shape" x="748" y="474" width="118" height="92" rx="6"/>
-              <text class="bp-t" x="807" y="496" text-anchor="middle" font-size="13">SM</text>
-              <rect class="shape2" x="761" y="512" width="12" height="12"/><rect class="shape2" x="777" y="512" width="12" height="12"/><rect class="shape2" x="793" y="512" width="12" height="12"/><rect class="shape2" x="809" y="512" width="12" height="12"/><rect class="shape2" x="825" y="512" width="12" height="12"/><rect class="shape2" x="841" y="512" width="12" height="12"/>
-              <rect class="shape2" x="761" y="530" width="12" height="12"/><rect class="shape2" x="777" y="530" width="12" height="12"/><rect class="shape2" x="793" y="530" width="12" height="12"/><rect class="shape2" x="809" y="530" width="12" height="12"/><rect class="shape2" x="825" y="530" width="12" height="12"/><rect class="shape2" x="841" y="530" width="12" height="12"/>
+              <text class="bp-t" x="807" y="496" text-anchor="middle" font-size="14">SM</text>
+              <text x="807" y="532" text-anchor="middle" font-size="12.5">128 CUDA cores</text>
             </g>
             <g class="bp cat-comp" data-c="sm" tabindex="0" role="button" aria-label="SM">
               <rect class="shape" x="622" y="576" width="118" height="92" rx="6"/>
-              <text class="bp-t" x="681" y="598" text-anchor="middle" font-size="13">SM</text>
-              <rect class="shape2" x="635" y="614" width="12" height="12"/><rect class="shape2" x="651" y="614" width="12" height="12"/><rect class="shape2" x="667" y="614" width="12" height="12"/><rect class="shape2" x="683" y="614" width="12" height="12"/><rect class="shape2" x="699" y="614" width="12" height="12"/><rect class="shape2" x="715" y="614" width="12" height="12"/>
-              <rect class="shape2" x="635" y="632" width="12" height="12"/><rect class="shape2" x="651" y="632" width="12" height="12"/><rect class="shape2" x="667" y="632" width="12" height="12"/><rect class="shape2" x="683" y="632" width="12" height="12"/><rect class="shape2" x="699" y="632" width="12" height="12"/><rect class="shape2" x="715" y="632" width="12" height="12"/>
+              <text class="bp-t" x="681" y="598" text-anchor="middle" font-size="14">SM</text>
+              <text x="681" y="634" text-anchor="middle" font-size="12.5">128 CUDA cores</text>
             </g>
             <g class="bp cat-comp" data-c="sm" tabindex="0" role="button" aria-label="SM">
               <rect class="shape" x="748" y="576" width="118" height="92" rx="6"/>
-              <text class="bp-t" x="807" y="598" text-anchor="middle" font-size="13">SM</text>
-              <rect class="shape2" x="761" y="614" width="12" height="12"/><rect class="shape2" x="777" y="614" width="12" height="12"/><rect class="shape2" x="793" y="614" width="12" height="12"/><rect class="shape2" x="809" y="614" width="12" height="12"/><rect class="shape2" x="825" y="614" width="12" height="12"/><rect class="shape2" x="841" y="614" width="12" height="12"/>
-              <rect class="shape2" x="761" y="632" width="12" height="12"/><rect class="shape2" x="777" y="632" width="12" height="12"/><rect class="shape2" x="793" y="632" width="12" height="12"/><rect class="shape2" x="809" y="632" width="12" height="12"/><rect class="shape2" x="825" y="632" width="12" height="12"/><rect class="shape2" x="841" y="632" width="12" height="12"/>
+              <text class="bp-t" x="807" y="598" text-anchor="middle" font-size="14">SM</text>
+              <text x="807" y="634" text-anchor="middle" font-size="12.5">128 CUDA cores</text>
             </g>
             <g class="bp cat-spec" data-c="raster" tabindex="0" role="button" aria-label="Raster engine">
               <rect class="hit" x="618" y="672" width="254" height="42"/>
               <rect class="shape" x="622" y="680" width="246" height="26" rx="5"/>
-              <text class="bp-t" x="745" y="697" text-anchor="middle" font-size="11.5">raster engine</text>
+              <text class="bp-t" x="745" y="697" text-anchor="middle" font-size="12.5">raster engine</text>
             </g>
 
             <!-- ============ EXPLODED SM PANEL ============ -->
@@ -379,15 +375,15 @@
               <rect class="shape" x="987" y="182" width="62" height="32" rx="5"/>
               <rect class="shape" x="1057" y="182" width="62" height="32" rx="5"/>
               <rect class="shape" x="1127" y="182" width="62" height="32" rx="5"/>
-              <text x="1050" y="228" text-anchor="middle" font-size="11" fill="#ff4d9e">warp schedulers ×4 + dispatch</text>
+              <text x="1050" y="228" text-anchor="middle" font-size="12" fill="#ff4d9e">warp schedulers ×4 + dispatch</text>
             </g>
 
             <g class="bp cat-mem" data-c="regfile" tabindex="0" role="button" aria-label="Register file">
               <rect class="shape" x="917" y="246" width="276" height="50" fill="url(#hatch)"/>
-              <text class="bp-t" x="920" y="266" font-size="13">REGISTER FILE</text>
-              <text x="920" y="283" font-size="11">256 KB · split among resident threads</text>
+              <text class="bp-t" x="920" y="266" font-size="14">REGISTER FILE</text>
+              <text x="920" y="283" font-size="12">256 KB · split among resident threads</text>
             </g>
-            <text class="ovl-t" x="920" y="308" font-size="11.5">↳ each thread's private variables live here</text>
+            <text class="ovl-t" x="920" y="308" font-size="12.5">↳ each thread's private variables live here</text>
 
             <g class="bp cat-comp" data-c="cudacores" tabindex="0" role="button" aria-label="CUDA cores">
               <rect class="hit" x="916" y="318" width="282" height="114"/>
@@ -423,24 +419,24 @@
 
             <g class="bp cat-mem" data-c="sharedl1" tabindex="0" role="button" aria-label="Shared memory and L1 cache">
               <rect class="shape" x="917" y="604" width="276" height="54" fill="url(#hatch)"/>
-              <text class="bp-t" x="920" y="626" font-size="13">SHARED MEMORY / L1</text>
-              <text x="920" y="643" font-size="11">228 KB · block-visible scratchpad</text>
+              <text class="bp-t" x="920" y="626" font-size="14">SHARED MEMORY / L1</text>
+              <text x="920" y="643" font-size="12">228 KB · block-visible scratchpad</text>
             </g>
 
-            <text x="920" y="676" font-size="11.5" fill="#5b6b80">everything a block needs — never leaves</text>
-            <text x="920" y="692" font-size="11.5" fill="#5b6b80">click any part to inspect →</text>
+            <text x="920" y="676" font-size="12.5" fill="#5b6b80">everything a block needs — never leaves</text>
+            <text x="920" y="692" font-size="12.5" fill="#5b6b80">click any part to inspect →</text>
 
             <!-- ============ L2 + HBM ============ -->
             <g class="bp cat-mem" data-c="l2" tabindex="0" role="button" aria-label="L2 cache">
               <rect class="shape" x="320" y="735" width="560" height="42" fill="url(#hatch)"/>
-              <text class="bp-t" x="334" y="760" font-size="13">L2 CACHE — ~50 MB · shared by every SM</text>
+              <text class="bp-t" x="334" y="760" font-size="14">L2 CACHE — ~50 MB · shared by every SM</text>
             </g>
             <g class="bp cat-mem" data-c="hbm" tabindex="0" role="button" aria-label="HBM memory stacks">
               <rect class="shape" x="900" y="735" width="140" height="42" fill="url(#hatch)"/>
               <rect class="shape" x="1055" y="735" width="140" height="42" fill="url(#hatch)"/>
-              <text class="bp-t" x="970" y="756" text-anchor="middle" font-size="13">HBM</text>
+              <text class="bp-t" x="970" y="756" text-anchor="middle" font-size="14">HBM</text>
               <text x="970" y="770" text-anchor="middle" font-size="10">stack 0</text>
-              <text class="bp-t" x="1125" y="756" text-anchor="middle" font-size="13">HBM</text>
+              <text class="bp-t" x="1125" y="756" text-anchor="middle" font-size="14">HBM</text>
               <text x="1125" y="770" text-anchor="middle" font-size="10">stack 1</text>
             </g>
 
@@ -468,7 +464,7 @@
 
       <aside class="card-panel" id="cardPanel" aria-live="polite">
         <div class="ph">
-          <div class="ph-ico">👆</div>
+          <div class="ph-ico"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#35d0ff" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M4 3l7.2 17 2.6-7.4L21 10z"/><path d="M13.5 13.5L19 19"/></svg></div>
           <h3>Inspect a component</h3>
           <p>Click any outlined part of the blueprint — SM, warp scheduler, register file, HBM… — and its card appears here: what it does, its key number, and which piece of your CUDA code it runs.</p>
         </div>
@@ -495,7 +491,7 @@
       <a class="jnode" href="memory.html"><span class="n">09</span><span class="t">Memory feeds</span><span class="d">registers → shared → L2 → DRAM; coalescing decides speed</span><span class="pg">Memory</span></a>
       <a class="jnode" href="matmul.html"><span class="n">10</span><span class="t">Results return</span><span class="d">kernel retires, cudaMemcpy D2H brings C home</span><span class="pg amber">MatMul</span></a>
     </div>
-    <div class="float-note note-tip"><span class="ico">🧭</span><p><strong>New here?</strong> Read in order: Software → Hardware → Execution → Memory → MatMul. Or dive anywhere — every page is self-contained and cross-linked.</p></div>
+    <div class="float-note note-tip"><span class="ico">i</span><p><strong>New here?</strong> Read in order: Software → Hardware → Execution → Memory → MatMul. Or dive anywhere — every page is self-contained and cross-linked.</p></div>
   </section>
 
   <hr class="sep">
@@ -527,7 +523,7 @@
       <a class="card" href="matmul.html"><span class="badge amber">case study</span><h3>× The Grand Finale</h3><p class="small muted">Tiled 100×100 matrix multiplication, phase by phase: shared tiles, barriers, MAC loops, live traffic counters. Everything, together.</p><span class="go">watch it all click →</span></a>
       <a class="card" href="glossary.html"><span class="badge green">reference</span><h3>Aa Glossary &amp; Quiz</h3><p class="small muted">60+ searchable terms and a self-check quiz across every chapter. Prove the wiring stuck.</p><span class="go">test yourself →</span></a>
     </div>
-    <div class="float-note"><span class="ico">📚</span><p><strong>Sources.</strong> Concepts, terminology and the matmul case study follow Kirk &amp; Hwu, <em>Programming Massively Parallel Processors</em> (1st ed.); modern hardware facts (tensor cores, HBM, H100 specs) from public documentation.</p></div>
+    <div class="float-note"><span class="ico">i</span><p><strong>Sources.</strong> Concepts, terminology and the matmul case study follow Kirk &amp; Hwu, <em>Programming Massively Parallel Processors</em> (1st ed.); modern hardware facts (tensor cores, HBM, H100 specs) from public documentation.</p></div>
   </section>
 
 </div>
@@ -677,7 +673,7 @@
     { id: "ldst",       say: "Loads and stores flow through LD/ST units — coalescing decides whether they're cheap or brutal." },
     { id: "sharedl1",   say: "Shared memory: load a tile once, __syncthreads(), reuse it on-chip. Cooperation lives here." },
     { id: "l2",         say: "L2 backstops every SM on the chip. Miss here, and the request goes to DRAM." },
-    { id: "hbm",        say: "DRAM: huge but ~500 cycles away. Tiling exists to dodge it — that's the whole game. Tour complete 🎉" }
+    { id: "hbm",        say: "DRAM: huge but ~500 cycles away. Tiling exists to dodge it — that's the whole game. Tour complete" }
   ];
 
   // ---------------- dom ----------------
@@ -699,8 +695,8 @@
       '<span class="badge ' + (c.cls || "") + '">' + c.cat + '</span>' +
       '<h3 class="card-pop">' + c.name + '</h3>' +
       '<p class="cp-blurb card-pop">' + c.blurb + '</p>' +
-      '<div class="cp-fact card-pop">📊 <b>' + c.fact + '</b></div>' +
-      '<div class="cp-sw card-pop"><span class="ico">❏</span><span><b>Runs your:</b> ' + c.sw + '</span></div>' +
+      '<div class="cp-fact card-pop"><b>' + c.fact + '</b></div>' +
+      '<div class="cp-sw card-pop"><span><b>Runs your:</b> ' + c.sw + '</span></div>' +
       '<a class="btn primary" href="' + c.link + '">' + c.lnk + ' →</a>';
   }
 

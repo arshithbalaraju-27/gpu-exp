@@ -1,4 +1,4 @@
-# GPU Explorer 🔬
+# GPU Explorer
 
 An interactive, simulative deep-dive into **GPU architecture — from CUDA code down to the silicon that runs it.**
 

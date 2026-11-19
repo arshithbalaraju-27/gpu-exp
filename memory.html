@@ -116,7 +116,7 @@
   <h1>Memory is the real boss</h1>
   <p class="lead">A GPU hides latency with massive parallelism — while one <span class="term" data-tip="A warp is the 32 threads that execute together, instruction by instruction, on one SM.">warp</span> waits on memory, dozens of others keep the cores busy. But the <strong>memory wall</strong> still rules performance: the machine is only as fast as the data pipeline feeding it. The core principle of this page: <strong>bring data as close to the cores as possible, and reuse it there.</strong></p>
   <div class="float-note note-key">
-    <div class="ico">🔑</div>
+    <div class="ico">i</div>
     <p><strong>One idea in disguise</strong>Every technique below — tiling, coalescing, <code>__shared__</code>, padding — is the same move: <em>shorten the trip, share the fare.</em> A GPU is a fleet of tiny cores attached, by a very long rope, to an enormous warehouse of data.</p>
   </div>
   <div class="grid4" style="margin-top:30px">
@@ -149,7 +149,7 @@
         <div class="pyr-axes"><span>▲ faster · smaller · closer</span><span>slower · bigger · farther ▼</span></div>
       </div>
       <div class="float-note">
-        <div class="ico">🧊</div>
+        <div class="ico">i</div>
         <p><strong>Why the pyramid shape</strong>Going down one floor, capacity grows ~1000× but so does the trip time (~20×). Fast memory is small because it is expensive silicon placed right next to the arithmetic — you cannot afford much of it, so <em>what</em> you put there is a decision. That decision is yours.</p>
       </div>
     </div>
@@ -272,7 +272,7 @@
   </div>
 
   <div class="float-note note-tip">
-    <div class="ico">📏</div>
+    <div class="ico">i</div>
     <p><strong>Rule of thumb</strong>For coalescing, the threads of a warp must map to <strong>consecutive, aligned addresses</strong>: thread <em>i</em> reads word <code>base&nbsp;+&nbsp;i</code>. The moment adjacent threads read strided or random locations, you pay per segment touched. This is why <code>output[threadIdx.x]</code> is beautiful and <code>output[threadIdx.x * WIDTH]</code> is a trap.</p>
   </div>
 
@@ -282,7 +282,7 @@
   </details>
 
   <div class="float-note">
-    <div class="ico">🕰️</div>
+    <div class="ico">i</div>
     <p><strong>Historical footnote</strong>On G80/GT200 (compute 1.0–1.1) coalescing demanded consecutive <em>and</em> 16-word-aligned accesses. Since compute 1.2, accesses inside one segment can be out of order and still merge (Appendix B.2), and Fermi+ caches absorb some scatter. But the arithmetic above never lies: scattered traffic still pays 128 bytes per 4 wanted.</p>
   </div>
 </section>
@@ -337,7 +337,7 @@
   </div>
 
   <div class="float-note note-tip">
-    <div class="ico">🧮</div>
+    <div class="ico">i</div>
     <p><strong>Where the formula comes from</strong>N² threads each read 2N floats → 2N³ loads. With T×T tiles, a whole tile is loaded once per block position and every element is reused T times → 2N³/T loads. The book's own words: with N×N blocks, "the potential reduction of global memory traffic would be N." The catch: shared memory must hold two tiles — 2·T²·4 bytes — so T is bounded by the 16 KB (GT200) to 228 KB (H100) on-chip budget.</p>
   </div>
   <p>Watch the tiled kernel earn this win step by step on the <a href="matmul.html">MatMul page →</a></p>
@@ -365,7 +365,7 @@ __syncthreads();               // block-wide barrier: wait for it
 // Phase 2: everyone reads from on-chip memory, T times each</code></pre>
       <p class="small muted">Chapter 6's gift: once data is in shared memory you can read it by row, column, or any pattern — "it does not require coalescing to achieve high data access rate."</p>
       <div class="float-note" style="margin-bottom:0">
-        <div class="ico">📡</div>
+        <div class="ico">i</div>
         <p><strong>Broadcast is free</strong>If all threads of a warp read the <em>same</em> shared-memory word, the hardware broadcasts it to everyone in one cycle — no conflict, no penalty. That is exactly how a tile value gets shared by a whole warp.</p>
       </div>
     </div>
@@ -388,7 +388,7 @@ __syncthreads();               // block-wide barrier: wait for it
   </div>
 
   <div class="float-note note-warn">
-    <div class="ico">🚧</div>
+    <div class="ico">!</div>
     <p><strong>Padding, the classic fix</strong>Column-major access through a T×T float tile gives stride T. If T is 32, every warp request lands in the <em>same bank</em> — a 32-way conflict, the worst case. Declaring <code>float tile[T][T+1]</code> shifts each row by one word and scatters requests across banks. One wasted column of memory buys back the entire bandwidth.</p>
   </div>
 </section>
@@ -419,7 +419,7 @@ __syncthreads();               // block-wide barrier: wait for it
   </div>
 
   <div class="float-note note-warn">
-    <div class="ico">⚠️</div>
+    <div class="ico">!</div>
     <p><strong>The classic gotcha</strong>Global memory resides in DRAM, reached via L2, with <strong>no caching guarantees in the classic model</strong> — in the G80/GT200 world of the book you must assume every global load travels to DRAM. (Fermi, 2010, added real caches; H100 has 50 MB of L2 — helpful, but the traffic math on this page still decides who wins.) And note the last row: run out of registers and the compiler silently parks your variables in <em>local</em> memory — which is DRAM wearing a trench coat. The fastest memory in the machine becomes the slowest, with no line of code changed.</p>
   </div>
 

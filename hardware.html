@@ -62,7 +62,7 @@
     <strong>replicated to the moon</strong> — and one memory system built to feed them.
   </p>
   <div class="float-note note-key">
-    <span class="ico">🧠</span>
+    <span class="ico">i</span>
     <p><strong>The #1 misconception</strong>
     A CUDA thread is <u>NOT</u> a core. Threads are <strong>software execution contexts</strong> —
     a program counter plus a slice of registers. Cores are <strong>physical ALUs</strong> —
@@ -304,7 +304,7 @@
   </details>
 
   <div class="float-note note-tip">
-    <span class="ico">📐</span>
+    <span class="ico">i</span>
     <p><strong>Book era vs now — same idea, wider box</strong>
     A GT200 SM (the book's hardware, Ch.4): 8 tiny cores, 1024 thread slots, 8 block slots, 32 warps.
     An H100 SM: 128 FP32 + 64 INT32 lanes, 4 tensor cores, 2048 thread slots, up to 32 blocks.
@@ -383,7 +383,7 @@
   </div>
 
   <div class="float-note note-warn">
-    <span class="ico">⚠️</span>
+    <span class="ico">!</span>
     <p><strong>Tensor cores post-date the book</strong>
     Kirk &amp; Hwu 1st ed. (2010) describes the GT200: 30 SMs, 240 streaming processors, GDDR3 at
     ~150 GB/s — no tensor cores, no L2, no HBM. Everything from Volta onward was verified against
@@ -392,7 +392,7 @@
   </div>
 
   <div class="float-note note-tip">
-    <span class="ico">📈</span>
+    <span class="ico">i</span>
     <p><strong>The growth engine is replication</strong>
     From GT200's 240 cores to H100's 16,896: a ~70× compute increase, at roughly the same
     architecture per core. The blueprint you explored above is the reason GPUs scaled when CPUs
