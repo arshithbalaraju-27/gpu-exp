@@ -19,7 +19,9 @@
  *     when the camera approaches it, when an xsm.* part is hovered, or via
  *     machine.setXray(true). Hidden parts are also removed from raycasting
  *     (layer 0 off) so the empty bay volume cannot be clicked by accident.
- *   stage: fog, hemisphere + key lights, reference floor grid
+ *   stage: fog, hemisphere + key lights, reference floor grid, and a soft
+ *     horizon/ground-haze atmosphere (atmosphere.js) that gives the machine
+ *     depth; mood regrades retint it with the chapter hue
  *
  * Behavior:
  *   - unlabeled by default; hover via machine.setHover(id) (page raycasts
@@ -42,12 +44,13 @@ import { L } from './layout.js';
 import { tweens } from '../tween.js';
 import { PALETTE, SEM } from '../palette.js';
 import { MOODS, applyMood } from './mood.js';
+import { buildAtmosphere } from './atmosphere.js';
 
 export { MOODS, applyMood };
 export { L as LAYOUT } from './layout.js';
 export { bridgeCurve };
 
-/** Lights, fog, floor — the stage the machine sits on. */
+/** Lights, fog, floor, atmosphere — the stage the machine sits on. */
 function buildStage(scene) {
   scene.fog = new THREE.FogExp2(0x07090d, 0.0026);
   scene.background = new THREE.Color(0x07090d);
@@ -65,8 +68,9 @@ function buildStage(scene) {
   gridMat.opacity = 0.5;
   gridMat.depthWrite = false;
 
+  const atmo = buildAtmosphere(scene, L.floor.y);
   scene.add(hemi, key, fill, grid);
-  return { hemi, key, fill, grid };
+  return { hemi, key, fill, grid, atmo };
 }
 
 /**
