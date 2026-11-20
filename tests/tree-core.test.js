@@ -348,18 +348,23 @@ describe('TreeStager: drill reversibility', () => {
     assert.deepEqual(final, initial, 'state sets after unit drill + return must match initial');
   });
 
-  it('interiors visible at SM depth, hidden at root', () => {
+  it('glass SMs show interiors at GPC depth and deeper, hidden at root', () => {
     stager.setFocusPath(['gpu']);
     assert(!stager.interiorMeshes.some((m) => m.visible), 'interiors hidden at root');
 
+    // "Translucency is the pedagogy: a glass SM must visibly contain its
+    // schedulers and cores" — that reads at GPC depth, not only inside an SM.
     stager.drillIn('gpc.2');
-    assert(!stager.interiorMeshes.some((m) => m.visible), 'interiors hidden at GPC depth');
+    assert(stager.interiorMeshes.some((m) => m.visible), 'interiors visible at GPC depth');
 
     stager.drillIn('sm.2.3');
     assert(stager.interiorMeshes.some((m) => m.visible), 'interiors visible at SM depth');
 
     stager.drillOut();
-    assert(!stager.interiorMeshes.some((m) => m.visible), 'interiors hidden after drillOut from SM');
+    assert(stager.interiorMeshes.some((m) => m.visible), 'interiors still visible after returning to GPC');
+
+    stager.drillOut();
+    assert(!stager.interiorMeshes.some((m) => m.visible), 'interiors hidden after returning to root');
   });
 
   it('emits change events on drill', () => {

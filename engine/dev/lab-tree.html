@@ -262,7 +262,7 @@ async function main(gate) {
   window.__engineStats = { frames: 0, seconds: 0, drawCalls: 0, lastFps: 0 };
   function frame(now) {
     requestAnimationFrame(frame);
-    const dt = Math.min(0.05, (now - last) / 1000);
+    const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
     last = now;
     if (!governor.shouldRender()) return;
 
@@ -279,12 +279,23 @@ async function main(gate) {
   requestAnimationFrame(frame);
 
   /* ---- window hooks for shot.mjs --eval QA ------------------------------------ */
+  window.__THREE = THREE;
   window.__stager = stager;
   window.__machine = machine;
   window.__director = director;
   window.__stack = stack;
   window.__view = view;
   window.__manifest = MANIFEST;
+  // QA hook: jump straight to a node's entry pose (instant flight) so
+  // screenshots are deterministic regardless of frame-rate-driven tween time.
+  window.__jump = (id) => {
+    const node = MANIFEST.nodeById(id);
+    if (!node) return false;
+    stager.setFocusPath(MANIFEST.pathTo(id).map((n) => n.id));
+    stager._flyToNode(node, true);
+    view.show(id);
+    return true;
+  };
 
   // initial focus
   stager.setFocusPath(['gpu']);

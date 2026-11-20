@@ -51,37 +51,37 @@ function buildInteriorTypes() {
   def('part', 'compute',
     [sx(B.part.w), sy(B.part.h), sx(B.part.d)],
     PX.map((px) => [px, FLOOR + sy(B.part.h) / 2, 0]),
-    { dir: [0.15, 0.5, 1], dist: 2.6, fov: 40 });
+    { dir: [0.12, 1.0, 0.5], dist: 3.0, fov: 42 });
 
   def('sched', 'control',
     [sx(B.sched.w), sy(B.sched.h), sx(B.sched.d)],
     PX.map((px) => [px + sx(B.sched.dx), onSlab(B.sched.h), sx(B.sched.dz)]),
-    { dir: [0.15, 0.5, 1], dist: 0.75, fov: 36 });
+    { dir: [0.2, 0.85, 0.95], dist: 1.8, fov: 38 });
 
   def('disp', 'control',
     [sx(B.disp.w), sy(B.disp.h), sx(B.disp.d)],
     PX.map((px) => [px + sx(B.disp.dx), onSlab(B.disp.h), sx(B.disp.dz)]),
-    { dir: [0.15, 0.5, 1], dist: 0.7, fov: 36 });
+    { dir: [0.2, 0.85, 0.95], dist: 1.8, fov: 38 });
 
   def('reg', 'data',
     [sx(B.reg.w), sy(B.reg.h), sx(B.reg.d)],
     PX.map((px) => [px, onSlab(B.reg.h), sx(B.reg.dz)]),
-    { dir: [0.1, 0.5, 1], dist: 1.4, fov: 38 });
+    { dir: [0.2, 0.9, 0.95], dist: 2.6, fov: 38 });
 
   def('smem', 'data',
     [sx(B.smem.w), sy(B.smem.h), sx(B.smem.d)],
     [[0, onSlab(B.smem.h), sx(B.smem.z)]],
-    { dir: [0.1, 0.5, 1], dist: 2.0, fov: 40 });
+    { dir: [0.15, 0.9, 1], dist: 3.4, fov: 40 });
 
   def('icache', 'control',
     [sx(B.icache.w), sy(B.icache.h), sx(B.icache.d)],
     [[sx(B.icache.dx), FLOOR + sy(B.icache.h) / 2, sx(B.icache.dz)]],
-    { dir: [0.1, 0.5, 1], dist: 1.0, fov: 36 });
+    { dir: [0.2, 0.85, 0.95], dist: 2.0, fov: 38 });
 
   def('constc', 'data',
     [sx(B.constc.w), sy(B.constc.h), sx(B.constc.d)],
     [[sx(B.constc.dx), FLOOR + sy(B.constc.h) / 2, sx(B.constc.dz)]],
-    { dir: [0.1, 0.5, 1], dist: 1.0, fov: 36 });
+    { dir: [0.2, 0.85, 0.95], dist: 2.0, fov: 38 });
 
   const laneRows = (spec) => {
     const places = [];
@@ -97,16 +97,16 @@ function buildInteriorTypes() {
 
   def('fp32', 'compute',
     [sx(B.fp32.w), sy(B.fp32.h), sx(B.fp32.d)], laneRows(B.fp32),
-    { dir: [0.15, 0.55, 1], dist: 1.1, fov: 36 });
+    { dir: [0.08, 0.92, 0.4], dist: 1.45, fov: 40 });
 
   def('int32', 'compute',
     [sx(B.int32.w), sy(B.int32.h), sx(B.int32.d)], laneRows(B.int32),
-    { dir: [0.15, 0.55, 1], dist: 1.1, fov: 36 });
+    { dir: [0.08, 0.92, 0.4], dist: 1.45, fov: 40 });
 
   def('tensor', 'special',
     [sx(B.tensor.w), sy(B.tensor.h), sx(B.tensor.d)],
     PX.map((px) => [px + sx(B.tensor.dx), onSlab(B.tensor.h), sx(B.tensor.dz)]),
-    { dir: [0.2, 0.55, 1], dist: 1.1, fov: 38 });
+    { dir: [0.2, 0.9, 0.95], dist: 2.4, fov: 38 });
 
   def('sfu', 'special',
     [sx(B.sfu.w), sy(B.sfu.h), sx(B.sfu.d)],
@@ -119,7 +119,7 @@ function buildInteriorTypes() {
       }
       return places; // partition-major: [4p .. 4p+4)
     })(),
-    { dir: [0.2, 0.55, 1], dist: 0.65, fov: 36 });
+    { dir: [0.2, 0.9, 0.95], dist: 1.8, fov: 38 });
 
   def('ldst', 'data',
     [sx(B.ldst.w), sy(B.ldst.h), sx(B.ldst.d)],
@@ -132,14 +132,14 @@ function buildInteriorTypes() {
       }
       return places; // partition-major: [4p .. 4p+4)
     })(),
-    { dir: [0.2, 0.55, 1], dist: 0.65, fov: 36 });
+    { dir: [0.2, 0.9, 0.95], dist: 1.8, fov: 38 });
 
   // FP64: absent from the book-era bay — a slim unit per partition, placed from
   // proportions beside/below the tensor core (era note rides on the node meta).
   def('fp64', 'compute',
     [0.18, sy(0.9), 0.24],
     PX.map((px) => [px + 0.3, onSlab(0.9), -0.3]),
-    { dir: [0.2, 0.55, 1], dist: 0.7, fov: 36 });
+    { dir: [0.2, 0.9, 0.95], dist: 2.0, fov: 38 });
 
   return T;
 }
@@ -169,14 +169,14 @@ export const ROLES = {
   'warp-scheduler':     { name: 'Warp scheduler',                 tag: 'Control',    sem: 'control', hint: SM_INTERIOR.types.sched.hint },
   'dispatch-unit':      { name: 'Dispatch unit',                  tag: 'Control',    sem: 'control', hint: SM_INTERIOR.types.disp.hint },
   'register-file-segment': { name: 'Register file segment',       tag: 'Memory',     sem: 'data',    hint: SM_INTERIOR.types.reg.hint },
-  'register-banks':     { name: 'Register banks',                 tag: 'Memory',     sem: 'data',    hint: { dir: [0.1, 0.5, 1], dist: 1.2, fov: 36 } },
+  'register-banks':     { name: 'Register banks',                 tag: 'Memory',     sem: 'data',    hint: { dir: [0.2, 0.9, 0.95], dist: 2.6, fov: 38 } },
   'shared-mem-l1':      { name: 'Shared memory / L1',             tag: 'Memory',     sem: 'data',    hint: SM_INTERIOR.types.smem.hint },
-  'shared-mem-banks':   { name: 'Shared memory banks',            tag: 'Memory',     sem: 'data',    hint: { dir: [0.1, 0.5, 1], dist: 1.8, fov: 38 } },
+  'shared-mem-banks':   { name: 'Shared memory banks',            tag: 'Memory',     sem: 'data',    hint: { dir: [0.15, 0.9, 1], dist: 3.0, fov: 40 } },
   'instruction-cache':  { name: 'L1 instruction cache',           tag: 'Control',    sem: 'control', hint: SM_INTERIOR.types.icache.hint },
   'constant-cache':     { name: 'Constant cache',                 tag: 'Memory',     sem: 'data',    hint: SM_INTERIOR.types.constc.hint },
   'partition':          { name: 'SM sub-partition (SMSP)',        tag: 'Compute',    sem: 'compute', hint: SM_INTERIOR.types.part.hint },
   'fp32-row':           { name: 'FP32 core row',                  tag: 'Compute',    sem: 'compute', hint: SM_INTERIOR.types.fp32.hint },
-  'warp':               { name: 'Warp — 32 threads',              tag: 'Control',    sem: 'control', hint: { dir: [0.15, 0.55, 1], dist: 1.0, fov: 36 } },
+  'warp':               { name: 'Warp — 32 threads',              tag: 'Control',    sem: 'control', hint: { dir: [0.2, 0.9, 0.95], dist: 2.4, fov: 38 } },
   'int32-row':          { name: 'INT32 core row',                 tag: 'Compute',    sem: 'compute', hint: SM_INTERIOR.types.int32.hint },
   'tensor-core':        { name: 'Tensor core',                    tag: 'Special',    sem: 'special', hint: SM_INTERIOR.types.tensor.hint },
   'sfu':                { name: 'SFU — special function unit',    tag: 'Special',    sem: 'special', hint: SM_INTERIOR.types.sfu.hint },
@@ -213,7 +213,8 @@ node({
   id: 'gpu', parentId: null, role: 'gpu-package',
   anchor: 'die.center',
   meshes: ['die.package', 'die.silicon'],
-  hint: H('die'),
+  // root framing: whole package + HBM margin, read as a board from above
+  hint: { dir: [0.34, 0.98, 0.8], dist: 122, fov: 42 },
 });
 
 /* ---- host interface cluster (west edge of the die + the bridge) ------------ */
@@ -261,7 +262,7 @@ for (let g = 0; g < 8; g++) {
   node({
     id: `gpc.${g}`, parentId: 'gpu', role: 'gpc',
     anchor: `gpc${g}`, meshes: [`gpc${g}`],
-    hint: H('gpc'),
+    hint: { ...H('gpc'), dist: 16 },
   });
   node({
     id: `gpc.${g}.raster`, parentId: `gpc.${g}`, role: 'raster-engine',
@@ -272,7 +273,7 @@ for (let g = 0; g < 8; g++) {
     node({
       id: `sm.${g}.${s}`, parentId: `gpc.${g}`, role: 'sm',
       anchor: `sm.${g}.${s}`, meshes: [`sm.${g}.${s}`],
-      hint: H('sm'),
+      hint: { ...H('sm'), dir: [0.25, 0.9, 0.95], dist: 7.5, fov: 40 },
       template: true,
     });
   }

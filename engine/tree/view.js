@@ -266,7 +266,7 @@ export function createTreeView({ parent, stager, manifest = MANIFEST, narr = NAR
 
     el.innerHTML = `
       <span class="tree-detail-role">${escapeHTML(role ? role.name : node.role)}</span>
-      <h2 class="tree-detail-name">${escapeHTML(shortName(node.id, role))}</h2>
+      <h2 class="tree-detail-name">${escapeHTML(shortName(node.id, node.role, role))}</h2>
       <div class="tree-detail-what">${escapeHTML(what)}</div>
       <div class="tree-detail-why" id="treeDetailWhy">
         ${why.length > 0
@@ -305,7 +305,7 @@ export function createTreeView({ parent, stager, manifest = MANIFEST, narr = NAR
         </div>` : ''}
       ${sibs.length > 1 ? `
         <div class="tree-detail-siblings">
-          ${sibs.map((sn) => `<span class="tree-detail-sib${sn.id === node.id ? ' is-current' : ''}" data-id="${escapeHTML(sn.id)}">${escapeHTML(shortName(sn.id, manifest.roles[sn.role]))}</span>`).join('')}
+          ${sibs.map((sn) => `<span class="tree-detail-sib${sn.id === node.id ? ' is-current' : ''}" data-id="${escapeHTML(sn.id)}">${escapeHTML(shortName(sn.id, sn.role, manifest.roles[sn.role]))}</span>`).join('')}
         </div>` : ''}
     `;
     el.classList.remove('is-hidden');
@@ -358,17 +358,40 @@ export function createTreeView({ parent, stager, manifest = MANIFEST, narr = NAR
  * Helpers
  * ========================================================================== */
 
-/** Short display name: last segment of the id, or the role name. */
-function shortName(id, role) {
-  const seg = id.split('.').pop();
-  // numeric suffixes (sm.2.3 → "SM 2.3", gpc.2 → "GPC 2")
-  if (/^\d+$/.test(seg)) {
-    const parts = id.split('.');
-    const prefix = parts[parts.length - 2];
-    const label = prefix.toUpperCase();
-    return `${label} ${parts.slice(1).join('.')}`;
+/** Short display name: role token + numeric address (sm.2.3 → "SM 2.3"). */
+const ROLE_SHORT = {
+  'gpu-package': 'GPU', 'host-interface': 'HostIF', 'pcie-bridge': 'PCIe',
+  'nvlink-ports': 'NVLink', 'copy-engine': 'Copy', 'command-processor': 'GigaThread',
+  gpc: 'GPC', 'raster-engine': 'Raster', sm: 'SM',
+  'warp-scheduler': 'Sched', 'dispatch-unit': 'Dispatch', 'register-file-segment': 'Regs',
+  'register-banks': 'Banks', 'shared-mem-l1': 'SMEM', 'shared-mem-banks': 'Banks',
+  'instruction-cache': 'I$', 'constant-cache': 'C$', partition: 'SMSP',
+  'fp32-row': 'FP32', warp: 'Warp', 'int32-row': 'INT32', 'tensor-core': 'Tensor',
+  sfu: 'SFU', 'ld-st': 'LD/ST', fp64: 'FP64', 'crossbar-noc': 'NoC',
+  'noc-sm-ports': 'SM ports', 'noc-l2-ports': 'L2 ports', 'l2-slice': 'L2',
+  'cache-line': 'Line', 'memory-controller': 'MC', 'dram-channel': 'Channel',
+  'hbm-stack': 'HBM', 'hbm-dram-dies': 'DRAM dies', 'hbm-interface': 'HBM PHY',
+};
+
+function shortName(id, roleKey, role) {
+  const parts = id.split('.');
+  const label = (roleKey && ROLE_SHORT[roleKey]) || (role ? role.name.split(' — ')[0].split(' ')[0] : '');
+  if (parts[0] === 'gpc') {
+    if (parts.length === 2) return `GPC ${parts[1]}`;
+    return `${label} · GPC ${parts[1]}`;
   }
-  return role ? role.name : seg;
+  if (parts[0] === 'sm') {
+    const smTag = `SM ${parts[1]}.${parts[2]}`;
+    if (parts.length === 3) return smTag;
+    const mid = parts.slice(3);
+    if (mid[0] === 'part') return `${label} · ${smTag} · P${mid[1]}`;
+    if (/^\d+$/.test(mid[1] || '')) return `${label} ${mid[1]} · ${smTag}`;
+    return `${label} · ${smTag}`;
+  }
+  if (parts.length >= 2 && /^\d+$/.test(parts[1])) {
+    return parts.length === 2 ? `${label} ${parts[1]}` : `${label} · ${parts[0]} ${parts[1]}`;
+  }
+  return label;
 }
 
 function escapeHTML(s) {

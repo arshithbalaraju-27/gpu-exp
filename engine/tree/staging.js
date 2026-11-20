@@ -38,11 +38,16 @@ import { PALETTE, SEM } from '../palette.js';
  * ========================================================================== */
 
 const STATE = {
-  solid:   { opacity: 1.0,  emissive: 1.0,  depthWrite: true  },
-  glass:   { opacity: 0.52, emissive: 0.85, depthWrite: false }, // live container
-  ghost:   { opacity: 0.10, emissive: 0.30, depthWrite: false },
-  dim:     { opacity: 0.25, emissive: 0.40, depthWrite: false },
-  hidden:  { opacity: 0.0,  emissive: 0.0,  depthWrite: false },
+  // colorScale attenuates lit/diffuse color per state. A brightly lit surface
+  // (the silver wafer) at 10% alpha still reads mid-gray in linear-space
+  // blending — ghosts must darken their color, not just their opacity.
+  solid:   { opacity: 1.0,  emissive: 1.0,  depthWrite: true,  colorScale: 1.0 },
+  glass:   { opacity: 0.52, emissive: 0.85, depthWrite: false, colorScale: 1.0 }, // live container (units)
+  shell:   { opacity: 0.17, emissive: 0.55, depthWrite: false, colorScale: 1.0 }, // spatial grouping (GPC) — halo, not slab
+  ghost:   { opacity: 0.07, emissive: 0.22, depthWrite: false, colorScale: 0.10 },
+  dim:     { opacity: 0.24, emissive: 0.45, depthWrite: false, colorScale: 0.50 },
+  dimShell: { opacity: 0.13, emissive: 0.32, depthWrite: false, colorScale: 0.34 }, // off-path containers: presence, not slab
+  hidden:  { opacity: 0.0,  emissive: 0.0,  depthWrite: false, colorScale: 0.0 },
 };
 
 // FogExp2 density per tree depth (current level crisp, deeper/farther hazy).
@@ -50,6 +55,9 @@ const FOG_DENSITY = [0.0026, 0.006, 0.020, 0.040, 0.080, 0.12];
 
 // Camera near per tree depth (log depth buffer keeps far at 1200).
 const CAM_NEAR = [0.5, 0.2, 0.05, 0.02, 0.01, 0.008];
+
+// Interior part types that are *units inside a partition* (vs SM structure).
+const UNIT_TYPES = new Set(['fp32', 'int32', 'tensor', 'sfu', 'ldst', 'fp64']);
 
 const TWEEN_MS = 340;          // 300–380ms cubicInOut
 const TWEEN_TAG = 'st';        // tween supersede tag prefix
@@ -174,9 +182,11 @@ export class TreeStager {
 
     // 1. Defuse the x-ray bay proximity probe (the bay is an orphan assembly
     //    at tree depth — the stager's instanced interiors own SM interiors).
+    //    NB: three.js calls scene.onBeforeRender every frame, so it must remain
+    //    a function — we swap in a no-op instead of nulling it.
     if (this.scene) {
       this._originalOnBeforeRender = this.scene.onBeforeRender;
-      this.scene.onBeforeRender = null;
+      this.scene.onBeforeRender = function noopOnBeforeRender() {};
     }
     this.machine.setXray(false);
 
@@ -198,6 +208,9 @@ export class TreeStager {
     // 6. Set initial focus to the root.
     this._focusPath = MANIFEST.pathTo('gpu');
     this._applyStates(this._focusPath, true);
+    // place the camera at the root's entry pose immediately (otherwise it
+    // sits at its construction position — the scene origin — and sees void)
+    this._flyToNode(this._focusPath[this._focusPath.length - 1], true);
 
     this._built = true;
     return this;
@@ -299,7 +312,9 @@ export class TreeStager {
     }
     // restore scene state
     if (this.scene) {
-      this.scene.onBeforeRender = this._originalOnBeforeRender;
+      this.scene.onBeforeRender = typeof this._originalOnBeforeRender === 'function'
+        ? this._originalOnBeforeRender
+        : function noopOnBeforeRender() {};
       if (this._originalFog !== undefined) this.scene.fog = this._originalFog;
     }
     this.nodeMats.clear();
@@ -444,16 +459,18 @@ export class TreeStager {
       else this.nodeMats.set(nodeId, { materials: [newMat], original: [newMat], node: nodeById(nodeId) });
     };
 
-    // GPC trays → glass ~0.5 (a glass GPC must visibly contain its SMs)
+    // GPC trays → compute-green HALO shell (a GPC is a compute grouping: its
+    // glass must read as a green region visibly containing its SMs — a halo
+    // box, not a dark slab that swallows them)
     for (let g = 0; g < 8; g++) {
       const mesh = this.machine._ctx.meshes.get(`gpc${g}`);
       if (!mesh) continue;
-      const glass = M.tray.clone();
+      const glass = M.compute.clone();
       glass.transparent = true;
-      glass.opacity = 0.5;
+      glass.opacity = 0.17;
       glass.depthWrite = false;
       glass.renderOrder = 2;
-      glass.userData = { ...M.tray.userData, baseEmissive: M.tray.userData.baseEmissive ?? 0.3, isContainer: true };
+      glass.userData = { ...M.compute.userData, baseEmissive: 0.55, isContainer: true, isShell: true };
       replace(`gpc.${g}`, mesh, glass);
     }
 
@@ -463,11 +480,12 @@ export class TreeStager {
         const mesh = this.machine._ctx.meshes.get(`sm.${g}.${s}`);
         if (!mesh) continue;
         const glass = M.compute.clone();
+        glass.color.set(PALETTE.green); // full-strength compute green over the wafer
         glass.transparent = true;
         glass.opacity = 0.55;
         glass.depthWrite = false;
         glass.renderOrder = 2;
-        glass.userData = { ...M.compute.userData, baseEmissive: M.compute.userData.baseEmissive ?? 0.42, isContainer: true };
+        glass.userData = { ...M.compute.userData, baseEmissive: 0.7, isContainer: true };
         replace(`sm.${g}.${s}`, mesh, glass);
       }
     }
@@ -480,20 +498,26 @@ export class TreeStager {
 
   _buildInstancedInteriors(M) {
     const types = SM_INTERIOR.types;
+    // Capacity: six SMs' worth per type — at GPC level the focused GPC shows
+    // its six glass SMs with their interiors ("a glass SM must visibly contain
+    // its schedulers and cores"). Deeper levels fill only the focused SM; the
+    // other slots stay scale-0. One draw call per part type, always.
+    const SLOTS = 6;
     for (const [typeName, spec] of Object.entries(types)) {
-      const count = spec.places.length;
+      const per = spec.places.length;
+      const cap = per * SLOTS;
       const geo = boxGeo(spec.size[0], spec.size[1], spec.size[2]);
       const baseMat = this._materialForSem(spec.sem, M);
       const mat = baseMat.clone();
       mat.transparent = true;
       mat.userData = { ...baseMat.userData, baseEmissive: baseMat.userData.baseEmissive ?? 0.4 };
-      const mesh = new THREE.InstancedMesh(geo, mat, count);
+      const mesh = new THREE.InstancedMesh(geo, mat, cap);
       mesh.frustumCulled = false;
-      mesh.visible = false; // hidden until SM depth
+      mesh.visible = false; // hidden until GPC/SM depth
       mesh.renderOrder = 3;
       mesh.userData.stagerType = typeName;
       // init all instances to scale 0 (hidden)
-      for (let i = 0; i < count; i++) {
+      for (let i = 0; i < cap; i++) {
         _m4.makeScale(0, 0, 0);
         mesh.setMatrixAt(i, _m4);
         mesh.setColorAt(i, _col.setRGB(1, 1, 1));
@@ -502,8 +526,8 @@ export class TreeStager {
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       this.scene.add(mesh);
       this.liveMeshes.set(typeName, mesh);
-      // build instanceId → nodeId map (partition-major)
-      const nodeMap = this._buildInstanceNodeMap(typeName, count);
+      // build instanceId → nodeId map (partition-major, per SM)
+      const nodeMap = this._buildInstanceNodeMap(typeName, per);
       this.instanceNodeMap.set(typeName, nodeMap);
     }
   }
@@ -541,39 +565,67 @@ export class TreeStager {
     }
   }
 
-  _fillLiveInteriors(smId, solidSet) {
-    const smNode = nodeById(smId);
-    if (!smNode || !smNode.template) return;
-    const smWorld = this.machine.anchorWorld(smId, _v3b) || _v3b.set(0, 0, 0);
+  _fillLiveInteriors(smIds, solidSet, depth = 2) {
+    if (!smIds || !smIds.length) return;
     const types = SM_INTERIOR.types;
+    const SLOTS = 6;
+    // Per-level presence: at GPC depth interiors are the "what's underneath"
+    // density inside glass SMs; at SM depth and below they are the subject.
+    // instanceColor multiplies diffuse, NOT emissive — so off-path instances
+    // must also lose the material's glow or they neon-wash the frame.
+    const instEmissive = depth <= 1 ? 0.5 : depth === 2 ? 0.55 : 0.30;
+    const dimRGB = depth <= 1 ? 0.48 : depth === 2 ? 0.34 : depth === 3 ? 0.22 : 0.14;
 
     for (const [typeName, spec] of Object.entries(types)) {
       const mesh = this.liveMeshes.get(typeName);
       if (!mesh) continue;
+      const per = spec.places.length;
       const nodeMap = this.instanceNodeMap.get(typeName);
-      for (let i = 0; i < spec.places.length; i++) {
-        const [lx, ly, lz] = spec.places[i];
-        _v3.set(smWorld.x + lx, smWorld.y + ly, smWorld.z + lz);
-        _m4.compose(_v3, _q, _s);
-        mesh.setMatrixAt(i, _m4);
-        // color: solid (white) if this instance's node is in the solid set,
-        // else dim — the "what's underneath" reading at one glance
-        const rolePath = nodeMap[i];
-        const nodeId = rolePath ? `${smId}.${rolePath}` : null;
-        if (nodeId && solidSet.has(nodeId)) {
-          mesh.setColorAt(i, _col.setRGB(1, 1, 1));
-        } else {
-          mesh.setColorAt(i, _col.setRGB(0.32, 0.32, 0.32));
+      const full = new Array(per * SLOTS).fill(null);
+      const base = mesh.material.userData.baseEmissive ?? 0.4;
+      mesh.material.emissiveIntensity = base * instEmissive;
+
+      // Level culling: once the focus is inside a partition, only the focal
+      // partition's units stay; other partitions' units are noise at this
+      // distance (their slabs/schedulers/registers remain as structure).
+      const cullOffPartition = depth >= 3 && UNIT_TYPES.has(typeName);
+      for (let slot = 0; slot < SLOTS; slot++) {
+        const smId = smIds[slot];
+        if (!smId) {
+          for (let i = 0; i < per; i++) {
+            _m4.makeScale(0, 0, 0);
+            mesh.setMatrixAt(slot * per + i, _m4);
+          }
+          continue;
+        }
+        const smWorld = this.machine.anchorWorld(smId, _v3b) || _v3b.set(0, 0, 0);
+        for (let i = 0; i < per; i++) {
+          const idx = slot * per + i;
+          const rolePath = nodeMap && nodeMap[i];
+          const nodeId = rolePath ? `${smId}.${rolePath}` : null;
+          full[idx] = nodeId;
+          const isSolid = nodeId && solidSet.has(nodeId);
+          if (cullOffPartition && !isSolid) {
+            _m4.makeScale(0, 0, 0);
+            mesh.setMatrixAt(idx, _m4);
+            continue;
+          }
+          const [lx, ly, lz] = spec.places[i];
+          _v3.set(smWorld.x + lx, smWorld.y + ly, smWorld.z + lz);
+          _m4.compose(_v3, _q, _s);
+          mesh.setMatrixAt(idx, _m4);
+          // color: solid (white) if this instance's node is in the solid set,
+          // else dim — the "what's underneath" reading at one glance
+          if (isSolid) {
+            mesh.setColorAt(idx, _col.setRGB(1, 1, 1));
+          } else {
+            mesh.setColorAt(idx, _col.setRGB(dimRGB, dimRGB, dimRGB));
+          }
         }
       }
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    }
-
-    // rebuild full-id lookup (focused SM id + role path) for picking
-    for (const [typeName] of this.liveMeshes) {
-      const roleMap = this.instanceNodeMap.get(typeName);
-      this.instanceNodeMap.set(typeName + ':full', roleMap.map((r) => (r ? `${smId}.${r}` : null)));
+      this.instanceNodeMap.set(typeName + ':full', full);
     }
   }
 
@@ -706,7 +758,9 @@ export class TreeStager {
     if (this.rimShells.has(node.id)) return this.rimShells.get(node.id);
     const M = this.machine.materials;
     const sem = MANIFEST.roles[node.role]?.sem || 'data';
-    const colorHex = SEM[sem] ? PALETTE[SEM[sem]] : 0x35d0ff;
+    // SEM values are palette hex strings already (compute: '#76b900'), not
+    // palette key names — use them directly.
+    const colorHex = SEM[sem] || PALETTE.cyan;
     const mat = new THREE.MeshBasicMaterial({
       color: colorHex,
       transparent: true,
@@ -757,13 +811,14 @@ export class TreeStager {
       let st;
       let delay = 0;
       const isContainer = materials[0]?.userData?.isContainer;
+      const isShell = materials[0]?.userData?.isShell;
       if (solidSet.has(nodeId)) {
-        st = isContainer ? STATE.glass : STATE.solid;
+        st = isContainer ? (isShell ? STATE.shell : STATE.glass) : STATE.solid;
         if (nodeId !== focused.id) delay = childDelay;
       } else if (ghostSet.has(nodeId)) {
         st = STATE.ghost;
       } else if (dimSet.has(nodeId)) {
-        st = STATE.dim;
+        st = isContainer ? STATE.dimShell : STATE.dim;
       } else {
         st = STATE.hidden;
       }
@@ -772,16 +827,20 @@ export class TreeStager {
 
     // Stager-built geometry (pads) is already in nodeMats — handled above.
 
-    // Instanced interiors: show only at SM depth or deeper
-    const showInteriors = depth >= 2;
-    if (showInteriors) {
-      // find the focused SM (the SM ancestor in the path)
-      let smId = null;
-      for (const n of path) { if (n.template) { smId = n.id; break; } }
-      if (smId) {
-        this._fillLiveInteriors(smId, solidSet);
-        this._showInteriors(true);
+    // Instanced interiors: root hides them. A GPC shows its six glass SMs'
+    // interiors ("a glass SM must visibly contain its schedulers and cores").
+    // Any deeper focus keeps the focused SM's interiors resolved.
+    let interiorSmIds = [];
+    if (focused.role === 'gpc') {
+      interiorSmIds = MANIFEST.childrenOf(focused.id).filter((c) => c.role === 'sm').map((c) => c.id);
+    } else {
+      for (const n of path) {
+        if (n.template) { interiorSmIds = [n.id]; break; }
       }
+    }
+    if (interiorSmIds.length) {
+      this._fillLiveInteriors(interiorSmIds, solidSet, depth);
+      this._showInteriors(true);
     } else {
       this._showInteriors(false);
     }
@@ -829,10 +888,28 @@ export class TreeStager {
 
   _tweenMaterial(mat, st, dur, tag, delay = 0) {
     const base = mat.userData.baseEmissive ?? 0.4;
+    // Capture the material's authored color once, so state attenuation always
+    // restores the palette color before scaling (no cumulative darkening).
+    if (!mat.userData.baseColor) mat.userData.baseColor = mat.color.clone();
+    const colorScale = st.colorScale ?? 1;
+    const applyColor = () => {
+      mat.color.copy(mat.userData.baseColor).multiplyScalar(colorScale);
+    };
+    // Solid (opacity ≈ 1) bodies MUST render in the opaque pass. A transparent
+    // material with depthWrite:true — the die bodies — depth-sorts by object
+    // center and erases every translucent, non-depth-writing sibling (the SM
+    // tiles) that drew before it, which is what blacked out half the die.
+    // Translucent containers keep depthWrite off so their children show.
+    const setFlags = () => {
+      const opaque = mat.opacity >= 0.98;
+      mat.transparent = !opaque;
+      mat.depthWrite = opaque;
+    };
     if (dur <= 0) {
       mat.opacity = st.opacity;
       mat.emissiveIntensity = base * st.emissive * this._emissiveScale;
-      mat.depthWrite = st.opacity > 0.85;
+      applyColor();
+      setFlags();
       return;
     }
     tweens.to(mat, {
@@ -843,35 +920,33 @@ export class TreeStager {
       delay,
       ease: 'cubicInOut',
       tag,
-      onUpdate: () => { mat.depthWrite = mat.opacity > 0.85; },
+      onUpdate: () => { applyColor(); setFlags(); },
     });
   }
 
   _updateRims(ghostIds, dur) {
-    const ghostSet = new Set(ghostIds);
-    let count = 0;
-    // hide all existing rims except those in ghostIds
+    // Only the IMMEDIATE ancestor gets a glowing rim: a die-sized additive
+    // shell floods the whole frame (it is a filled back-side box, not a
+    // silhouette). The nearest parent frames the drill-down without washing
+    // out the level being inspected.
+    const rimId = ghostIds.length ? ghostIds[ghostIds.length - 1] : null;
     for (const [nodeId, shell] of this.rimShells) {
-      if (ghostSet.has(nodeId) && count < MAX_RIMS) {
+      if (nodeId === rimId) {
         shell.visible = true;
-        tweens.to(shell.material, { opacity: 0.30 }, { duration: dur / 1000, ease: 'cubicInOut', tag: TWEEN_TAG + ':rim:' + nodeId });
-        count++;
+        tweens.to(shell.material, { opacity: 0.12 }, { duration: dur / 1000, ease: 'cubicInOut', tag: TWEEN_TAG + ':rim:' + nodeId });
       } else {
         shell.visible = false;
         shell.material.opacity = 0;
       }
     }
-    // build rims for ghost ancestors that have machine meshes (die-visible)
-    for (const nodeId of ghostIds) {
-      if (count >= MAX_RIMS) break;
-      if (this.rimShells.has(nodeId)) continue;
-      const node = nodeById(nodeId);
-      if (!node || !node.meta.dieVisible) continue; // skip template nodes (no mesh)
-      this._buildRimShell(node);
-      const shell = this.rimShells.get(nodeId);
-      shell.visible = true;
-      tweens.to(shell.material, { opacity: 0.30 }, { duration: dur / 1000, ease: 'cubicInOut', tag: TWEEN_TAG + ':rim:' + nodeId });
-      count++;
+    if (rimId && !this.rimShells.has(rimId)) {
+      const node = nodeById(rimId);
+      if (node && node.meta.dieVisible) {
+        this._buildRimShell(node);
+        const shell = this.rimShells.get(rimId);
+        shell.visible = true;
+        tweens.to(shell.material, { opacity: 0.12 }, { duration: dur / 1000, ease: 'cubicInOut', tag: TWEEN_TAG + ':rim:' + rimId });
+      }
     }
   }
 
@@ -893,16 +968,20 @@ export class TreeStager {
 
   /* ---- internal: camera flight ------------------------------------------- */
 
-  _flyToNode(node) {
+  _flyToNode(node, instant) {
     if (!this.director || !this.camera) return;
     const wp = this._nodeWorldPos(node, _v3);
     if (!wp) return;
     const hint = node.hint || MANIFEST.roles[node.role]?.hint;
     if (!hint) return;
 
-    // entry distance: clamp(hint.dist × 0.42, boundingRadius × 1.35, hint.dist)
+    // Framing distance: hint.dist is the authored per-level framing (that's
+    // what the machine's own flyToAnchor uses). Each level's dist is much
+    // closer than its parent's, so drilling still physically dollies INTO the
+    // child's volume. Clamp only to stay outside the node's own bounding
+    // sphere so we never start inside geometry.
     const r = this._nodeBoundingRadius(node);
-    const entryDist = Math.max(r * 1.35, Math.min(hint.dist, hint.dist * 0.42));
+    const entryDist = Math.max(hint.dist || 12, r * 1.2);
     const dir = hint.dir || [0.2, 0.5, 1];
     const dl = Math.hypot(dir[0], dir[1], dir[2]) || 1;
 
@@ -919,10 +998,8 @@ export class TreeStager {
       target: [target.x, target.y, target.z],
       fov,
     }, {
-      duration: this.reducedMotion ? 0.3 : 1.2,
-      onArrive: () => {
-        // resolve interior children over last 60% already handled by state tween
-      },
+      // duration 0 → tween resolves on the next update (instant first pose)
+      duration: instant ? 0 : (this.reducedMotion ? 0.3 : 1.2),
     });
   }
 
