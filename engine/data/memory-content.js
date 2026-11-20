@@ -25,17 +25,17 @@ export const LEVELS = {
     mgr: "the compiler — from your automatic variables",
     lat: "≈ 1 cycle",
     latN: "≈ 1 cycle — effectively free",
-    capC: "16,384 × 32-bit registers per SM (64 KB) — G80/GT200 era",
+    capC: "8,192 × 32-bit registers per SM (32 KB) on the G80; 16,384 (64 KB) on the GT200 (compute 1.2+)",
     capM: "65,536 registers per SM (256 KB) — H100; a single thread can use at most 255",
-    desc: "Every automatic scalar variable — <code>tx</code>, <code>ty</code>, <code>Pvalue</code> — lives in a register, one private copy per thread. The register file sits inside each SM and feeds the arithmetic units at full speed. Nothing to manage: the compiler allocates. The only danger is running out — exceed the budget and the compiler spills to local memory, which lives in DRAM. The fastest memory silently becomes the slowest."
+    desc: "Every automatic scalar variable — <code>tx</code>, <code>ty</code>, <code>Pvalue</code> — lives in a register, one private copy per thread. The register file sits inside each SM and feeds the arithmetic units at full speed. Nothing to manage: the compiler allocates. The only danger is running out — exceed the budget and the compiler spills to local memory, which lives in DRAM (uncached in the book's G80/GT200 era; cached in L1/L2 on Fermi and later — still slow). The fastest memory silently becomes the slowest."
   },
   shared: {
     name: "Shared memory / L1",
     scope: "all threads of one block",
     life: "kernel launch (per block)",
     mgr: "you — declare it with __shared__",
-    lat: "20–40 cycles",
-    latN: "≈ 20–40 cycles — on-chip",
+    lat: "~30 cycles",
+    latN: "≈ 30 cycles — on-chip (20–40 range)",
     capC: "16 KB per SM — GT200",
     capM: "up to 228 KB per SM, split configurable with L1 — H100",
     desc: "Declared with <code>__shared__</code>; every thread in the block sees the same variables, and each resident block gets its own private copy. Contents vanish when the kernel ends. It is the programmer-managed scratchpad where tiles land — and it needs no coalescing to be fast, being “intrinsically high-speed, on-chip memory” (Ch 6)."
@@ -68,10 +68,10 @@ export const LEVELS = {
     life: "application",
     mgr: "you — __constant__ + cudaMemcpyToSymbol",
     lat: "special",
-    latN: "register speed on a broadcast; serialized when addresses diverge",
+    latN: "≈ register speed on a broadcast — a load instruction still issues; accesses serialize when addresses diverge",
     capC: "65,536 bytes total — the book's hard limit",
     capM: "still 64 KB per module, plus a per-SM constant cache",
-    desc: "A 64 KB read-only space with a broadcast-optimized cache: when every thread in a warp reads the same address, one access serves all 32 — register speed. When threads read different addresses, accesses serialize. The molecular-visualization case (Ch 9) parked atom coordinates here because all threads stream the same atoms — and Chapter 10 shows exactly when that stops working."
+    desc: "A 64 KB read-only space with a broadcast-optimized cache: when every thread in a warp reads the same address, one access serves all 32 — ≈ register speed. When threads read different addresses, accesses serialize. The molecular-visualization case (Ch 9) parked atom coordinates here because all threads stream the same atoms — and Chapter 10 shows exactly when that stops working."
   },
   texture: {
     name: "Texture memory",
@@ -82,7 +82,7 @@ export const LEVELS = {
     latN: "cached; depends on spatial locality — no single number",
     capC: "part of the fixed-function graphics heritage",
     capM: "still present; rarely the answer in pure compute code",
-    desc: "A read-only path inherited from graphics, with its own cache and filtering hardware optimized for spatial locality: nearby addresses hit together. Handy for image-like data and irregular gathers that would defeat coalescing. In the book it is the graphics-heritage way to read large arrays — before global memory grew caches of its own."
+    desc: "A read-only path inherited from graphics, with its own cache and filtering hardware optimized for spatial locality: nearby addresses hit together. Handy for image-like data and irregular gathers that would defeat coalescing. This site's modern-era addition — the 1st edition never covers texture as CUDA memory (it appears only in the pre-CUDA history of Ch.2 and Appendix B hardware tables)."
   }
 };
 
@@ -135,7 +135,7 @@ export const COALESCING = [
 
 export const VMD_CASE_STUDY = {
   title: "Ground truth: the book's molecular-visualization case study (Ch 9)",
-  body: "In the electrostatic-potential kernel for VMD (Direct Coulomb Summation), <strong>Kernel Version 2</strong> looked reasonable — each thread computed four <em>adjacent</em> grid points. But that made adjacent threads write <code>energygrid[]</code> locations <strong>three elements apart</strong>: the 16 half-warp writes were spread out and every write was uncoalesced. The fix in <strong>Version 3</strong>: assign 16 <em>consecutive</em> grid points to the 16 threads of a half-warp (8 grid points per thread on G80), and pad each row so it starts on a 16-element boundary. Result: <strong>291 GFLOPS — 39.5 billion atom evaluations per second</strong> on the G80, with coalesced writes and reads hoisted out of the inner loop. The padding itself cost real memory: a 100×100 slice padded to 128×112 — a 43% overhead — a classic engineering trade."
+  body: "In the electrostatic-potential kernel for VMD (Direct Coulomb Summation), <strong>Kernel Version 2</strong> looked reasonable — each thread computed four <em>adjacent</em> grid points. But that made adjacent threads write <code>energygrid[]</code> locations <strong>three elements apart</strong>: the 16 half-warp writes were spread out and every write was uncoalesced. The fix in <strong>Version 3</strong>: assign 16 <em>consecutive</em> grid points to the 16 threads of a half-warp (8 grid points per thread on G80), and pad each row so its length is a multiple of 128 elements (8 grid points per thread × the 16-thread half-warp stride), which also keeps every row start on a 16-element boundary. Result: <strong>291 GFLOPS — 39.5 billion atom evaluations per second</strong> on the G80, with coalesced writes and the energygrid[] read moved from the top of the kernel to the end — saving eight registers. The padding itself cost real memory: a 100×100 slice padded to 128×112 — a 43% overhead — a classic engineering trade."
 };
 
 export const TRAFFIC_CALC = {
@@ -146,7 +146,7 @@ export const TRAFFIC_CALC = {
     tileWidth: "tile width T:",
     hardware: "hardware:",
     hardwareOptions: {
-      g80: "G80 · 2008 · 86.4 GB/s · 367 GFLOPS (the book)",
+      g80: "G80 · 2006 · 86.4 GB/s · 367 GFLOPS (the book)",
       mid: "illustrative · 1 TB/s · 10 TFLOPS",
       h100: "H100 · 2022 · 3.35 TB/s · 67 TFLOPS"
     },
@@ -183,7 +183,7 @@ export const TRAFFIC_CALC = {
 };
 
 export const BANK_CONFLICT = {
-  conflictNarration: "Shared memory is 32 banks wide, 4 bytes per bank. A warp's 32 requests are served in one cycle <em>if</em> they hit 32 distinct banks. Two requests to the same bank = a 2-way conflict = serialized into 2 cycles.",
+  conflictNarration: "Shared memory is 32 banks wide, 4 bytes per bank. (32 banks on Fermi (2010) and later, H100 included; the book's G80/GT200 had 16 banks — Table B.1 — with conflicts counted per 16-thread half-warp. The 32-way worst case below is the Fermi+ case.) A warp's 32 requests are served in one cycle <em>if</em> they hit 32 distinct banks. Two requests to the same bank = a 2-way conflict = serialized into 2 cycles.",
   conflictFreeResult: "Thread i reads word i → every bank gets exactly one request → <b class='green'>all 32 words served in 1 cycle</b>. Conflict-free.",
   conflictResult: "Thread i reads word 2·i → every even bank gets two requests → <b class='red'>2-way bank conflict — serialized into 2 cycles</b>. Pad the tile (<code>tile[T][T+1]</code>) to break the pattern.",
   paddingFixTitle: "Padding, the classic fix",
@@ -202,7 +202,7 @@ export const SCOPE_TABLE = [
     level: "<strong>Shared / L1</strong> <span class=\"badge cyan\">on-chip</span>",
     scope: "all threads of one block",
     lifetime: "kernel launch",
-    latency: "20–40 cycles",
+    latency: "~30 cycles",
     managedBy: "you — <code>__shared__</code>"
   },
   {
@@ -237,7 +237,7 @@ export const SCOPE_TABLE = [
     level: "<strong>Local</strong> <span class=\"badge\" style=\"color:var(--red);border-color:rgba(255,93,93,.3);background:rgba(255,93,93,.08)\">spilled</span>",
     scope: "single thread (private)",
     lifetime: "kernel launch",
-    latency: "DRAM speed — the slowest place a \"private\" variable can live",
+    latency: "DRAM speed in the book's G80/GT200 era (uncached); cached in L1/L2 on Fermi and later — still the slowest home for a \"private\" variable.",
     managedBy: "compiler — register spills &amp; automatic arrays"
   }
 ];
@@ -245,10 +245,10 @@ export const SCOPE_TABLE = [
 export const NOTES = [
   "A GPU hides latency with massive parallelism — while one <span class=\"term\" data-tip=\"A warp is the 32 threads that execute together, instruction by instruction, on one SM.\">warp</span> waits on memory, dozens of others keep the cores busy. But the <strong>memory wall</strong> still rules performance: the machine is only as fast as the data pipeline feeding it. The core principle of this page: <strong>bring data as close to the cores as possible, and reuse it there.</strong>",
   "<strong>One idea in disguise</strong>Every technique below — tiling, coalescing, <code>__shared__</code>, padding — is the same move: <em>shorten the trip, share the fare.</em> A GPU is a fleet of tiny cores attached, by a very long rope, to an enormous warehouse of data.",
-  "<strong>Why the pyramid shape</strong>Going down one floor, capacity grows ~1000× but so does the trip time (~20×). Fast memory is small because it is expensive silicon placed right next to the arithmetic — you cannot afford much of it, so <em>what</em> you put there is a decision. That decision is yours.",
+  "<strong>Why the pyramid shape</strong>From a thread's registers to device DRAM, capacity grows tens of millions of times while the trip time grows ~600× (≈1 → ≈600 cycles). Fast memory is small because it is expensive silicon placed right next to the arithmetic — you cannot afford much of it, so <em>what</em> you put there is a decision. That decision is yours.",
   "Constant and texture memory have special-purpose caches — they do not sit on this ladder.",
   "<strong>Rule of thumb</strong>For coalescing, the threads of a warp must map to <strong>consecutive, aligned addresses</strong>: thread <em>i</em> reads word <code>base&nbsp;+&nbsp;i</code>. The moment adjacent threads read strided or random locations, you pay per segment touched. This is why <code>output[threadIdx.x]</code> is beautiful and <code>output[threadIdx.x * WIDTH]</code> is a trap.",
-  "<strong>Historical footnote</strong>On G80/GT200 (compute 1.0–1.1) coalescing demanded consecutive <em>and</em> 16-word-aligned accesses. Since compute 1.2, accesses inside one segment can be out of order and still merge (Appendix B.2), and Fermi+ caches absorb some scatter. But the arithmetic above never lies: scattered traffic still pays 128 bytes per 4 wanted.",
+  "<strong>Historical footnote</strong>On the G80 (compute 1.0–1.1) coalescing demanded consecutive <em>and</em> 16-word-aligned accesses; the GT200 (compute 1.3) already had the relaxed rules. Since compute 1.2, accesses inside one segment can be out of order and still merge (Appendix B.2), and Fermi+ caches absorb some scatter. But the arithmetic above never lies: scattered traffic still pays 128 bytes per 4 wanted.",
   "<strong>Where the formula comes from</strong>N² threads each read 2N floats → 2N³ loads. With T×T tiles, a whole tile is loaded once per block position and every element is reused T times → 2N³/T loads. The book's own words: with N×N blocks, \"the potential reduction of global memory traffic would be N.\" The catch: shared memory must hold two tiles — 2·T²·4 bytes — so T is bounded by the 16 KB (GT200) to 228 KB (H100) on-chip budget.",
   "<strong>Broadcast is free</strong>If all threads of a warp read the <em>same</em> shared-memory word, the hardware broadcasts it to everyone in one cycle — no conflict, no penalty. That is exactly how a tile value gets shared by a whole warp.",
   "<strong>Padding, the classic fix</strong>Column-major access through a T×T float tile gives stride T. If T is 32, every warp request lands in the <em>same bank</em> — a 32-way conflict, the worst case. Declaring <code>float tile[T][T+1]</code> shifts each row by one word and scatters requests across banks. One wasted column of memory buys back the entire bandwidth.",
@@ -271,10 +271,10 @@ export const EXTRA = {
   hierarchy: {
     eyebrow: "01 · The map",
     title: "Four floors of memory — and two side wings",
-    lead: "Chapter 5 of Kirk&nbsp;&amp;&nbsp;Hwu draws the device memory model: registers and shared memory are <em>on-chip</em> (small, blazing), global memory is <em>off-chip</em> DRAM (huge, slow), and constant + texture memory are special read-only wings with their own caches. Click any floor to inspect it — scope, lifetime, who manages it, and what it costs.",
+    lead: "Chapter 5 of Kirk&nbsp;&amp;&nbsp;Hwu draws the device memory model: registers and shared memory are <em>on-chip</em> (small, blazing), global memory is <em>off-chip</em> DRAM (huge, slow), and constant memory is a read-only wing with its own cache (Ch.5) — texture memory, a graphics-heritage read-only path with its own cache, is this site's modern-era addition. Click any floor to inspect it — scope, lifetime, who manages it, and what it costs.",
     pyramidLabels: [
       { name: "Registers", caption: "per-thread · ≈1 cycle" },
-      { name: "Shared memory / L1", caption: "per-block · 20–40 cycles" },
+      { name: "Shared memory / L1", caption: "per-block · ~30 cycles" },
       { name: "L2 cache", caption: "whole device · ~200 cycles" },
       { name: "Global — DRAM / HBM", caption: "everything · 400–800 cycles" },
       { name: "Constant memory", caption: "read-only · broadcast cache · 64 KB" },
@@ -320,12 +320,12 @@ export const EXTRA = {
       dramArriveCoalesced: "DRAM delivers one 128-B burst with all 32 floats: <b>total ≈ {total} cycles</b> — about {totalDividedBy30}× a register read.",
       dramArriveScattered: "DRAM answers — but the scatter made this warp pay ≈32× the toll: <b>total ≈ {total} cycles</b>."
     },
-    modelNote: "Model: ~30 cycles for an on-chip hit, ~200 for L2, ~600 for DRAM — <em>per 128-byte transaction</em>. A scattered warp pays the latency once per transaction. Real hardware overlaps some of the waiting; the traffic bill does not shrink. Best case vs worst case here: <strong>30 vs ~19,400 cycles for the same 32 floats.</strong>"
+    modelNote: "Model: ~30 cycles for an on-chip hit, ~200 for L2, ~600 for DRAM — <em>per 128-byte transaction</em>. A scattered warp pays the latency once per transaction. Real hardware overlaps some of the waiting; the traffic bill does not shrink. Best case vs worst case here: <strong>30 vs ~19,500 cycles for the same 32 floats.</strong>"
   },
   coalescing: {
     eyebrow: "03 · The star of the show",
     title: "Coalescing: 32 requests, 1–32 transactions",
-    lead: "Chapter 6: when all threads of a warp execute a load, the <strong>coalescing hardware</strong> inspects their addresses. If they fall inside the same aligned 128-byte segment, the accesses merge into <strong>one</strong> memory transaction. If they are scattered, every segment touched becomes its own transaction — and every transaction drags a full 128 bytes out of DRAM, wanted or not.",
+    lead: "Chapter 6: when all threads of a warp execute a load, the <strong>coalescing hardware</strong> inspects their addresses. On Fermi-class and later GPUs, if they fall inside the same aligned 128-byte segment, the accesses merge into <strong>one</strong> memory transaction. (The book's G80 rule was stricter — consecutive, in-sequence, 16-word aligned — see the footnote below.) If they are scattered, every segment touched becomes its own transaction — and every transaction drags a full 128 bytes out of DRAM, wanted or not.",
     simulatorBadge: "Simulator",
     simulatorTitle: "A warp reads 32 floats — switch the access pattern",
     patternLabel: "pattern:",

@@ -161,11 +161,11 @@ export const SCHEDULER_NARRATION = {
 export const EXPERIMENTS = [
   {
     title: "Collapse the occupancy.",
-    body: "Set warps/block = 1 and relaunch: each SM now holds only 4 resident warps, they all stall on memory at roughly the same time, and the utilization gauge sinks (red). More resident warps = more ways to hide a 20-cycle memory wait.",
+    body: "Set warps/block = 1 and relaunch: each SM now holds only 4 resident warps, they all stall on memory at roughly the same time, and the utilization gauge sinks (red). More resident warps = more ways to hide a memory wait (this simulator animates a 20-cycle wait as a stand-in — real book-era global loads stall for hundreds of cycles: the book's worked example uses 200 (Ch. 6.4), and this site's memory page models DRAM at ~600).",
   },
   {
     title: "Watch a LOAD become a stall.",
-    body: "Step slowly. A cyan LD.GLOBAL lights the lanes for one cycle — then that warp’s chip turns red and counts down from 20 while the scheduler instantly moves on.",
+    body: "Step slowly. A cyan LD.GLOBAL lights the lanes for one cycle — then that warp’s chip turns red and counts down from 20 (an animation scale — real stalls run to hundreds of cycles) while the scheduler instantly moves on.",
   },
   {
     title: "Watch the queue.",
@@ -266,7 +266,7 @@ export const RECAP_CARDS = [
   },
   {
     title: "zero-overhead switching",
-    text: "Registers are statically partitioned among all resident warps the moment blocks are assigned. A warp switch repoints the scheduler — nothing is saved, restored or flushed. The flip side: a launch can be rejected or serialized if it asks for more registers per thread than an SM can partition.",
+    text: "Registers are statically partitioned among all resident warps the moment blocks are assigned. A warp switch repoints the scheduler — nothing is saved, restored or flushed. The flip side: a launch gets fewer resident blocks per SM if its blocks together ask for more registers than the SM can partition — and is rejected outright only when even a single block cannot fit.",
   },
   {
     title: "SIMT — one instruction, 32 lanes",
@@ -301,7 +301,7 @@ export const ENTITY_TABLE = [
   {
     entity: "Block",
     whoCreates: "you — 2nd launch parameter of <<<grid, block>>>",
-    size: "up to 1024 threads (1st-ed era)",
+    size: "up to 512 threads (1st-ed era) — the 1024-thread limit arrived with Fermi (compute 2.0, 2010)",
     canSyncWith: "only threads inside the block — nobody else, ever",
     livesIn: "entirely on ONE SM (resources allocated as a unit)",
     meaning: "unit of assignment and cooperation",
@@ -328,7 +328,7 @@ export const ENTITY_TABLE = [
 export const NOTES = [
   "The two silent handoffs",
   "1 — Blocks are assigned to SMs. The runtime maintains a list of blocks and hands whole blocks to streaming multiprocessors (SMs) (tour one here), any block to any SM, in any order. As resident blocks finish, the runtime feeds new ones in (the GT200 design could hold up to 8 blocks and 1024 threads per SM). No block ever waits for another — that’s the whole point.",
-  "2 — Blocks are sliced into warps. The instant a block lands on an SM, the SM’s hardware cuts it into warps: groups of 32 consecutive threads. Threads 0–31 form warp 0, threads 32–63 form warp 1, and so on. From this moment the warp — not the thread — is the atom of GPU life: the SM’s warp scheduler issues one instruction per cycle to one warp, and all 32 threads execute it together.",
+  "2 — Blocks are sliced into warps. The instant a block lands on an SM, the SM’s hardware cuts it into warps: groups of 32 consecutive threads. Threads 0–31 form warp 0, threads 32–63 form warp 1, and so on. From this moment the warp — not the thread — is the atom of GPU life: the SM’s warp scheduler issues one instruction to one ready warp at a time — one dispatch every 4 clock cycles on the GT200 this page models (one pass per SP pair), one per clock per scheduler on Fermi-class and later SMs — and all 32 threads execute it together.",
   "You never declare warps. The hardware does. Your CUDA code creates threads, blocks and grids — warps appear silently when a block is assigned to an SM. The book is blunt about it: “warps are not part of the CUDA specification… The warp is the unit of thread scheduling in SMs” (Ch. 4.5). You can write correct CUDA without knowing warps exist. You cannot write fast CUDA without them.",
   "Why switching warps costs nothing here. Every resident warp owns a pre-partitioned, permanent slice of the SM’s register file. “Switching” is just the scheduler pointing at a different warp — there is no state to save, no context to restore, no pipeline to flush. The book calls this zero-overhead thread scheduling.",
   "A barrier inside divergent code is a deadlock. Every thread of the block must reach the same __syncthreads(). Put one in each branch of an if/else and the two camps wait at different barrier points — each camp waits for the other forever. The hardware cannot rescue you: this is a hang, not a slowdown.",
@@ -364,7 +364,7 @@ export const EXTRA = {
     { node: "kernel launch", text: "host queues the launch; the CPU does not wait" },
     { node: "blocks → SMs", text: "whole blocks assigned — any SM, any order" },
     { node: "blocks → warps", text: "hardware slices 32 consecutive threads" },
-    { node: "warp scheduler", text: "each cycle: pick a READY warp, issue one instruction" },
+    { node: "warp scheduler", text: "each dispatch window: pick a READY warp and walk it through the execution units — 4 clock cycles per warp instruction on the GT200 this page models (one pass per SP pair), 1 per clock per scheduler on Fermi-class and later SMs" },
     { node: "cores execute", text: "32 lanes, one instruction — SIMT" },
     { node: "block retires", text: "slot frees → next block flows in; repeat until the grid is done" },
   ],
@@ -374,7 +374,7 @@ export const EXTRA = {
       "The host side is boring: the runtime packages your kernel, its arguments and the launch dimensions into a work descriptor and pushes it onto the device queue. Kernel launch is asynchronous — after that, your program never touches the hardware again.",
       "The device side is where the magic lives, and it happens in two steps nobody’s code asks for:",
       "1 — Blocks are assigned to SMs. The runtime maintains a list of blocks and hands whole blocks to streaming multiprocessors (SMs) (tour one here), any block to any SM, in any order. As resident blocks finish, the runtime feeds new ones in (the GT200 design could hold up to 8 blocks and 1024 threads per SM). No block ever waits for another — that’s the whole point.",
-      "2 — Blocks are sliced into warps. The instant a block lands on an SM, the SM’s hardware cuts it into warps: groups of 32 consecutive threads. Threads 0–31 form warp 0, threads 32–63 form warp 1, and so on. From this moment the warp — not the thread — is the atom of GPU life: the SM’s warp scheduler issues one instruction per cycle to one warp, and all 32 threads execute it together.",
+      "2 — Blocks are sliced into warps. The instant a block lands on an SM, the SM’s hardware cuts it into warps: groups of 32 consecutive threads. Threads 0–31 form warp 0, threads 32–63 form warp 1, and so on. From this moment the warp — not the thread — is the atom of GPU life: the SM’s warp scheduler issues one instruction to one ready warp at a time — one dispatch every 4 clock cycles on the GT200 this page models (one pass per SP pair), one per clock per scheduler on Fermi-class and later SMs — and all 32 threads execute it together.",
     ],
     sliceDemo: {
       caption: "A block of 64 threads (blockDim.x = 64) is sliced by hardware into two warps:",

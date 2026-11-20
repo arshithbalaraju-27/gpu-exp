@@ -87,8 +87,8 @@ export const BLUEPRINT = {
   },
   sfu: {
     name: "SFUs — special-function units", cat: "Special", cls: "amber",
-    blurb: "Hardware for the expensive transcendentals: sin, cos, rsqrt, interpolation — at roughly a quarter of the ALU rate. The star of the book's MRI case study, where hand-tuned trig beat the compiler.",
-    fact: "~1 SFU result per 4 ALU results",
+    blurb: "Hardware for the expensive transcendentals: sin, cos, rsqrt, interpolation — at 1/4 the ALU rate on the book's G80/GT200 (2 SFUs per 8-core SM — the book's own Fig. 4.10) and 1/8 on the H100-class SM this site diagrams (4 SFU lanes per 32-lane partition). The star of the book's MRI case study, where hand-tuned trig beat the compiler.",
+    fact: "~1 SFU result per 4 ALU results (G80/GT200); 1 per 8 on the H100-class SM",
     sw: "sinf(), __sinf(), rsqrtf() fast paths",
     link: "hardware.html", lnk: "The specialists"
   },
@@ -151,7 +151,7 @@ export const TOUR = [
   { id: "regfile",    say: "Every thread's private variables live in the pre-partitioned register file — which is why switching warps is free." },
   { id: "cudacores",  say: "A ready warp issues ONE instruction across 32 lanes. The ALUs are time-shared by thousands of threads." },
   { id: "tensorcores",say: "Matrix math can skip the ALUs: tensor cores swallow whole MAC tiles per instruction." },
-  { id: "sfu",        say: "sin(), rsqrt()? The special-function units handle those — at a quarter of the ALU rate." },
+  { id: "sfu",        say: "sin(), rsqrt()? The special-function units handle those — a quarter of the ALU rate on the book's G80/GT200, 1/8 on this page's H100-class SM." },
   { id: "ldst",       say: "Loads and stores flow through LD/ST units — coalescing decides whether they're cheap or brutal." },
   { id: "sharedl1",   say: "Shared memory: load a tile once, __syncthreads(), reuse it on-chip. Cooperation lives here." },
   { id: "l2",         say: "L2 backstops every SM on the chip. Miss here, and the request goes to DRAM." },

@@ -33,7 +33,7 @@ export const REGIONS = {
     t: '__shared__ tiles \u2014 the block\u2019s staging area',
     what: 'Two 10\u00d710 float arrays declared <code>__shared__</code>: one copy per <em>block</em>, visible to all 100 of its threads, alive as long as the block lives on its SM.',
     why: 'This is where the whole trick lives: DRAM values are copied here once per phase, then read ~10\u00d7 each by different threads at near-register speed. Without it, every FMA would cost a DRAM round-trip.',
-    hw: '<span class="badge">SM shared memory</span> On-chip SRAM inside the SM \u2014 16 KB/SM on the book\u2019s G80, ~100 KB on modern SMs. ~20-cycle loads vs hundreds for DRAM. Block-scoped: two blocks never see each other\u2019s tiles.'
+    hw: '<span class="badge">SM shared memory</span> On-chip SRAM inside the SM \u2014 16 KB/SM on the book\u2019s G80, ~100 KB on modern SMs. ~30-cycle loads vs hundreds for DRAM. Block-scoped: two blocks never see each other\u2019s tiles.'
   },
   idx: {
     code: 'int tx = threadIdx.x;  int ty = threadIdx.y;\n    int bx = blockIdx.x;    int by = blockIdx.y;',
@@ -88,7 +88,7 @@ export const REGIONS = {
     code: 'for (int k = 0; k < TILE_WIDTH; ++k)\n            Cval += As[ty][k] * Bs[k][tx];',
     t: 'the inner product \u2014 from shared memory',
     what: '<code>for k: Cval += As[ty][k] * Bs[k][tx]</code>. Thread(2,3) walks row 2 of As and column 3 of Bs \u2014 10 FMAs per phase.',
-    why: 'Both operands come from shared memory: ~20-cycle loads, zero DRAM traffic. Every tile element is read by exactly TILE_WIDTH = 10 threads \u2014 the reuse that pays for the loads.',
+    why: 'Both operands come from shared memory: ~30-cycle loads, zero DRAM traffic. Every tile element is read by exactly TILE_WIDTH = 10 threads \u2014 the reuse that pays for the loads.',
     hw: '<span class="badge green">FMA on CUDA cores</span> Fused multiply-add: one instruction, one rounding, operands fetched shared\u2192register. <a href="hardware.html">hardware.html</a>'
   },
   bar2: {
@@ -278,8 +278,8 @@ export const TRAFFIC_TABLE = {
     {
       metric: "where MAC operands come from",
       naive: "DRAM (hundreds of cycles)",
-      tiled: "shared SRAM (~20 cycles)",
-      saved: "latency ~10\u00d7"
+      tiled: "shared SRAM (~30 cycles)",
+      saved: "latency ~16\u00d7"
     },
     {
       metric: "per-tile storage needed",
@@ -338,8 +338,8 @@ export const EXTRA = {
 
   setupLead: "Host code (violet, <a href=\"software.html\">software page</a>) allocates A, B, C on the device and launches one kernel. The device then runs <strong>10,000 threads</strong> \u2014 a 10\u00d710 grid of 10\u00d710 blocks. Who computes what? Pure index math:",
 
-  kernelSectionLead: "Ten lines of CUDA that use <em>everything</em>: threads and blocks, registers, <span class=\"term\" data-tip=\"Per-block on-chip SRAM inside an SM. Fast (~20 cycles) and visible to all threads of the block, but only to that block.\">shared memory</span>, barriers, and <span class=\"term\" data-tip=\"Fused Multiply-Add: one instruction computes a*b+c with a single rounding. The workhorse of every CUDA core.\">FMA</span>. <strong>Click any highlighted fragment</strong> to see what it does and which silicon it runs on.",
-  sharedMemTooltip: "Per-block on-chip SRAM inside an SM. Fast (~20 cycles) and visible to all threads of the block, but only to that block.",
+  kernelSectionLead: "Ten lines of CUDA that use <em>everything</em>: threads and blocks, registers, <span class=\"term\" data-tip=\"Per-block on-chip SRAM inside an SM. Fast (~30 cycles) and visible to all threads of the block, but only to that block.\">shared memory</span>, barriers, and <span class=\"term\" data-tip=\"Fused Multiply-Add: one instruction computes a*b+c with a single rounding. The workhorse of every CUDA core.\">FMA</span>. <strong>Click any highlighted fragment</strong> to see what it does and which silicon it runs on.",
+  sharedMemTooltip: "Per-block on-chip SRAM inside an SM. Fast (~30 cycles) and visible to all threads of the block, but only to that block.",
   fmaTooltip: "Fused Multiply-Add: one instruction computes a*b+c with a single rounding. The workhorse of every CUDA core.",
 
   kernelPanelTitle: "Click a fragment \u2191",
