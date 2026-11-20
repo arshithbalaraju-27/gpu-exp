@@ -9,6 +9,8 @@ import {
   createBreadcrumbModel,
   createBreadcrumbView,
 } from '../engine/tree/breadcrumb.js';
+import { TreeNavigator } from '../engine/tree/navigation.js';
+import tweens from '../engine/tween.js';
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -328,4 +330,256 @@ test('breadcrumb: DOM factories import cleanly under Node (document undefined)',
   const v = createBreadcrumbView({ onAscend: () => {} });
   assert.equal(v.el, null);
   assert.doesNotThrow(() => v.setSegments([]));
+});
+
+/* ------------------------------------------------------- TreeNavigator mocks */
+
+function mockStager() {
+  const calls = { drillIn: [], drillOut: 0, setFocusPath: [] };
+  const cbs = {};
+  return {
+    calls,
+    cbs,
+    drillIn(id) { calls.drillIn.push(id); },
+    drillOut() { calls.drillOut++; },
+    setFocusPath(p) { calls.setFocusPath.push(p.slice()); },
+    on(ev, cb) { cbs[ev] = cb; return () => {}; },
+  };
+}
+
+function mockDirector(camera) {
+  const d = {
+    camera,
+    mode: 'timeline',
+    pose: { position: { x: 0, y: 0, z: 0 }, target: { x: 0, y: 0, z: 0 }, fov: 45 },
+    flyCalls: [],
+    flyToAnchor(anchor, opts) { d.flyCalls.push({ type: 'anchor', anchor, opts }); d.mode = 'rejoining'; },
+    flyTo(shot, opts) { d.flyCalls.push({ type: 'to', shot, opts }); },
+    enterFreeFlight() { d.mode = 'free'; },
+    onModeChange(cb) { d._modeCb = cb; cb(d.mode); return () => {}; },
+  };
+  return d;
+}
+
+const WORLD = {
+  gpu: [0, 0, 0], g0: [2, 0, 0], g1: [4, 0, 0], g2: [6, 0, 0],
+  k0: [2, 2, -2], k1: [4, 2, -2],
+};
+function mockMachine() {
+  return {
+    anchorWorld: (id) => {
+      const w = WORLD[id] || [0, 0, 0];
+      return { x: w[0], y: w[1], z: w[2] };
+    },
+    anchor: () => ({ userData: { hint: { dir: [0.3, 0.6, 1], dist: 11, fov: 42 } } }),
+  };
+}
+
+function mockTree() {
+  const kids = { gpu: ['g0', 'g1', 'g2'], g0: ['k0', 'k1'], g1: [], g2: [] };
+  const parent = { g0: 'gpu', g1: 'gpu', g2: 'gpu', k0: 'g0', k1: 'g0' };
+  const meta = {
+    gpu: { label: 'GPU' }, g0: { label: 'GPC 0' }, g1: { label: 'GPC 1' },
+    g2: { label: 'GPC 2' }, k0: { label: 'SM 0' }, k1: { label: 'SM 1' },
+  };
+  return {
+    rootId: 'gpu',
+    childrenOf: (id) => (kids[id] || []).slice(),
+    parentOf: (id) => parent[id] || null,
+    pathTo: (id) => (id === 'gpu' ? ['gpu'] : id[0] === 'g' ? ['gpu', id] : ['gpu', 'g0', id]),
+    anchorOf: (id) => id,
+    metaOf: (id) => meta[id] || null,
+  };
+}
+
+function makeNav(over = {}) {
+  const stager = mockStager();
+  const director = mockDirector(CAM);
+  const machine = mockMachine();
+  const tree = mockTree();
+  const nav = new TreeNavigator(Object.assign(
+    { stager, director, machine, tree, chrome: null, hud: null }, over));
+  nav.attach(null);
+  return { nav, stager, director, machine, tree };
+}
+
+const key = (k, target = {}) => ({ key: k, target, preventDefault() {} });
+const tick = (seconds = 0.4, dt = 0.02) => {
+  for (let i = 0; i < Math.ceil(seconds / dt); i++) tweens.update(dt);
+};
+
+/* ------------------------------------------------------ TreeNavigator tests */
+
+test('navigator: attach initializes focus at root and emits focus', () => {
+  const stager = mockStager();
+  const director = mockDirector(CAM);
+  const machine = mockMachine();
+  const tree = mockTree();
+  const nav = new TreeNavigator({ stager, director, machine, tree, chrome: null, hud: null });
+  const seen = [];
+  nav.on('focus', (f) => seen.push(f));
+  nav.attach(null); // init focus emits the first focus event
+  assert.deepEqual(stager.calls.setFocusPath[0], ['gpu']);
+  assert.equal(director.flyCalls.length, 1);
+  assert.deepEqual(nav.getPath(), ['gpu']);
+  assert.deepEqual(seen.at(-1).node, { id: 'gpu', label: 'GPU' });
+  assert.equal(seen.at(-1).level, 0);
+  assert.equal(nav.getFocus().id, 'gpu');
+});
+
+test('navigator: keyboard ArrowDown drills the primary child', () => {
+  const { nav, stager, director } = makeNav();
+  nav._onKeyDown(key('ArrowDown'));
+  // camera at (0,0,10) looking -Z: g0(2,0,0) is nearest center
+  assert.deepEqual(stager.calls.drillIn, ['g0']);
+  assert.deepEqual(nav.getPath(), ['gpu', 'g0']);
+  assert.equal(director.flyCalls.length, 2); // init + drill flight
+  assert.equal(director.flyCalls[1].opts.duration, 0.38);
+  assert.equal(nav.scroll.getLevel(), 1, 'keyboard drill resyncs the spring level');
+  // range: g0 has children → [L-1.5, L+1.5] = [-0.5, 2.5]
+  nav.scroll.feed(-2000);
+  assert.equal(nav.scroll.getTarget(), -0.5);
+});
+
+test('navigator: ArrowUp / Escape / Backspace ascend', () => {
+  for (const k of ['ArrowUp', 'Escape', 'Backspace']) {
+    const { nav, stager } = makeNav();
+    nav._onKeyDown(key('ArrowDown'));
+    const before = stager.calls.drillOut;
+    nav._onKeyDown(key(k));
+    assert.equal(stager.calls.drillOut, before + 1, k + ' ascends');
+    assert.deepEqual(nav.getPath(), ['gpu']);
+    assert.equal(nav.scroll.getLevel(), 0);
+  }
+});
+
+test('navigator: Enter respects focused buttons (activation) but ArrowDown still drills', () => {
+  const { nav, stager } = makeNav();
+  nav._onKeyDown(key('Enter', { tagName: 'BUTTON' }));
+  assert.equal(stager.calls.drillIn.length, 0, 'Enter on a button must activate the button');
+  nav._onKeyDown(key('ArrowDown', { tagName: 'BUTTON' }));
+  assert.equal(stager.calls.drillIn.length, 1, 'arrows are never hijacked by focus');
+});
+
+test('navigator: ArrowRight/Left orbits siblings and commits focus on arrival', () => {
+  const { nav, stager, director } = makeNav();
+  nav._onKeyDown(key('ArrowDown')); // focus g0; siblings [g0,g1,g2]
+  const fliesBefore = director.flyCalls.length;
+  nav._onKeyDown(key('ArrowRight'));
+  tick(); // advance the 280ms rail tween to completion
+  assert.deepEqual(nav.getPath(), ['gpu', 'g1'], 'orbit snap makes g1 focus');
+  assert.deepEqual(stager.calls.setFocusPath.at(-1), ['gpu', 'g1']);
+  assert.equal(director.flyCalls.length, fliesBefore, 'lateral orbit must not refly');
+  nav._onKeyDown(key('ArrowLeft'));
+  tick();
+  assert.deepEqual(nav.getPath(), ['gpu', 'g0']);
+  assert.equal(nav.scroll.getLevel(), 1, 'orbit stays on the same depth level');
+});
+
+test('navigator: reduced-motion orbit commits instantly, no tween', () => {
+  const { nav } = makeNav({ reducedMotion: true });
+  nav._onKeyDown(key('ArrowDown'));
+  nav._onKeyDown(key('ArrowRight'));
+  assert.deepEqual(nav.getPath(), ['gpu', 'g1'], 'committed without ticking tweens');
+});
+
+test('navigator: Space/P/./R emit scenario actions; ? and H emit chrome state', () => {
+  const { nav } = makeNav();
+  const scenario = [];
+  const cheats = [];
+  const hud = [];
+  nav.on('scenario', (a) => scenario.push(a.action));
+  nav.on('cheatsheet', (a) => cheats.push(a.visible));
+  nav.on('hud', (a) => hud.push(a.visible));
+  nav._onKeyDown(key(' '));
+  nav._onKeyDown(key('p'));
+  nav._onKeyDown(key('.'));
+  nav._onKeyDown(key('r'));
+  nav._onKeyDown(key('?'));
+  nav._onKeyDown(key('h'));
+  assert.deepEqual(scenario, ['toggle', 'toggle', 'step', 'reset']);
+  assert.deepEqual(cheats, [true]);
+  assert.deepEqual(hud, [false]);
+  nav._onKeyDown(key('Escape')); // cheats open → Escape only closes
+  assert.deepEqual(cheats, [true, false]);
+});
+
+test('navigator: focusNode flies the full path and resyncs the spring', () => {
+  const { nav, stager } = makeNav();
+  nav.focusNode('k0');
+  assert.deepEqual(stager.calls.setFocusPath.at(-1), ['gpu', 'g0', 'k0']);
+  assert.deepEqual(nav.getPath(), ['gpu', 'g0', 'k0']);
+  assert.equal(nav.scroll.getLevel(), 2);
+  // leaf range: [L-1.5, L] = [0.5, 2]
+  nav.scroll.feed(-2000);
+  assert.equal(nav.scroll.getTarget(), 0.5);
+  nav.scroll.feed(2000);
+  assert.equal(nav.scroll.getTarget(), 2);
+});
+
+test('navigator: overflow at a leaf orbits to the next sibling', () => {
+  let t = 1000; // injectable clock: distinct gestures must clear the overflow throttle
+  const { nav } = makeNav({ scroll: { now: () => t } });
+  nav.focusNode('k0'); // leaf, siblings [k0,k1]
+  nav.scroll.feed(600); // target pinned at leaf max → overflow → orbit tween
+  tick();
+  assert.deepEqual(nav.getPath(), ['gpu', 'g0', 'k1'], 'leaf overflow orbited to k1');
+  t += 200; // a later, distinct scroll gesture
+  nav.scroll.feed(600); // ping-pong back
+  tick();
+  assert.deepEqual(nav.getPath(), ['gpu', 'g0', 'k0']);
+});
+
+test('navigator: scroll crossings drive drill/ascend and stay level-consistent', () => {
+  const { nav, stager } = makeNav();
+  nav.scroll.feed(500); // one level down
+  for (let i = 0; i < 60; i++) nav.update(1 / 60);
+  assert.deepEqual(stager.calls.drillIn, ['g0']);
+  assert.equal(nav.scroll.getLevel(), 1);
+  assert.equal(nav.getFocus().level, 1);
+  assert.equal(nav.getFocus().level, nav.scroll.getLevel(), 'path and spring agree');
+  nav.scroll.feed(-500);
+  for (let i = 0; i < 60; i++) nav.update(1 / 60);
+  assert.equal(stager.calls.drillOut, 1);
+  assert.deepEqual(nav.getPath(), ['gpu']);
+  assert.equal(nav.scroll.getLevel(), 0);
+});
+
+test('navigator: last-clicked child overrides nearest-center on the next drill', () => {
+  const { nav, stager } = makeNav({ pick: () => 'g2' });
+  nav._onClick(1, 1); // mouse click sets preferred, no drill yet
+  assert.equal(stager.calls.drillIn.length, 0);
+  nav._onKeyDown(key('ArrowDown'));
+  assert.deepEqual(stager.calls.drillIn, ['g2'], 'preferred child beat nearest-center g0');
+});
+
+test('navigator: tap on empty space drills the primary child', () => {
+  const { nav, stager } = makeNav({ pick: () => null });
+  nav._onTap(10, 10);
+  assert.deepEqual(stager.calls.drillIn, ['g0']);
+});
+
+test('navigator: rejoin flights to the focus anchor (not the timeline shot)', () => {
+  const { nav, director } = makeNav();
+  nav._onKeyDown(key('ArrowDown'));
+  const before = director.flyCalls.length;
+  nav._rejoin();
+  assert.equal(director.flyCalls.length, before + 1);
+  assert.equal(director.flyCalls.at(-1).opts.duration, 0.5);
+});
+
+test('navigator: external stager path changes are adopted with a spring resync', () => {
+  const { nav, stager } = makeNav();
+  const setCallsBefore = stager.calls.setFocusPath.length;
+  stager.cbs.change({ path: ['gpu', 'g0', 'k1'] });
+  assert.deepEqual(nav.getPath(), ['gpu', 'g0', 'k1']);
+  assert.equal(nav.scroll.getLevel(), 2);
+  assert.equal(stager.calls.setFocusPath.length, setCallsBefore, 'adoption must not echo setFocusPath');
+});
+
+test('navigator: dispose stops input handling', () => {
+  const { nav, stager } = makeNav();
+  nav.dispose();
+  nav._onKeyDown(key('ArrowDown'));
+  assert.equal(stager.calls.drillIn.length, 0);
 });
