@@ -48,11 +48,11 @@ export const SCENARIOS = new Map([
  * Camera shots (the engine-demo vocabulary; arrays are world-space). *
  * ------------------------------------------------------------------ */
 const SHOTS = {
-  bay:     { position: [10, 36, -26],  target: [0, 20, -84],   fov: 44 },
-  part:    { position: [-4, 27, -64],   target: [-4.5, 20, -84], fov: 44 },
-  memory:  { position: [-14, 26, 56],   target: [-6, 1, 8],     fov: 42 },
-  bridge:  { position: [-84, 15, 54],   target: [-84, 2, 0],    fov: 42 },
-  die:     { position: [34, 88, 100],   target: [0, 0, 0],      fov: 42 },
+  bay:     { position: [10, 54, -30],  target: [0, 18, -80],    fov: 46 },
+  part:    { position: [16, 50, -50],  target: [-4, 19, -82],   fov: 46 },
+  memory:  { position: [-14, 26, 56],  target: [-6, 1, 8],      fov: 42 },
+  bridge:  { position: [-90, 52, 96],  target: [-76, 1, 0],    fov: 48 },
+  die:     { position: [34, 88, 100],  target: [0, 0, 0],       fov: 42 },
 };
 
 /* ================================================================== *
@@ -227,7 +227,7 @@ const DEFS = {
     tickInterval: 1.6,
     speed: 2,
     build(r) {
-      r.fly(SHOTS.part);
+      r.fly(SHOTS.die);
       r._tracer = createTracer('load');
       r._hold = 0;
       r._tr = {
@@ -260,7 +260,7 @@ const DEFS = {
         r._hold--;
         if (r._hold === 0) {
           tr.reset();
-          r.fly(SHOTS.part);
+          r.fly(SHOTS.die);
           r.say(introText(tr.state.def), 'data');
         }
         return;
@@ -335,9 +335,11 @@ const DEFS = {
         blocks: ['sm.0.0', 'sm.0.3', 'sm.4.0', 'sm.4.3'].map((id, i) => r.trace({
           id: 'host-blk' + i, name: 'block ' + i, form: 'lane-pulse', color: 'compute', tube: 'glass',
           from: r.A('die.center'), to: r.A(id),
-          bandwidth: 8, latencyCycles: 1, laneCount: 1, capacity: 16,
+          bandwidth: 8, laneCount: 1, capacity: 16, latencyCycles: 64,
         })),
       };
+      // the initial resident placement scatters blocks onto the die right now
+      for (const b of r._tr.blocks) b.burst(1);
       r.say('launching ' + r._S.blocks.length + ' blocks — ' + totalThreads(r._G) +
         ' threads of work. Commands trickle over PCIe (≈32–64 GB/s — a trickle next to HBM); ' +
         'the grid scatters across SMs in any order.', 'host');
@@ -349,6 +351,7 @@ const DEFS = {
         if (--r._hold > 0) return;
         r._S = makeState({ g: 8, wpb: 2 });
         doLaunch(r._S);
+        for (const b of r._tr.blocks) b.burst(1);
         r._hold = undefined;
         S = r._S;
       }
@@ -370,19 +373,18 @@ const DEFS = {
     tickInterval: 1.2,
     speed: 2,
     build(r) {
-      r.fly(SHOTS.part);
-      r.xray(true);
+      r.fly(SHOTS.memory);
       r._modes = ['consecutive', 'stride2', 'stride4', 'scattered'];
       r._mi = -1; // forces mode change on first tick
       r._round = 0;
       r._txs = 0;
       r._trace = r.trace({
         id: 'coal-merge', name: 'coalescer', form: 'merge-split', color: 'data', tube: 'glass',
-        from: r.A('xsm.fp32'), via: [r.W('xsm.ldst')], to: r.A('l2.2'),
-        latencyCycles: 30, laneCount: 4, spread: 3.4, splitAt: 0.62, capacity: 256,
+        from: r.A('sm.3.2'), via: [r.W('xbar')], to: r.A('l2.3'),
+        latencyCycles: 30, laneCount: 4, spread: 10, splitAt: 0.72, capacity: 256,
       });
-      r.say('a warp\'s 32 addresses leave the LD/ST unit — the memory system merges them ' +
-        'into as few transactions as it can', 'data');
+      r.say('a warp\'s 32 addresses leave the SM through the memory system — the coalescer merges them ' +
+        'into as few transactions as it can, right at the L2 boundary', 'data');
     },
     tick(r) {
       r._round++;
@@ -549,6 +551,7 @@ const DEFS = {
       r.fly(SHOTS.bay);
       r.xray(true);
       r._eng = createBarrierEngine();
+      r._eng.reset();                 // populate the 4 warps (engine boots with sim.w empty)
       r._snap = r._eng.snapshot();
       r._released = false;
       r._bars = [];
@@ -565,6 +568,7 @@ const DEFS = {
           const pw = r.W('xsm.partition' + i);
           const bar = new states.WarpBar(r.ctx.machine.scene, {
             position: [pw[0], pw[1] + 3.4, pw[2] - 0.7],
+            laneWidth: 0.24,                    // 32 lanes must fit the 9-unit partition pitch
             reducedMotion: false, label: 'W' + i,
           });
           bar.group.rotation.x = -0.20;              // match the x-ray bay tilt
@@ -583,24 +587,49 @@ const DEFS = {
       r.say(BAR_NARRATION.ready, 'control');
     },
     tick(r) {
+      if (r._releaseHold > 0) { r._releaseHold--; return; }
+      // The barrier engine boots in phase 'idle'; toggle() starts the sweep.
+      // Start on the first tick and again after every deterministic replay reset.
+      if (r._snap && r._snap.phase === 'idle') {
+        const t0 = r._eng.toggle();
+        r._snap = r._eng.snapshot();
+        if (t0 && t0.narration) r.say(t0.narration, 'control');
+      }
+      const snap0 = r._snap;
+      if (snap0 && snap0.phase === 'done') {
+        // hold the finished tableau for a few ticks, then deterministically replay
+        r._doneHold = (r._doneHold || 0) + 1;
+        if (r._doneHold === 1) {
+          r.cycle(snap0.t);
+          r.say(BAR_NARRATION.done, 'control');
+        }
+        if (r._doneHold >= 14) {
+          r._eng.reset();
+          r._snap = r._eng.snapshot();
+          r._released = false;
+          r._doneHold = 0;
+          r._barSt = [];
+          for (const b of r._bars) b.setState('ready');
+          if (r._barrier) r._barrier.arm();
+          r.say(BAR_NARRATION.ready, 'control');
+        }
+        return;
+      }
       const eng = r._eng;
       const evs = eng.tick() || [];
       r._snap = eng.snapshot();
       r.cycle(r._snap.t);
       if (r._snap.phase === 'release' && !r._released) {
         r._released = true;
+        r._releaseHold = 36;          // hold the release tableau (the photographed moment)
         if (r._barrier) r._barrier.release();
         r.say(BAR_NARRATION.released, 'compute');
         return;
       }
       if (evs.length) r.say(typeof evs[0] === 'string' ? evs[0] : (evs[0].m || ''));
       if (r._snap.phase === 'run') r._smemWave.burst(1);
-      if (r._snap.phase === 'done' && !r._doneSaid) {
-        r._doneSaid = true;
-        r.say(BAR_NARRATION.done, 'control');
-      }
     },
-    frame(r) {
+    frame(r, dt) {
       const snap = r._snap;
       if (!snap) return;
       for (let i = 0; i < r._bars.length; i++) {
@@ -616,6 +645,7 @@ const DEFS = {
           r._barSt[i] = want;
           bar.setState(want);
         }
+        bar.update(dt);
       }
       if (r._barrier) r._barrier.update(0.016);
     },
@@ -695,12 +725,12 @@ const DEFS = {
       r._ctr = 0;
       r._naive = r.trace({
         id: 'tiling-naive', name: 'naive', form: 'lane-pulse', color: 'stall', tube: 'glass',
-        from: r.A('hbm.4'), via: [r.W('l2.4')], to: r.A('sm.3.2'),
+        from: r.A('hbm.2'), via: [[-36.5, 1.4, 16], [-27, 1.4, 12]], to: r.A('l2.0'),
         bandwidth: 558, latencyCycles: 200, laneCount: 12, capacity: 256,
       });
       r._tiled = r.trace({
         id: 'tiling-tiled', name: 'tiled', form: 'lane-pulse', color: 'compute', tube: 'glass',
-        from: r.A('hbm.4'), via: [r.W('l2.4')], to: r.A('sm.3.2'),
+        from: r.A('hbm.2'), via: [[-36.5, 1.4, 16], [-27, 1.4, 12]], to: r.A('l2.0'),
         bandwidth: 558, latencyCycles: 200, laneCount: 2, capacity: 256,
       });
       r._tiled.setEnabled(false);

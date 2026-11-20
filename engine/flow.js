@@ -749,6 +749,7 @@ export class FlowTrace {
     const heads = this.heads, trails = this.trails;
     const cap = this._effCapacity;
     const tcap = this.trails.instanceMatrix.count;
+    const dimL = Math.sqrt(4 / Math.max(4, L));   // wide curtains: keep SEM hue, don't wash to white
     for (let f = 0; f < this._phN; f++) {
       const uf = this._phU[f];
       const perp = this._perpAt(Math.min(1, uf));
@@ -765,7 +766,7 @@ export class FlowTrace {
           _q.setFromUnitVectors(_fwd, this._tan);
           _m4.compose(_tgt2, _q, _s3);
           heads.setMatrixAt(n, _m4);
-          const ci = 0.35 + 0.85 * b * b;
+          const ci = (0.28 + 0.55 * b * b) * dimL;
           heads.instanceColor.setXYZ(n, this._colBase.r * ci, this._colBase.g * ci, this._colBase.b * ci);
           n++;
         }
@@ -781,7 +782,7 @@ export class FlowTrace {
           _q.setFromUnitVectors(_fwd, this._tan);
           _m4.compose(_tgt2, _q, _s3);
           trails.setMatrixAt(tn, _m4);
-          const ci = 0.30 * b;
+          const ci = 0.22 * b * dimL;
           trails.instanceColor.setXYZ(tn, this._colBase.r * ci, this._colBase.g * ci, this._colBase.b * ci);
           tn++;
         }
@@ -830,7 +831,7 @@ export class FlowTrace {
           _q.setFromUnitVectors(_fwd, this._tan);
           _m4.compose(_tgt2, _q, _s3);
           heads.setMatrixAt(n, _m4);
-          const ci = 0.55 + 0.65 * q;                    // brighten as they arrive
+          const ci = 0.45 + 0.35 * q;                    // brighten as they arrive
           heads.instanceColor.setXYZ(n, this._colBase.r * ci, this._colBase.g * ci, this._colBase.b * ci);
           n++;
         }
@@ -845,16 +846,16 @@ export class FlowTrace {
           const slot = total > 1 ? ((j + 0.5) / total - 0.5) * spread * 0.85 : 0;
           _tgt2.set(this._tgt.x + perp.x * slot, this._tgt.y + perp.y * slot, this._tgt.z + perp.z * slot);
           const ghost = j >= M;
-          const st = ghost ? 0.55 : 0.8;
+          const st = ghost ? 0.55 : (total > 8 ? 0.42 : 0.8);   // many bars → a legible comb
           _s3.set(st, st, ghost ? 1.4 : 2.0);
           _q.setFromUnitVectors(_fwd, this._tan);
           _m4.compose(_tgt2, _q, _s3);
           trails.setMatrixAt(tn, _m4);
           if (ghost) {
-            const ci = 0.5 + 0.3 * q;
+            const ci = 0.32 + 0.22 * q;
             trails.instanceColor.setXYZ(tn, this._colGrey.r * ci, this._colGrey.g * ci, this._colGrey.b * ci);
           } else {
-            const ci = 0.65 + 0.55 * q;
+            const ci = 0.42 + 0.28 * q;
             trails.instanceColor.setXYZ(tn, this._colBase.r * ci, this._colBase.g * ci, this._colBase.b * ci);
           }
           tn++;
