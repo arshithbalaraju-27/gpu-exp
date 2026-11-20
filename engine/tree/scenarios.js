@@ -51,6 +51,7 @@ const SHOTS = {
   bay:     { position: [10, 54, -30],  target: [0, 18, -80],    fov: 46 },
   part:    { position: [16, 50, -50],  target: [-4, 19, -82],   fov: 46 },
   memory:  { position: [-14, 26, 56],  target: [-6, 1, 8],      fov: 42 },
+  memTight:{ position: [-16, 26, 58],   target: [-24, 1, 11],    fov: 42 },
   bridge:  { position: [-90, 52, 96],  target: [-76, 1, 0],    fov: 48 },
   die:     { position: [34, 88, 100],  target: [0, 0, 0],       fov: 42 },
 };
@@ -393,7 +394,9 @@ const DEFS = {
         r._model = coalescingModel(r._modes[r._mi]);
         const m = r._model;
         r._trace.setMerge({ rays: 32, bars: m.tx, ghosts: m.tx - 1 });
-        r._trace.burst(2);
+        // burst once per transaction so the visible bar count literally IS the
+        // transaction count (consecutive → 1 bar … scattered → 32 bars).
+        r._trace.burst(m.tx);
         const pct = m.utilizationPct;
         const pctText = pct < 10 ? pct.toFixed(1) + '%' : Math.round(pct) + '%';
         r.say(m.narration + ' — ' + m.tx + ' transaction' + (m.tx > 1 ? 's' : '') +
@@ -718,7 +721,7 @@ const DEFS = {
     tickInterval: 0.5,
     speed: 2,
     build(r) {
-      r.fly(SHOTS.memory);
+      r.fly(SHOTS.memTight);
       r._c = computeTraffic(100, 10, ERAS.h100);     // N=100, T=10 (parity numbers)
       r._ph = 'naive';
       r._k = 0;
