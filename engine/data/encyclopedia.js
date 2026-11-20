@@ -29,7 +29,7 @@ export const ENCYCLOPEDIA = {
   nvlink: {
     n: 'NVLink', tag: 'Host · GPU↔GPU', b: 'violet',
     r: 'Direct, high-bandwidth wires between GPUs (and to IBM POWER / Grace CPUs), bypassing PCIe. It lets a rack of GPUs behave like one big accelerator with a shared address space.',
-    f: ['H100: 18 links, 900 GB/s — about 9× its own PCIe Gen5 connection.',
+    f: ['H100: 18 links, 900 GB/s — about 14× its own PCIe Gen5 x16 link (64 GB/s per direction).',
         'GPUs on the same NVLink fabric can read each other’s memory directly (peer access) — no staging copies.',
         'NVSwitch (2018+) made the all-to-all topology: 72 GPUs in one coherent DGX pod.'],
     lat: 'link latency: hundreds of nanoseconds',
@@ -112,16 +112,16 @@ export const ENCYCLOPEDIA = {
     r: 'The dispatch dock between on-chip L2 and off-chip DRAM: request scheduling, refresh, ECC, and the physical signaling that pushes many GB/s through each pin.',
     f: ['H100: a 5120-bit total HBM3 interface split across controllers.',
         'Book (Ch.5–6, DRAM organization): memory serves bursts, not single words — coalescing exists to keep these queues full.',
-        'Access granularity: 32-byte sectors packed into 128-byte lines — a single strided lane wastes 31/32 of a sector.'],
+        'Access granularity: 32-byte sectors packed into 128-byte lines — a single strided lane uses 4 bytes of a 32-byte sector: 7/8 of the sector (or 31/32 of the 128-byte line) is wasted per transaction.'],
     lat: 'adds ~50–100 cycles of queueing under load',
     link: ['memory.html', 'DRAM in bursts']
   },
   hbm: {
     n: 'HBM3 Stacks', tag: 'Memory', b: 'cyan',
     r: 'High-Bandwidth Memory: stacks of DRAM dies sitting millimetres from the GPU die on a silicon interposer, wired by thousands of tiny through-silicon vias. The GPU’s biggest weapon: feed-the-beast bandwidth.',
-    f: ['H100 SXM: 80 GB across six stacks, 3.35 TB/s aggregate — 24× the book’s GT200.',
+    f: ['H100 SXM: 80 GB HBM3 at 3.35 TB/s aggregate — 24× the book’s GT200.',
         'Book (Ch.1) already had the motto: “for massively parallel applications, the higher bandwidth makes up for the longer latency.” HBM is that idea, industrialized.',
-        'Latency is still hundreds of cycles: bandwidth ≠ speed for a single thread — it’s speed for 30,000 threads.'],
+        'Latency is still hundreds of cycles: bandwidth ≠ speed for a single thread — it’s speed for the ~270,000 threads resident on an H100 (132 SMs × 2048).'],
     lat: '~500 cycles round trip; 3.35 TB/s in aggregate',
     link: ['memory.html', 'Bandwidth vs latency']
   },
@@ -149,7 +149,7 @@ export const ENCYCLOPEDIA = {
     f: ['Book §6.3 (G80): an 8192-entry register file, dynamically partitioned — more registers per thread ⇒ fewer resident blocks.',
         'One extra register per thread can visibly cut occupancy — see the fold in the deep-dive section.',
         '256 KB per SM. A big CPU core: a few hundred physical rename registers for 2 threads. GPUs are register-rich by design.'],
-    lat: '~20 cycles, fully pipelined — capacity, not speed, is the constraint',
+    lat: '~1 cycle, fully pipelined — capacity, not speed, is the constraint',
     link: ['memory.html', 'Registers and occupancy']
   },
   fp32: {
@@ -192,7 +192,7 @@ export const ENCYCLOPEDIA = {
     n: 'Special Function Unit (SFU)', tag: 'Special', b: 'amber',
     r: 'The transcendental shortcut unit: sinf, cosf, rsqrtf, rcp, exp — computed by polynomial/table approximation at slightly reduced precision.',
     f: ['Book (Ch.1): “SFUs perform floating-point functions such as square root, as well as transcendental functions.”',
-        'Only 4 lanes per partition: a 32-lane warp drains over 8 clocks — 1/8th the FMA rate. sin() in an inner loop is a silent killer.',
+        '1/8th the FMA rate on the H100-class SM this site diagrams (4 lanes per 32-lane partition); a quarter of the ALU rate on the book’s G80/GT200 (2 SFUs per 8-core SM, Fig. 4.10). sin() in an inner loop is a silent killer.',
         'The fast intrinsics (__sinf) trade a few ULPs of accuracy for that speed — validate for your math.'],
     lat: '≈8 clocks per warp — throughput-limited, not latency-limited',
     link: ['execution.html', 'Arithmetic throughput budgets']

@@ -51,7 +51,7 @@ export const EVOLUTION = [
     tensorCores: '—',
     memoryBandwidth: '1 GB GDDR3 · 141 GB/s',
     tdp: '236 W',
-    bigNewThing: 'First >1 TFLOPS chip; 1024 threads/SM, 8 block slots, 32 warps/SM (book Ch.4); first (tiny) FP64'
+    bigNewThing: 'First chip the book credits with >1 TFLOPS (its own count — 240 SPs × MAD+MUL at 1.296 GHz — peaks at ~933 GFLOPS); 1024 threads/SM, 8 block slots, 32 warps/SM (book Ch.4); first (tiny) FP64'
   },
   {
     gpu: 'Fermi',
