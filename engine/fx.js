@@ -34,6 +34,9 @@ import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
  *   fxaa            boolean — include an FXAA pass (default true when bloom)
  *   maxPixelRatio   hard cap, default min(devicePixelRatio, 2) — spec: never above 2
  *   antialias       passed to WebGLRenderer (default true; MSAA for the no-composer path)
+ *   logarithmicDepthBuffer  passed to WebGLRenderer (default false). Enable for scenes
+ *                   spanning many orders of magnitude in scale (the tree experience:
+ *                   root package → SM interiors → single lane cells).
  */
 export function createStack(opts = {}) {
   const canvas = opts.canvas || document.createElement('canvas');
@@ -45,6 +48,7 @@ export function createStack(opts = {}) {
     alpha: false,
     powerPreference: 'high-performance',
     stencil: false,
+    logarithmicDepthBuffer: opts.logarithmicDepthBuffer === true,
   });
   renderer.setPixelRatio(dprCap);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
