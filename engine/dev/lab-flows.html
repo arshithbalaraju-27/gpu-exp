@@ -186,11 +186,20 @@ async function main(gate) {
     if (activeId === id) { stopCurrent(); return; }   // toggle
     if (handle) handle.stop();
     activeId = id;
+    frozen = false;
     handle = runScenario(id, {
       machine, flows, states,
       hud: { status, narration },
       director,
-      cycleSink: (n) => { lastCycle = n; },
+      cycleSink: (n) => {
+        lastCycle = n;
+        // ?until=<cycle> freezes the runner one macrotask after reaching the
+        // target cycle — deterministic QA capture of a specific tableau.
+        if (untilParam && n >= untilParam && !frozen) {
+          frozen = true;
+          setTimeout(() => { handle?.pause(); controlsBar.setPlaying(false); }, 0);
+        }
+      },
     });
     if (speedParam) handle.setSpeed(speedParam);
     controlsBar.setSpeed(handle.speed);
@@ -200,8 +209,12 @@ async function main(gate) {
   }
 
   let lastCycle = 0;
+  let frozen = false;
   const speedParam = params.has('speed')
     ? Math.max(0.5, Math.min(10, Number(params.get('speed')) || 1))
+    : 0;
+  const untilParam = params.has('until')
+    ? Math.max(0, Number(params.get('until')) || 0)
     : 0;
 
   /* ---- scenario picker ------------------------------------------------------ */
