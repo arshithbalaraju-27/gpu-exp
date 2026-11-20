@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPU Explorer — S3 · Tree Flows Lab</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:,">
+<style>
+  :root{
+    --green:#76b900; --cyan:#35d0ff; --amber:#ffb454; --magenta:#ff4d9e;
+    --violet:#a78bfa; --red:#ff5d5d; --ink:#e8eef7; --bg:#07090d; --bg2:#0b1017; --line:#1b2735;
+  }
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);
+    font:14px/1.5 ui-sans-serif,system-ui,sans-serif;}
+  #stage{position:fixed;inset:0;}
+  #stage canvas{display:block;width:100%;height:100%;touch-action:none;}
+  .hudroot{position:fixed;inset:0;pointer-events:none;z-index:10;}
+  .hudroot > *{pointer-events:none;}
+  /* scenario picker — right rail, below the status chip */
+  .panel{position:fixed;right:16px;top:52px;z-index:25;width:264px;
+    max-height:calc(100vh - 150px);overflow:auto;pointer-events:auto;
+    background:rgba(7,9,13,.88);border:1px solid var(--line);border-radius:12px;
+    padding:12px 12px 10px;backdrop-filter:blur(8px);}
+  .panel h1{font-size:13px;margin:0 0 2px;letter-spacing:-.01em;}
+  .panel h1 em{color:var(--green);font-style:normal;}
+  .panel .sub{font-size:10.5px;color:#9fb0c6;margin:0 0 10px;}
+  .panel button{display:block;width:100%;text-align:left;font:600 11.5px/1.35 inherit;
+    color:var(--ink);background:var(--bg2);border:1px solid var(--line);border-radius:7px;
+    padding:7px 9px;margin:4px 0;cursor:pointer;}
+  .panel button .num{color:var(--cyan);font-family:ui-monospace,Menlo,monospace;
+    margin-right:7px;font-size:10px;}
+  .panel button:hover{border-color:var(--green);color:#fff;}
+  .panel button.on{border-color:var(--green);color:var(--green);background:rgba(118,185,0,.10);}
+  .panel .foot{font-size:10px;color:#718096;margin:8px 0 0;font-family:ui-monospace,Menlo,monospace;}
+  /* selftest result banner (also captured by screenshots) */
+  .selfout{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:40;
+    font:600 12px/1.4 ui-monospace,Menlo,monospace;padding:8px 14px;border-radius:8px;
+    background:rgba(7,9,13,.94);border:1px solid var(--line);max-width:92vw;overflow:auto;}
+  .selfout.pass{border-color:var(--green);color:var(--green);}
+  .selfout.fail{border-color:var(--red);color:var(--red);}
+  /* clean mode: strips chrome for QA screenshots (status + narration + fps stay) */
+  body.clean .panel{display:none;}
+  body.clean .gpu-hud-legend{display:none;}
+  body.clean .gpu-hud-controls{display:none;}
+  body.clean .gpu-hud-qsel{display:none;}
+  .nolfallback{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:20px;z-index:50;}
+  .nolfallback .card{max-width:560px;background:var(--bg2);border:1px solid var(--line);
+    border-radius:12px;padding:26px 30px;}
+</style>
+</head>
+<body>
+
+<div id="stage"></div>
+<div class="hudroot" id="hudroot"></div>
+
+<aside class="panel" id="panel" aria-label="Scenario picker">
+  <h1>S3 · <em>Tree Flows Lab</em></h1>
+  <p class="sub">flows travel real geometry — every number from engine/sim</p>
+  <div id="scenarios"></div>
+  <p class="foot">?scenario=&lt;id&gt; deep-link · ?speed=1..10<br>?selftest=1 · ?clean=1 hides chrome</p>
+</aside>
+
+<div class="nolfallback" id="fallbackBox" style="display:none">
+  <div class="card">
+    <h2 style="margin:0 0 6px;font-size:16px;color:var(--green);">WebGL unavailable — don't feel lost.</h2>
+    <p style="color:#c6d2e2;">This lab needs WebGL. The 2D edition of GPU Explorer works everywhere —
+      every chapter, simulator, and number is still there.</p>
+    <p><a href="../../index.html" style="color:var(--cyan);">← Back to GPU Explorer</a></p>
+  </div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "../../assets/vendor/three.module.min.js",
+    "three/addons/": "../../assets/vendor/three/addons/",
+    "engine/": "../"
+  }
+}
+</script>
+
+<script type="module">
+/* ============================================================================
+   engine/dev/lab-flows.html — S3 proving ground.
+   Machine + FlowSystem + all 11 tree scenarios, one button each.
+   Every displayed cycle/transaction number is produced by engine/sim.
+   ?scenario=<id> deep-links, ?speed=n sets playback speed,
+   ?selftest=1 runs the headless harness (draw calls + fps + parity),
+   ?clean=1 strips UI chrome for QA screenshots.
+   ========================================================================== */
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+import * as boot from 'engine/boot.js';
+import { createStack } from 'engine/fx.js';
+import * as quality from 'engine/quality.js';
+import { buildMachine } from 'engine/machine/index.js';
+import { CameraDirector } from 'engine/camera-director.js';
+import { FlowSystem } from 'engine/flow.js';
+import * as states from 'engine/states.js';
+import * as hud from 'engine/hud.js';
+import { SCENARIOS, runScenario } from 'engine/tree/scenarios.js';
+
+/* ---- gate: WebGL + reduced motion ---------------------------------------- */
+const gate = boot.webglGate();
+if (!gate.ok) {
+  document.getElementById('fallbackBox').style.display = '';
+  document.getElementById('panel').style.display = 'none';
+} else {
+  main(gate).catch((err) => {
+    console.error('[lab-flows] fatal:', err);
+    document.getElementById('fallbackBox').style.display = '';
+  });
+}
+
+async function main(gate) {
+  const reducedMotion = gate.reducedMotion;
+  const params = new URLSearchParams(location.search);
+  if (params.has('clean')) document.body.classList.add('clean');
+
+  /* ---- scene / renderer / camera ----------------------------------------- */
+  const stageEl = document.getElementById('stage');
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.5, 1200);
+  const stack = createStack({ scene, camera, bloom: true, fxaa: true });
+  stageEl.appendChild(stack.canvas);
+
+  const controls = new OrbitControls(camera, stack.canvas);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.maxDistance = 420;
+  controls.minDistance = 4;
+
+  /* ---- the machine + the flow system ------------------------------------- */
+  const machine = buildMachine(scene, { mood: 'boot' });
+  const director = new CameraDirector({ camera, controls, reducedMotion });
+  const flows = new FlowSystem(scene, { timeScale: 1.4, qualityScale: 1 });
+
+  // opening pose (scenario flyTo takes over from here)
+  camera.position.set(95, 78, 175);
+  controls.target.set(-30, 0, -10);
+  camera.fov = 42;
+  camera.updateProjectionMatrix();
+
+  /* ---- HUD ---------------------------------------------------------------- */
+  const hudroot = document.getElementById('hudroot');
+  const narration = hud.createNarration(hudroot);
+  const fpsMeter = hud.createFps(hudroot);
+  const tooltip = hud.createTooltip(hudroot);
+  const status = hud.createStatus(hudroot);
+  status.set({ chapter: 'FLOW LAB', cycle: 0, flows: 0 });
+  hud.createLegend(hudroot);
+
+  const governor = quality.attach(stack, {
+    width: innerWidth, height: innerHeight,
+    onApply: (tier) => {
+      flows.setQualityScale(Math.max(0.25, tier.particles));
+      machine.setEmissiveScale(tier.glow);
+    },
+  });
+  hud.createQualityControls(hudroot, { governor });
+
+  /* ---- scenario runner wiring --------------------------------------------- */
+  let handle = null;
+  let activeId = null;
+
+  const controlsBar = hud.createControls(hudroot, {
+    onPlay:  () => { handle?.play(); controlsBar.setPlaying(true); },
+    onPause: () => { handle?.pause(); controlsBar.setPlaying(false); },
+    onStep:  () => { if (!handle) return; if (handle.playing) handle.pause(); handle.step(); controlsBar.setPlaying(false); },
+    onReset: () => handle?.reset(),
+    onSpeed: (v) => handle?.setSpeed(v),
+  });
+
+  function stopCurrent() {
+    if (handle) { handle.stop(); handle = null; }
+    activeId = null;
+    flows.setPaused(false);
+    status.set({ cycle: 0, flows: flows.paths.size + flows.traces.size });
+    narration.say('Scenario stopped — pick another, or the same one again.', 'control');
+    syncButtons();
+  }
+
+  function start(id) {
+    if (activeId === id) { stopCurrent(); return; }   // toggle
+    if (handle) handle.stop();
+    activeId = id;
+    handle = runScenario(id, {
+      machine, flows, states,
+      hud: { status, narration },
+      director,
+      cycleSink: (n) => { lastCycle = n; },
+    });
+    if (speedParam) handle.setSpeed(speedParam);
+    controlsBar.setSpeed(handle.speed);
+    controlsBar.setPlaying(true);
+    status.set({ flows: flows.paths.size + flows.traces.size });
+    syncButtons();
+  }
+
+  let lastCycle = 0;
+  const speedParam = params.has('speed')
+    ? Math.max(0.5, Math.min(10, Number(params.get('speed')) || 1))
+    : 0;
+
+  /* ---- scenario picker ------------------------------------------------------ */
+  const listEl = document.getElementById('scenarios');
+  const buttons = new Map();
+  let n = 0;
+  for (const [id, meta] of SCENARIOS) {
+    n++;
+    const b = document.createElement('button');
+    b.innerHTML = `<span class="num">${String(n).padStart(2, '0')}</span>${meta.title}`;
+    b.title = `${id} — ${meta.cycleSource}`;
+    b.setAttribute('aria-label', meta.title);
+    b.addEventListener('click', () => start(id));
+    listEl.appendChild(b);
+    buttons.set(id, b);
+  }
+  function syncButtons() {
+    for (const [id, b] of buttons) b.classList.toggle('on', id === activeId);
+  }
+
+  /* ---- hover / click raycast ------------------------------------------------- */
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  let hoveredId = null;
+  const flowPick = flows.pickables;
+
+  function pickAt(clientX, clientY) {
+    const r = stack.canvas.getBoundingClientRect();
+    pointer.x = ((clientX - r.left) / r.width) * 2 - 1;
+    pointer.y = -((clientY - r.top) / r.height) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+    const hits = raycaster.intersectObjects(machine.pickables, false);
+    if (hits.length) return { kind: 'part', id: hits[0].object.userData.componentId };
+    const fh = raycaster.intersectObjects(flowPick, false);
+    if (fh.length) {
+      const pid = fh[0].object.userData.pathId;
+      const p = flows.path(pid) || flows.trace(pid);
+      if (p) return { kind: 'flow', p };
+    }
+    return null;
+  }
+
+  stack.canvas.addEventListener('pointermove', (e) => {
+    const hit = pickAt(e.clientX, e.clientY);
+    if (!hit) {
+      if (hoveredId) { machine.setHover(null); hoveredId = null; tooltip.hide(); }
+      return;
+    }
+    if (hit.kind === 'flow') {
+      if (hoveredId) { machine.setHover(null); hoveredId = null; }
+      tooltip.show(e.clientX, e.clientY, hit.p.tooltip());
+    } else {
+      if (hoveredId !== hit.id) { machine.setHover(hit.id); hoveredId = hit.id; }
+      const meta = machine.describe(hit.id);
+      tooltip.show(e.clientX, e.clientY, `${meta.name} · ${meta.tag}`);
+    }
+  });
+  stack.canvas.addEventListener('pointerleave', () => {
+    if (hoveredId) { machine.setHover(null); hoveredId = null; }
+    tooltip.hide();
+  });
+  stack.canvas.addEventListener('click', (e) => {
+    const hit = pickAt(e.clientX, e.clientY);
+    if (!hit) return;
+    if (hit.kind === 'flow') { narration.say(hit.p.tooltip() + ' — <b>hover numbers are real</b>.', 'data'); return; }
+    director.flyToAnchor(machine.anchor(hit.id));
+  });
+
+  /* ---- resize ----------------------------------------------------------------- */
+  addEventListener('resize', () => {
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    governor.resize(innerWidth, innerHeight);
+  });
+  governor.resize(innerWidth, innerHeight);
+
+  /* ---- frame loop --------------------------------------------------------------- */
+  let last = performance.now();
+  window.__engineStats = { frames: 0, seconds: 0, drawCalls: 0, lastFps: 0 };
+  let statusClock = 0;
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    if (!governor.shouldRender()) return;   // hidden tab: no rendering
+
+    machine.update(dt);
+    director.update(dt);
+    flows.update(dt);
+    fpsMeter.frame(dt, stack.info().drawCalls);
+    stack.render(dt);
+    governor.frame(dt);
+
+    const st = window.__engineStats;
+    st.frames++; st.seconds += dt; st.drawCalls = stack.info().drawCalls; st.lastFps = fpsMeter.fps;
+
+    statusClock += dt;
+    if (statusClock > 1) {   // keep the flows count honest as scenarios build/tear down
+      statusClock = 0;
+      status.set({ flows: flows.paths.size + flows.traces.size });
+    }
+  }
+  requestAnimationFrame(frame);
+
+  /* ---- boot: deep-link or default scenario ---------------------------------------- */
+  if (!params.has('selftest')) {
+    const sid = params.get('scenario');
+    if (sid && SCENARIOS.has(sid)) start(sid);
+    else start('ldg-miss');
+  }
+
+  /* ---- self-test harness (?selftest=1) -------------------------------------------- */
+  // Runs every scenario, steps its sim engine synchronously, verifies the cycle
+  // counter carried engine/sim parity numbers, then verifies zero residue.
+  async function runSelftest() {
+    const seen = {};
+    let scenariosOk = 0;
+    const fails = [];
+
+    for (const id of SCENARIOS.keys()) {
+      const got = new Set();
+      const h = runScenario(id, {
+        machine, flows, states,
+        hud: { status, narration },
+        director,
+        cycleSink: (n) => got.add(n),
+      });
+      h.pause();
+      for (let i = 0; i < 120; i++) h.step();
+      h.stop();
+      seen[id] = got;
+      const left = flows.paths.size + flows.traces.size;
+      if (left === 0) scenariosOk++;
+      else fails.push(`${id}:residue=${left}`);
+    }
+
+    // parity — every expected value re-derived from engine/sim at runtime
+    const { instrCycles } = await import('engine/sim/instruction-tracer.js');
+    const { coalescingModel } = await import('engine/sim/coalescing-model.js');
+    const { bankConflictModel } = await import('engine/sim/bank-conflict-model.js');
+    const { computeTraffic, ERAS } = await import('engine/sim/traffic-math.js');
+    const { LAT } = await import('engine/sim/scheduler-engine.js');
+
+    const checks = {
+      'ldg 506cy':        instrCycles('load') === 506 && seen['ldg-miss'].has(506),
+      'coalesce tx12432': ['consecutive', 'stride2', 'stride4', 'scattered']
+                           .every((m, i) => coalescingModel(m).tx === [1, 2, 4, 32][i]),
+      'bank 1/2cy':       bankConflictModel(1).cycles === 1 && bankConflictModel(2).cycles === 2,
+      'traffic 2M/200k':  (() => { const c = computeTraffic(100, 10, ERAS.h100);
+                                   return c.loadsN === 2000000 && c.loadsT === 200000; })(),
+      'tiling saw':       seen['tiling-traffic'].has(2000000) && seen['tiling-traffic'].has(200000),
+      'barrier t69':      seen['barrier'].has(69),
+      'divergence burn2': seen['divergence'].has(2),
+      'hbm 3.35TB/s':     ERAS.h100.bw === 3.35e12,
+      'l2 roundtrip 200': seen['hbm-l2-bw'].has(200),
+      'LAT 20':           LAT === 20,
+    };
+    const parityOk = Object.values(checks).every(Boolean);
+    const badChecks = Object.entries(checks).filter(([, v]) => !v).map(([k]) => k);
+
+    // draw calls + fps measured with a scenario actually running
+    start('ldg-miss');
+    await new Promise((res) => setTimeout(res, 900));
+    const st = window.__engineStats;
+    const fps = Math.round(st.frames / Math.max(0.001, st.seconds));
+    const drawCalls = stack.info().drawCalls;
+
+    const ok = scenariosOk === SCENARIOS.size && parityOk && drawCalls < 300;
+    const result = { scenariosOk, parityOk, drawCalls, fps };
+    console.log('SELFTEST ' + (ok ? 'PASSED' : 'FAILED') + ' ' + JSON.stringify(result));
+    if (!ok) console.log('SELFTEST DETAIL ' + JSON.stringify({ fails, badChecks }));
+
+    // visible banner so a plain screenshot carries the verdict too
+    const banner = document.createElement('div');
+    banner.className = 'selfout ' + (ok ? 'pass' : 'fail');
+    banner.textContent = 'SELFTEST ' + (ok ? 'PASSED' : 'FAILED') + ' ' + JSON.stringify(result);
+    document.body.appendChild(banner);
+
+    window.__selftestDone = true;
+    window.__selftestResult = { ok, ...result, fails, badChecks };
+  }
+  if (params.has('selftest')) runSelftest();
+
+  return { machine, director, flows, governor, stack, start, stopCurrent };
+}
+</script>
+</body>
+</html>
