@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPU Explorer — Tree Lab (S1)</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../../assets/hud.css">
+<style>
+  :root{
+    --green:#76b900; --cyan:#35d0ff; --amber:#ffb454; --magenta:#ff4d9e;
+    --violet:#a78bfa; --red:#ff5d5d; --ink:#e8eef7; --bg:#07090d; --bg2:#0b1017; --line:#1b2735;
+    --mood-accent:var(--cyan);
+  }
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);
+    font:14px/1.5 ui-sans-serif,system-ui,sans-serif;}
+  #stage{position:fixed;inset:0;}
+  #stage canvas{display:block;width:100%;height:100%;touch-action:none;}
+  .hudroot{position:fixed;inset:0;pointer-events:none;z-index:10;}
+  .hudroot > *{pointer-events:none;}
+  .nolfallback{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:20px;z-index:50;}
+  .nolfallback .card{max-width:520px;background:var(--bg2);border:1px solid var(--line);
+    border-radius:12px;padding:26px 30px;}
+  /* top-left: keyboard / help bar */
+  .helpbar{position:fixed;top:16px;left:16px;z-index:20;
+    display:flex;flex-wrap:wrap;gap:6px;align-items:center;
+    background:rgba(11,16,23,.82);border:1px solid rgba(53,208,255,.18);border-radius:10px;
+    padding:10px 14px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+    pointer-events:auto;}
+  .helpbar kbd{font:600 10px/1.4 ui-monospace,Menlo,monospace;background:var(--bg2);
+    border:1px solid var(--line);border-radius:4px;padding:1px 6px;color:var(--cyan);}
+  .helpbar span{font:11px/1.4 system-ui;color:rgba(232,238,247,.6);}
+  .helpbar .sep{width:1px;height:18px;background:var(--line);}
+</style>
+</head>
+<body>
+
+<div id="stage"></div>
+<div class="hudroot" id="hudroot"></div>
+
+<div class="helpbar" id="helpbar" aria-label="Controls help">
+  <span><kbd>click</kbd> child → drill in</span>
+  <span><kbd>Esc</kbd>/<kbd>↑</kbd> drill out</span>
+  <span><kbd>↓</kbd>/<kbd>Enter</kbd> first child</span>
+  <span><kbd>←</kbd><kbd>→</kbd> siblings</span>
+  <span class="sep"></span>
+  <span><kbd>scroll</kbd> orbit · <kbd>drag</kbd> free-flight</span>
+</div>
+
+<div class="nolfallback" id="fallbackBox" style="display:none">
+  <div class="card">
+    <h2 style="margin:0 0 6px;font-size:16px;color:var(--green);">WebGL unavailable</h2>
+    <p style="color:#c6d2e2;">The tree lab needs WebGL. The 2D edition of GPU Explorer works everywhere.</p>
+    <p><a href="../../index.html" style="color:var(--cyan);">← Back to GPU Explorer</a></p>
+  </div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "../../assets/vendor/three.module.min.js",
+    "three/addons/": "../../assets/vendor/three/addons/",
+    "engine/": "../"
+  }
+}
+</script>
+
+<script type="module">
+/* ============================================================================
+ * lab-tree.html — S1 proving ground: TreeStager + TreeView over the live machine.
+ * Frame loop, boot gate, and quality wiring copied from engine-demo.html.
+ * ========================================================================== */
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+import * as boot from 'engine/boot.js';
+import { createStack } from 'engine/fx.js';
+import * as quality from 'engine/quality.js';
+import { buildMachine } from 'engine/machine/index.js';
+import { CameraDirector } from 'engine/camera-director.js';
+import * as hud from 'engine/hud.js';
+
+import { MANIFEST } from 'engine/tree/manifest.js';
+import { TreeStager } from 'engine/tree/staging.js';
+import { createTreeView } from 'engine/tree/view.js';
+
+/* ---- gate: WebGL + reduced motion ---------------------------------------- */
+const gate = boot.webglGate();
+if (!gate.ok) {
+  document.getElementById('fallbackBox').style.display = '';
+  document.getElementById('stage').style.display = 'none';
+} else {
+  main(gate).catch((err) => {
+    console.error('[lab-tree] fatal:', err);
+    document.getElementById('fallbackBox').style.display = '';
+  });
+}
+
+async function main(gate) {
+  const reducedMotion = gate.reducedMotion;
+
+  /* ---- scene / renderer / camera ----------------------------------------- */
+  const stageEl = document.getElementById('stage');
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.5, 1200);
+  const stack = createStack({ scene, camera, bloom: true, fxaa: true, logarithmicDepthBuffer: true });
+  stageEl.appendChild(stack.canvas);
+
+  const controls = new OrbitControls(camera, stack.canvas);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.maxDistance = 420;
+  controls.minDistance = 4;
+
+  /* ---- the machine -------------------------------------------------------- */
+  const machine = buildMachine(scene, { mood: 'boot' });
+
+  /* ---- camera director ---------------------------------------------------- */
+  const director = new CameraDirector({ camera, controls, reducedMotion });
+
+  /* ---- HUD ---------------------------------------------------------------- */
+  const hudroot = document.getElementById('hudroot');
+  const narration = hud.createNarration(hudroot);
+  const fpsMeter = hud.createFps(hudroot);
+  const tooltip = hud.createTooltip(hudroot);
+  const status = hud.createStatus(hudroot);
+  status.set({ chapter: 'TREE LAB', cycle: 0, flows: 0 });
+  hud.createLegend(hudroot);
+
+  /* ---- TreeStager + TreeView ---------------------------------------------- */
+  const stager = new TreeStager({
+    machine, scene, director, camera,
+    reducedMotion,
+  });
+  stager.build();
+
+  const view = createTreeView({
+    parent: hudroot,
+    stager, manifest: MANIFEST,
+    ctx: { machine, director, hud: narration },
+  });
+
+  // status chip: node · depth
+  stager.on('change', (ev) => {
+    const node = ev.node;
+    const role = node ? MANIFEST.roles[node.role] : null;
+    status.set({ chapter: node ? (role ? role.name : node.role) : 'TREE', cycle: 0, flows: 0 });
+    narration.say(node
+      ? `<b>${role ? role.name : node.role}</b> — depth ${node.meta.depth}. Click a child to go deeper, Esc to go up.`
+      : 'Click a translucent child to drill in.', 'data');
+  });
+
+  /* ---- hover / click raycast ----------------------------------------------- */
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  let hoveredId = null;
+
+  function pickAt(clientX, clientY) {
+    const r = stack.canvas.getBoundingClientRect();
+    pointer.x = ((clientX - r.left) / r.width) * 2 - 1;
+    pointer.y = -((clientY - r.top) / r.height) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+    // machine pickables + stager interior meshes
+    const allPickables = [...machine.pickables, ...stager.pickables];
+    const hits = raycaster.intersectObjects(allPickables, false);
+    if (!hits.length) return null;
+    const h = hits[0];
+    const nodeId = stager.nodeAt(h.object, h.instanceId ?? null);
+    return nodeId ? { id: nodeId, mesh: h.object, instanceId: h.instanceId ?? null } : null;
+  }
+
+  stack.canvas.addEventListener('pointermove', (e) => {
+    const hit = pickAt(e.clientX, e.clientY);
+    if (!hit) {
+      if (hoveredId) {
+        machine.setHover(null);
+        stager.setHover(null);
+        hoveredId = null;
+        tooltip.hide();
+      }
+      return;
+    }
+    if (hoveredId !== hit.id) {
+      machine.setHover(null); stager.setHover(null);
+      const meta = machine.describe(hit.id);
+      if (meta && meta.pickable) machine.setHover(hit.id);
+      else stager.setHover(hit.id);
+      hoveredId = hit.id;
+    }
+    const meta = machine.describe(hit.id);
+    const node = MANIFEST.nodeById(hit.id);
+    const role = node ? MANIFEST.roles[node.role] : null;
+    tooltip.show(e.clientX, e.clientY,
+      `${meta && meta.name ? meta.name : (role ? role.name : hit.id)} · ${meta && meta.tag ? meta.tag : (role ? role.tag : '')}`);
+  });
+  stack.canvas.addEventListener('pointerleave', () => {
+    if (hoveredId) { machine.setHover(null); stager.setHover(null); hoveredId = null; }
+    tooltip.hide();
+  });
+
+  stack.canvas.addEventListener('click', (e) => {
+    const hit = pickAt(e.clientX, e.clientY);
+    if (!hit) return;
+    const node = MANIFEST.nodeById(hit.id);
+    if (!node) return;
+    if (stager.isInteractive(hit.id)) {
+      stager.drillIn(hit.id);
+      view.show(hit.id);
+    } else {
+      // dim / ghost node: focus it if it's a child of current focus, else just show details
+      const path = MANIFEST.pathTo(hit.id);
+      stager.setFocusPath(path.map((n) => n.id));
+      view.show(hit.id);
+    }
+  });
+
+  /* ---- keyboard: Esc/↑ drillOut, ↓/Enter first child, ←/→ siblings ---------- */
+  window.addEventListener('keydown', (e) => {
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+    const focusId = stager.focusPath[stager.focusPath.length - 1];
+    const node = MANIFEST.nodeById(focusId);
+    if (!node) return;
+
+    if (e.key === 'Escape' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      stager.drillOut();
+    } else if (e.key === 'ArrowDown' || e.key === 'Enter') {
+      e.preventDefault();
+      const children = MANIFEST.childrenOf(node.id);
+      if (children.length > 0) stager.drillIn(children[0].id);
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      const sibs = MANIFEST.siblingsOf(node.id);
+      if (sibs.length < 2) return;
+      const idx = sibs.findIndex((s) => s.id === node.id);
+      const next = (idx + (e.key === 'ArrowRight' ? 1 : -1) + sibs.length) % sibs.length;
+      stager.drillIn(sibs[next].id);
+    }
+  });
+
+  /* ---- quality ladder ------------------------------------------------------ */
+  const governor = quality.attach(stack, {
+    width: innerWidth, height: innerHeight,
+    onApply: (tier) => {
+      machine.setEmissiveScale(tier.glow);
+      stager.setEmissiveScale(tier.glow);
+    },
+  });
+  hud.createQualityControls(hudroot, { governor });
+
+  /* ---- resize ---------------------------------------------------------------- */
+  addEventListener('resize', () => {
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    governor.resize(innerWidth, innerHeight);
+  });
+  governor.resize(innerWidth, innerHeight);
+
+  /* ---- the frame loop --------------------------------------------------------- */
+  let last = performance.now();
+  window.__engineStats = { frames: 0, seconds: 0, drawCalls: 0, lastFps: 0 };
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    if (!governor.shouldRender()) return;
+
+    machine.update(dt);   // advances the shared tween clock + hover/labels
+    director.update(dt);
+    stager.update(dt);    // hover pulse only (tween clock owned by machine.update)
+    fpsMeter.frame(dt, stack.info().drawCalls);
+    stack.render(dt);
+    governor.frame(dt);
+
+    const st = window.__engineStats;
+    st.frames++; st.seconds += dt; st.drawCalls = stack.info().drawCalls; st.lastFps = fpsMeter.fps;
+  }
+  requestAnimationFrame(frame);
+
+  /* ---- window hooks for shot.mjs --eval QA ------------------------------------ */
+  window.__stager = stager;
+  window.__machine = machine;
+  window.__director = director;
+  window.__stack = stack;
+  window.__view = view;
+  window.__manifest = MANIFEST;
+
+  // initial focus
+  stager.setFocusPath(['gpu']);
+  narration.say('The full die. Click a <b>GPC</b> to go deeper — or click any translucent child.', 'data');
+
+  /* ---- self-test hook (?selftest=1) -------------------------------------------- */
+  if (new URLSearchParams(location.search).has('selftest')) {
+    setTimeout(() => {
+      try {
+        const st = window.__engineStats;
+        const fps = Math.round(st.frames / Math.max(0.001, st.seconds));
+        const drawCalls = st.drawCalls;
+        const drillsOk = runSelftestDrills(stager, MANIFEST);
+        const result = { drillsOk, drawCalls, fps };
+        console.log('SELFTEST ' + (drillsOk && drawCalls < 300 ? 'PASSED' : 'FAILED') + ' ' + JSON.stringify(result));
+        window.__selftestDone = true;
+      } catch (err) {
+        console.log('SELFTEST ERROR ' + (err && err.message));
+        window.__selftestDone = true;
+      }
+    }, 5000);
+  }
+
+  return { machine, director, stager, view, governor, stack };
+}
+
+/* ============================================================================
+ * Selftest: drill root → gpc.2 → sm.2.3 → sm.2.3.part.1 → sm.2.3.part.1.fp32,
+ * assert focus states at each level, then drillOut all the way back.
+ * ========================================================================== */
+function runSelftestDrills(stager, M) {
+  const checks = [];
+  function expectState(id, wantSolidMin, wantGhostLen) {
+    const s = stager.states;
+    const ok = s.solid.includes(id)
+      && s.solid.length >= wantSolidMin
+      && s.ghost.length === wantGhostLen;
+    checks.push({ id, ok, solid: s.solid.length, ghost: s.ghost.length, dim: s.dim.length });
+    return ok;
+  }
+
+  stager.setFocusPath(['gpu']);
+  checks.push({ id: 'gpu', ok: stager.states.solid.includes('gpu'), solid: stager.states.solid.length, ghost: stager.states.ghost.length, dim: stager.states.dim.length });
+
+  stager.drillIn('gpc.2');
+  expectState('gpc.2', 2, 1);
+
+  stager.drillIn('sm.2.3');
+  expectState('sm.2.3', 20, 2);
+
+  stager.drillIn('sm.2.3.part.1');
+  expectState('sm.2.3.part.1', 8, 3);
+
+  stager.drillIn('sm.2.3.part.1.fp32');
+  expectState('sm.2.3.part.1.fp32', 1, 4);
+
+  // drill all the way back and confirm we return to the root state
+  stager.drillOut();
+  stager.drillOut();
+  stager.drillOut();
+  stager.drillOut();
+  const backOk = stager.states.solid.includes('gpu') && stager.states.ghost.length === 0;
+
+  return checks.every((c) => c.ok) && backOk;
+}
+</script>
+</body>
+</html>
