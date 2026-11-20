@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPU Explorer — Tree Nav Lab</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; font-family: system-ui, sans-serif; }
+  canvas { display: block; }
+  #labTag {
+    position: fixed; top: 10px; right: 14px; z-index: 60; pointer-events: none;
+    font: 600 11px/1.4 ui-monospace, monospace; letter-spacing: .08em;
+    color: #8fa3bf; opacity: .8;
+  }
+  #fallbackBox {
+    display: none; position: fixed; inset: 0; place-items: center; color: #e8eef7;
+    background: #07090d; text-align: center; font-size: 15px; padding: 2rem;
+  }
+</style>
+</head>
+<body>
+<div id="labTag">TREE&nbsp;NAV&nbsp;LAB&nbsp;·&nbsp;engine/dev/lab-nav.html</div>
+<div id="fallbackBox">
+  <p><b>WebGL unavailable.</b> The tree navigation lab needs a WebGL-capable browser.</p>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "/assets/vendor/three.module.min.js",
+    "three/addons/": "/assets/vendor/three/addons/",
+    "engine/": "/engine/"
+  }
+}
+</script>
+
+<script type="module">
+/* ============================================================================
+   engine/dev/lab-nav.html — proving ground for the tree navigation layer.
+
+   Real machine + real CameraDirector + real TreeNavigator (engine/tree/*),
+   driven by an INLINE STUB STAGER that implements frozen spec §11.2 exactly
+   (build/setFocusPath/drillIn/drillOut/expandTemplate/on('change')/dispose)
+   by recording calls into window.__stub and staging simple proxy boxes at
+   real machine anchor positions.
+
+   The tree: gpu (die.center) → gpc0..7 → [raster.g, sm.g.0..5] → leaves.
+   ========================================================================== */
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+import * as boot from 'engine/boot.js';
+import { PALETTE } from 'engine/palette.js';
+import { createStack } from 'engine/fx.js';
+import * as quality from 'engine/quality.js';
+import { buildMachine } from 'engine/machine/index.js';
+import { CameraDirector } from 'engine/camera-director.js';
+import * as hud from 'engine/hud.js';
+import { TreeNavigator } from 'engine/tree/navigation.js';
+import { DepthScroll } from 'engine/tree/scroll.js';
+
+const gate = boot.webglGate();
+if (!gate.ok) {
+  document.getElementById('fallbackBox').style.display = 'grid';
+} else {
+  main(gate).catch((err) => {
+    console.error('[lab-nav] fatal:', err);
+    document.getElementById('fallbackBox').style.display = 'grid';
+  });
+}
+
+async function main(gate) {
+  const reducedMotion = gate.reducedMotion;
+  document.body.style.background = PALETTE.bg;
+  hud.inject();
+
+  /* ---- scene / renderer / camera ----------------------------------------- */
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.5, 1200);
+  const stack = createStack({ scene, camera, bloom: true, fxaa: true });
+  document.body.appendChild(stack.canvas);
+
+  // OrbitControls FIRST: its wheel listener must be older than the
+  // navigator's gate so free-mode dolly survives (see navigation.js attach).
+  const controls = new OrbitControls(camera, stack.canvas);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.maxDistance = 420;
+  controls.minDistance = 4;
+
+  /* ---- the real machine ---------------------------------------------------- */
+  const machine = buildMachine(scene, { mood: 'boot' });
+  scene.updateMatrixWorld(true); // anchor world positions valid before any fly
+
+  /* ---- camera director: dummy 2-shot timeline (tree never scrubs it) -------- */
+  const director = new CameraDirector({ camera, controls, reducedMotion });
+  director.setShots([
+    { id: 'dummy-a', position: [95, 78, 175], target: [0, 0, 0], fov: 42, hold: 1 },
+    { id: 'dummy-b', position: [0, 90, 140], target: [0, 0, 0], fov: 42, hold: 1 },
+  ]);
+  director.setProgress(0); // the tree drives the camera via flyToAnchor only
+
+  const narration = hud.createNarration(document.body);
+
+  /* ---- LAB TREE: gpu → gpc0..7 → [raster.g, sm.g.0..5] over real anchors ---- */
+  const GPCS = Array.from({ length: 8 }, (_, i) => `gpc${i}`);
+  const labTree = {
+    rootId: 'gpu',
+    childrenOf(id) {
+      if (id === 'gpu') return GPCS.slice();
+      const m = /^gpc(\d)$/.exec(id);
+      if (m) return [`raster.${m[1]}`, ...Array.from({ length: 6 }, (_, s) => `sm.${m[1]}.${s}`)];
+      return [];
+    },
+    parentOf(id) {
+      if (id === 'gpu') return null;
+      if (/^gpc\d$/.test(id)) return 'gpu';
+      const m = /^(?:raster|sm)\.(\d+)/.exec(id);
+      return m ? `gpc${m[1]}` : null;
+    },
+    pathTo(id) {
+      if (id === 'gpu') return ['gpu'];
+      if (/^gpc\d$/.test(id)) return ['gpu', id];
+      const m = /^(?:raster|sm)\.(\d+)/.exec(id);
+      if (m) return ['gpu', `gpc${m[1]}`, id];
+      return null; // unknown node: navigator guards reject it
+    },
+    anchorOf(id) { return id === 'gpu' ? 'die.center' : id; },
+    metaOf(id) {
+      if (id === 'gpu') return { label: 'GPU', sem: 'compute' };
+      const d = machine.describe(id);
+      if (!d) return null;
+      return { label: String(d.name).split('—')[0].trim(), sem: d.sem };
+    },
+  };
+
+  /* ---- INLINE STUB STAGER (frozen §11.2) ------------------------------------
+     Records every call into window.__stub and stages proxy boxes:
+     solid green = focus · faint ink = ancestors · dim cyan = siblings.     */
+  window.__stub = {
+    calls: [], path: [], states: null,
+    counts: { build: 0, setFocusPath: 0, drillIn: 0, drillOut: 0, expandTemplate: 0 },
+  };
+
+  class StubStager {
+    constructor({ machine, scene, tree }) {
+      this.machine = machine;
+      this.scene = scene;
+      this.tree = tree;
+      this._path = [];
+      this._boxes = new Map();
+      this._group = new THREE.Group();
+      this._group.name = 'stub-stager';
+      scene.add(this._group);
+      this._cbs = new Set();
+    }
+    build() {
+      window.__stub.counts.build++;
+      window.__stub.calls.push({ op: 'build', arg: null });
+    }
+    setFocusPath(path) {
+      window.__stub.counts.setFocusPath++;
+      window.__stub.calls.push({ op: 'setFocusPath', arg: (path || []).slice() });
+      this._path = (path || []).slice();
+      this._apply();
+      this._emit();
+    }
+    drillIn(nodeId) {
+      window.__stub.counts.drillIn++;
+      window.__stub.calls.push({ op: 'drillIn', arg: nodeId });
+      const p = this.tree.pathTo(nodeId);
+      const prefixOk = p && p.length === this._path.length + 1
+        && p.slice(0, -1).join('/') === this._path.join('/');
+      this._path = (prefixOk || p) ? p.slice() : this._path.concat([nodeId]);
+      this._apply();
+      this._emit();
+    }
+    drillOut() {
+      window.__stub.counts.drillOut++;
+      window.__stub.calls.push({ op: 'drillOut', arg: null });
+      if (this._path.length > 1) this._path = this._path.slice(0, -1);
+      this._apply();
+      this._emit();
+    }
+    expandTemplate(smNodeId) {
+      window.__stub.counts.expandTemplate++;
+      window.__stub.calls.push({ op: 'expandTemplate', arg: smNodeId });
+    }
+    on(ev, cb) {
+      if (ev === 'change' && typeof cb === 'function') this._cbs.add(cb);
+      return () => this._cbs.delete(cb);
+    }
+    dispose() {
+      this._cbs.clear();
+      this.scene.remove(this._group);
+    }
+    pickables() { return Array.from(this._boxes.values()); }
+    _states() {
+      const focus = this._path[this._path.length - 1] || null;
+      const ghost = this._path.slice(0, -1);
+      const parent = focus ? this.tree.parentOf(focus) : null;
+      const dim = parent ? this.tree.childrenOf(parent).filter((id) => id !== focus) : [];
+      return { ghost, dim, solid: focus ? [focus] : [] };
+    }
+    _emit() {
+      const states = this._states();
+      const payload = {
+        path: this._path.slice(),
+        node: this._path[this._path.length - 1] || null,
+        states: { ghost: states.ghost.slice(), dim: states.dim.slice(), solid: states.solid.slice() },
+      };
+      for (const cb of this._cbs) cb(payload);
+    }
+    _box(id) {
+      let b = this._boxes.get(id);
+      if (!b) {
+        b = new THREE.Mesh(
+          new THREE.BoxGeometry(2.6, 2.6, 2.6),
+          new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 }),
+        );
+        b.userData.componentId = id;
+        b.name = 'stub:' + id;
+        this.machine.anchorWorld(this.tree.anchorOf(id), b.position);
+        this._group.add(b);
+        this._boxes.set(id, b);
+      }
+      return b;
+    }
+    _apply() {
+      const s = this._states();
+      const live = new Set([...s.ghost, ...s.dim, ...s.solid]);
+      for (const [id, b] of this._boxes) b.visible = live.has(id);
+      for (const id of s.solid) {
+        const b = this._box(id);
+        b.material.color.set(PALETTE.green); b.material.opacity = 0.9; b.scale.setScalar(1);
+      }
+      for (const id of s.ghost) {
+        const b = this._box(id);
+        b.material.color.set(PALETTE.ink); b.material.opacity = 0.07; b.scale.setScalar(1.8);
+      }
+      for (const id of s.dim) {
+        const b = this._box(id);
+        b.material.color.set(PALETTE.cyan); b.material.opacity = 0.25; b.scale.setScalar(0.85);
+      }
+      window.__stub.path = this._path.slice();
+      window.__stub.states = {
+        ghost: s.ghost.slice(), dim: s.dim.slice(), solid: s.solid.slice(),
+      };
+    }
+  }
+
+  const stub = new StubStager({ machine, scene, tree: labTree });
+  stub.build();
+
+  /* ---- pick: raycast machine.pickables + stub boxes ------------------------ */
+  const raycaster = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  function pickAt(clientX, clientY) {
+    ndc.set((clientX / innerWidth) * 2 - 1, -(clientY / innerHeight) * 2 + 1);
+    raycaster.setFromCamera(ndc, camera);
+    const hits = raycaster.intersectObjects(stub.pickables().concat(machine.pickables), false);
+    for (const h of hits) {
+      const id = h.object.userData && h.object.userData.componentId;
+      if (id) return id;
+    }
+    return null;
+  }
+
+  /* ---- the real navigator over the stub stager ----------------------------- */
+  const nav = new TreeNavigator({
+    stager: stub,
+    director,
+    machine,
+    tree: labTree,
+    hud: narration,
+    reducedMotion,
+    pick: pickAt,
+  });
+  nav.attach(stack.canvas);
+  window.__nav = nav;
+
+  narration.say(
+    'Tree Nav Lab — <b>scroll</b> to descend/ascend, <b>←/→</b> or <b>shift+scroll</b> to orbit siblings, <b>drag</b> to break away.',
+    'control',
+  );
+
+  /* ---- spring metrics: an unwired spare DepthScroll, step +1 ---------------- */
+  const metricsScroll = new DepthScroll({ min: 0, max: 10 });
+  const metrics = { running: false, t90Ms: null, settleMs: null, overshoot: 0, samples: 0, elapsedMs: 0 };
+  window.__springMetrics = metrics;
+  function startMetrics() {
+    metricsScroll.resync(0);
+    metrics.running = true;
+    metrics.t90Ms = null; metrics.settleMs = null;
+    metrics.overshoot = 0; metrics.samples = 0; metrics.elapsedMs = 0;
+    metricsScroll.feed(500); // step: target 0 → 1
+  }
+  setTimeout(startMetrics, 400); // after the init flight settles
+
+  /* ---- quality ladder + frame loop ------------------------------------------ */
+  const governor = quality.attach(stack, {
+    width: innerWidth, height: innerHeight,
+    onApply: (tier) => machine.setEmissiveScale(tier.glow),
+  });
+  addEventListener('resize', () => {
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    governor.resize(innerWidth, innerHeight);
+  });
+
+  window.__engineStats = { frames: 0, seconds: 0, drawCalls: 0, lastFps: 0 };
+  let last = performance.now();
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    if (!governor.shouldRender()) return; // hidden tab: pause entirely
+
+    machine.update(dt);   // shared tween clock + hover/labels
+    director.update(dt);  // flights, ambient drift, free-mode controls
+    nav.update(dt);       // depth spring + crossing machine
+
+    if (metrics.running) {
+      metricsScroll.update(dt);
+      const x = metricsScroll.getDepth();
+      metrics.elapsedMs += dt * 1000;
+      metrics.samples++;
+      metrics.overshoot = Math.max(metrics.overshoot, x - 1);
+      if (metrics.t90Ms === null && x >= 0.9) metrics.t90Ms = metrics.elapsedMs;
+      if (metrics.settleMs === null && metricsScroll.isSettled()) {
+        metrics.settleMs = metrics.elapsedMs;
+        metrics.running = false;
+      }
+    }
+
+    stack.render(dt);
+    governor.frame(dt);
+
+    const st = window.__engineStats;
+    st.frames++; st.seconds += dt;
+    st.drawCalls = stack.info().drawCalls;
+    st.lastFps = st.frames / Math.max(st.seconds, 1e-6);
+  }
+  requestAnimationFrame(frame);
+
+  /* ---- selftest ------------------------------------------------------------- */
+  if (new URLSearchParams(location.search).get('selftest') === '1') {
+    runSelftest().catch((err) => {
+      console.log('SELFTEST FAILED ' + ((err && err.message) ? err.message : String(err)));
+      window.__selftestDone = true;
+    });
+  }
+
+  async function runSelftest() {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    await sleep(1400); // init flight + first frames
+
+    const s = window.__stub;
+    const n = window.__nav;
+    const wheel = (deltaY, opts = {}) => stack.canvas.dispatchEvent(
+      new WheelEvent('wheel', Object.assign({ deltaY, cancelable: true, bubbles: true }, opts)));
+    const press = (key) => window.dispatchEvent(
+      new KeyboardEvent('keydown', { key, cancelable: true, bubbles: true }));
+
+    // 1. keyboard: ArrowDown drills the primary child
+    const inBefore = s.counts.drillIn;
+    press('ArrowDown');
+    await sleep(500);
+    let keyNavOk = s.counts.drillIn === inBefore + 1;
+
+    // 2. breadcrumb: DOM segments match the focus path (len*2-1 children incl. separators)
+    const crumb = document.querySelector('.gpu-nav-crumb');
+    const breadcrumbOk = !!crumb && crumb.children.length === n.getPath().length * 2 - 1;
+
+    // 3. orbit: shift-wheel moves the sibling rail and snaps to a NEW sibling
+    const railBefore = n.getRail().pos;
+    const focusBefore = n.getFocus().id;
+    const dir = railBefore >= 4 ? -1 : 1; // move away from whichever end we're near
+    for (let i = 0; i < 3; i++) wheel(120 * dir, { shiftKey: true });
+    await sleep(700); // 150ms snap timer + 280ms ease
+    const railAfter = n.getRail().pos;
+    const orbitOk = railAfter !== railBefore
+      && n.getPath().length === 2
+      && n.getFocus().id !== focusBefore;
+
+    // 4. scrub both ways on real wheel events
+    const inB = s.counts.drillIn, outB = s.counts.drillOut;
+    wheel(600);
+    await sleep(600);
+    const downOk = s.counts.drillIn > inB;
+    wheel(-600);
+    await sleep(600);
+    const upOk = s.counts.drillOut > outB;
+    const scrubBothWays = downOk && upOk;
+
+    // 5. keyboard: Escape ascends
+    const outB2 = s.counts.drillOut;
+    press('Escape');
+    await sleep(150);
+    keyNavOk = keyNavOk && s.counts.drillOut > outB2;
+
+    // 6. reversal: hard reverse flips the spring within one update (spare scroll)
+    const sp = new DepthScroll({ min: -10, max: 10 });
+    sp.feed(600);
+    for (let i = 0; i < 5; i++) sp.update(1 / 60);
+    const x0 = sp.getDepth();
+    sp.feed(-1200);
+    sp.update(1 / 60);
+    const reversalOk = sp.getDepth() < x0 && sp.getVelocity() <= 0;
+
+    const result = { keyNavOk, scrubBothWays, reversalOk, breadcrumbOk, orbitOk };
+    if (Object.values(result).every(Boolean)) {
+      console.log('SELFTEST PASSED ' + JSON.stringify(result));
+    } else {
+      console.log('SELFTEST FAILED ' + JSON.stringify(result));
+    }
+    window.__selftestDone = true;
+  }
+}
+</script>
+</body>
+</html>
