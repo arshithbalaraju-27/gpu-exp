@@ -346,7 +346,9 @@ async function main(gate) {
   /* ---- selftest ------------------------------------------------------------- */
   if (new URLSearchParams(location.search).get('selftest') === '1') {
     runSelftest().catch((err) => {
-      console.log('SELFTEST FAILED ' + ((err && err.message) ? err.message : String(err)));
+      const line = 'SELFTEST FAILED ' + ((err && err.message) ? err.message : String(err));
+      window.__selftestLog = line;
+      console.log(line);
       window.__selftestDone = true;
     });
   }
@@ -409,11 +411,11 @@ async function main(gate) {
     const reversalOk = sp.getDepth() < x0 && sp.getVelocity() <= 0;
 
     const result = { keyNavOk, scrubBothWays, reversalOk, breadcrumbOk, orbitOk };
-    if (Object.values(result).every(Boolean)) {
-      console.log('SELFTEST PASSED ' + JSON.stringify(result));
-    } else {
-      console.log('SELFTEST FAILED ' + JSON.stringify(result));
-    }
+    const passed = Object.values(result).every(Boolean);
+    const line = (passed ? 'SELFTEST PASSED ' : 'SELFTEST FAILED ') + JSON.stringify(result);
+    window.__selftestResult = result;
+    window.__selftestLog = line; // exact console line, readable by the QA harness
+    console.log(line);
     window.__selftestDone = true;
   }
 }
