@@ -101,6 +101,30 @@ test('core: scanComponents wires [data-td] elements through the registry', () =>
   clearComponents();
 });
 
+test('core: ctx.onMotionPref actually subscribes through the real page (regression)', () => {
+  clearComponents();
+  let ctx = null;
+  registerComponent('x.motion', (_el, c) => { ctx = c; });
+  const el = stubEl({ 'data-td': 'x.motion' });
+  const root = { querySelectorAll: () => [el] };
+
+  const page = initPage({ reducedMotion: true });
+  page.scanComponents(root);
+  assert.ok(ctx, 'component initializer ran and captured ctx');
+
+  // Regression: makeComponentCtx forwards to initPage's *internal* page
+  // object, which must carry onMotionPref — the glossary stream hit this as
+  // a live TypeError (page.onMotionPref is not a function) because only the
+  // returned PageHandle had the method.
+  const calls = [];
+  const off = ctx.onMotionPref((r) => calls.push(r));
+  assert.equal(typeof off, 'function');
+  assert.deepEqual(calls, [true]); // fires immediately with the pinned pref
+  off();
+  page.dispose();
+  clearComponents();
+});
+
 test('core: scanComponents returns [] without a DOM root', () => {
   const page = initPage();
   assert.deepEqual(page.scanComponents(), []);

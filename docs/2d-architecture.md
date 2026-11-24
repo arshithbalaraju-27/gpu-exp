@@ -1,16 +1,19 @@
 # GPU Explorer — 2D Chapter Architecture Spec
 
-**Status:** v1, SP2-authored. This is the contract every 2D chapter stream builds against.
+**Status:** v1.1, SP2-authored. This is the contract every 2D chapter stream builds against.
 Interfaces pinned in §4 and §5 are frozen; streams build to them. Re-read after any compaction.
+The required visual-design source is now committed: **`docs/2d-visual-playbook.md`
+at `df500fe` (v1)**. §6 also incorporates **`docs/content-bloat-audit.md` (`7a9c7fb`)**.
 
 Honors `docs/rebuild-prompt-v3.md` (content, determinism, colors, offline rules),
 `docs/engine-api.md` (existing engine), `docs/content-audit.md` + `docs/content-fixes.json`
 (the 43 corrections are law), and `docs/tree-experience-spec.md` (deep-link format,
 manifest node IDs, motion vocabulary discipline).
 
-**PENDING:** `docs/2d-visual-playbook.md` (SP1 research, session `ses_df38e4b4ffe267c0cbb`)
-has not landed yet. §12 (Open Decisions) marks integration points; this spec proceeds with
-sensible defaults and will be reconciled when the playbook arrives. **Never fabricate its content.**
+**Required companion:** `docs/2d-visual-playbook.md` is the required, source-cited design
+input. §3.8 records the concrete rendering reconciliation; its seven dispatch principles are
+included verbatim in every chapter-worker brief. **Never fabricate citations** — the playbook
+notes that Ciechanowski's verified reference for this work is "Moon", not CPU/oscilloscope/rocket.
 
 ---
 
@@ -190,6 +193,56 @@ running animations cut to their end state immediately.
 - Touch targets ≥44×44px. Transport buttons enlarge to `48px` height.
 - No hover-dependent interactions — every hover state has a tap equivalent.
 - Tested at 390px width (iPhone 14 Pro) and 1280px width (desktop).
+
+### 3.8 Playbook reconciliation (`df500fe`, binding)
+
+The committed `docs/2d-visual-playbook.md` confirms and refines the defaults in this spec:
+
+- **No load-time motion:** the hero is static on load; only a scroll-triggered M1 reveal (fade
+  plus at most 24px of travel) may run. Play/Step/scrub state must never inject a running
+  animation before the learner asks for it.
+- **One play-loop per idea, then compare tallies:** `transaction-merge` uses grey ghost bars
+  for fetched-but-unused bytes plus the live 1/2/4/32 + util% tally; `warp-strip` and
+  `cycle-counter` pair live state with totals; `matrix-phase-player` retains phase tallies
+  and persistent chips. The scrubber is the matmul flagship's primary control; Step remains
+  one engine tick and every Play-reachable state is Step-reachable.
+- **Small movers retain evidence:** arrows and persistent end markers mark travel; ghost
+  bars/lanes record completed states. No packet may vanish past a viewBox with no trace.
+- **Local containment at ≤720px:** wrap, scale, or locally scroll dense grids before permitting
+  `overflow:auto` on a segment/code fallback. Never hide whole-page overflow with a global
+  `overflow-x:hidden` rule. Document `scrollWidth > innerWidth` is a rendering defect.
+- **Content before component labels:** chapter labels use a local teal role accent and reduced
+  letterspacing, not a distracting gradient. Display/prose/mono follows the existing §3.2
+  pairing (Barlow Condensed 600/800, system-ui, mono data/numerals).
+- **Real verification:** any changed pattern receives a 1280px and 390px before/after read;
+  interactions require reduced-motion and keyboard evidence too. This is not satisfied by a
+  headless HTTP 200 or a test count alone.
+
+### 3.9 Annotation channels, unresolved channel bindings
+
+The §5 component names remain `annotated-code` and `code-fragment`. That binding is not an
+invitation to mint a thirteenth component: **LMB** (a lift/morph border treatment around the
+active pointer target) and **RevealMorph** (a shaped crossfade grouping source and explanation)
+are permitted implementations of M3 state-morph inside `annotated-code`, never additional
+motion verbs or mandatory chrome. They are appropriate only when the selected source span and
+explanation have a genuine grouping relationship; the default remains simultaneous
+source+explanation ink with no surrounding presentation-cost animation.
+
+The `code-fragment` active-focus mode is **`stage:border`**: use a border to communicate a real
+selected/scale-confidence state, with text and `aria-pressed`/equivalent state, not a border
+just to make a token look clickable. Color never carries a category alone.
+
+Annotation color roles are distinct: **memory/data = cyan; compute/FMA = green;
+indexing/identity = amber**. `c-idx` is the indexing annotation class (not a black-ink default);
+`c-mem` is cyan; `c-fma` is green. Reuse these existing role classes in `annotated-code`
+without filling the background. The active source outline is `1px`; inactive text in the local
+annotation family has `300` weight; selected source remains visibly semantic ink, never
+transparent to ink below `.25` opacity or `.35` ink mix. White/bright ink must not sit on more
+than ~20% accent fill. The outline may not shift the code layout. The explanation appears
+simultaneously; color is provisional grouping until architecture, not an invitation to replace
+a correct data trace with unrelated emphasis. Tree/SVG semantic classes follow this discipline
+too, but sibling-visible data flows retain their existing trace colors rather than adopting
+annotation emphasis.
 
 ---
 
@@ -640,6 +693,46 @@ Registers ~1 cycle → shared/L1 ~30 → L2 ~200–250 → DRAM ~500–600. Ever
 this ladder consistently. Shared-memory latency is ~30 (not ~20 or ~10×); the shared-vs-DRAM
 ratio is ~16–20×.
 
+### 6.5 Content bloat budgets and concept ownership (BINDING — audit ses_df3844cd3ffem6NUjseBDgtJVM)
+
+See `docs/content-bloat-audit.md`. The site carries ~22k words of page content; 15–20% is
+cuttable cross-page restatement. These budgets are design requirements, not optional polish.
+
+#### 6.5.1 Word budgets (per element)
+
+| Element | Budget |
+|---|---|
+| Hero lead | ≤60 words, on-task (not marketing) |
+| Section lead | ≤50 words |
+| Annotation/card primary body | ≤40 words |
+| Stat caption | ≤15 words |
+| Tooltip | ≤25 words |
+| Click-through secondary (term x-detail, encyclopedia entry) | ≤80 words, sourced verbatim from engine/data |
+| Progressive "go deeper"/"why designed this way" fold | ≤120 words |
+
+Enforce via **per-section-ID word-ceiling guard tests** in `tests/two-d-*.test.js` — measured
+at build/test time, not by eyeballing. Where prose is injected from `engine/data` at runtime,
+the test asserts against the content-module strings the page renders.
+
+#### 6.5.2 Concept ownership (one canonical home; others callback + deep link)
+
+| Concept | Canonical owner | Other pages |
+|---|---|---|
+| **Warp=32 + hardware slicing** | execution.html | chip/label + link (software's forward-pointer is the model; index/memory/glossary reduce to callback) |
+| **Register file / occupancy / latency hiding** | hardware.html (tree side) | execution keeps ONE linking card (not two restatements); matmul keeps only the tiling-residency consequence; memory spills local only |
+| **Host/device two memories + five-beat + PCIe tax** | software.html | index journey + tree narration keep visual/role; matmul's launch setup links back |
+| **2N³→2N³/T derivation** | memory.html | matmul owns payoff TABLE only (callback ≤80w: "Tiling buys a factor of T… derivation: memory page →"); pinned numbers stay verbatim |
+| **Coalescing** | memory.html#coalescing | hardware/matmul/index use chip labels + deep link; keep the simulators |
+| **Grid limits (512 era / 1024 modern)** | software.html configurator | execution/hardware/glossary crosslink rather than restate |
+
+Rules:
+1. Only ONE narrative owns the deep WHY for a concept; elsewhere: one-sentence callback + deep link.
+2. The deep silicon WHY lives in the tree narrative — 2D chapters link to it ("See it on silicon →")
+   rather than retelling silicon tradeoffs.
+3. Source all narrative from `engine/data` verbatim; **DELETE inline prose copies** during the
+   rebuild; do NOT add new wrapper-prose restating panel content.
+4. Do not thin essential teaching blindly — cut restatement, not instruction.
+
 ---
 
 ## 7. Deep-link contract with the tree
@@ -907,15 +1000,18 @@ If any answer is "I don't know" or "it's decorative," the component does not ren
 
 ---
 
-## 12. Open decisions (autonomous — proceed with defaults)
+## 12. Reconciliation and resolved defaults
 
-### 12.1 PENDING: SP1 visual playbook
+### 12.1 Playbook implementation follow-through (open: W-P rendering queue)
 
-`docs/2d-visual-playbook.md` (session `ses_df38e4b4ffe267c0cbb`) has not landed. When it does:
-- Reconcile the global design language (§3) against SP1's recommendations.
-- Adjust running streams via follow-up `opencode run --session <id>` prompts if it contradicts defaults.
-- This spec's defaults (Barlow Condensed, palette law, 4 motion primitives, IntersectionObserver
-  reveals, click-driven interactives) are sensible and proceed now.
+`docs/2d-visual-playbook.md` is committed (`df500fe`). §3.8–3.9 are the implementation
+contract. W-P is a bounded renderer-repair stream for manager-discovered defects in merged
+pages; it owns `docs/visual-repair-w-p.md` plus narrowly scoped CSS and must provide real
+browser/click/overflow evidence. Identity-for-category styling (amber `c-idx`, active border
+state, 300-weight annotation family, ≥50% inactive outline) still needs a measured pass across
+chapter implementations; it must not be used to replace or recolor semantically correct SVG
+data flows. Remaining unfinished work is recorded by section selectors, not an empty "playbook
+pending" blocker.
 
 ### 12.2 Resolved defaults (proceeding with these)
 

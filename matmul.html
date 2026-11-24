@@ -1,1150 +1,420 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>The Grand Finale — Tiled Matrix Multiplication · GPU Explorer</title>
-<meta name="description" content="An interactive, step-by-step walkthrough of the tiled matrix multiplication kernel: shared-memory tiles, barriers, FMAs and the 2N³ → 2N³/T traffic win.">
-<link rel="stylesheet" href="assets/style.css">
-<style>
-  /* ---------- kernel code: clickable regions ---------- */
-  pre.mm-code { font-size: 13px; }
-  .kx { cursor: pointer; border-bottom: 1px dashed rgba(143,160,181,.45); border-radius: 4px; display: inline; transition: background .12s; }
-  .kx:hover { background: rgba(255,255,255,.055); }
-  .kx.c-mem  { color: #9fe8ff; }
-  .kx.c-bar  { color: #ff9ec8; }
-  .kx.c-fma  { color: #cfe9a8; }
-  .kx.c-idx  { color: #d7e3f4; }
-  .kx.sel { outline: 1px solid var(--line); background: rgba(255,255,255,.06); }
-  .kx.c-mem.sel { background: rgba(53,208,255,.13); outline-color: rgba(53,208,255,.55); }
-  .kx.c-bar.sel { background: rgba(255,77,158,.13); outline-color: rgba(255,77,158,.55); }
-  .kx.c-fma.sel { background: rgba(118,185,0,.13); outline-color: rgba(118,185,0,.55); }
-  .kx.c-idx.sel { background: rgba(255,255,255,.08); outline-color: #5b6b80; }
-  .kx-panel { min-height: 180px; }
-  .kx-panel h3 { color: #fff; }
-  .cmt { color: #5b6b80; }
-
-  /* ---------- simulator layout ---------- */
-  .mm-layout { display: flex; gap: 14px; flex-wrap: wrap; }
-  .mm-left { flex: 0 0 242px; display: flex; flex-direction: column; gap: 12px; }
-  .mm-main { flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
-  .mm-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
-  .mm-ptitle { font-size: 10.5px; text-transform: uppercase; letter-spacing: .09em; color: var(--muted); margin: 0 0 8px; font-weight: 800; }
-  .mm-cap { font-size: 11px; color: var(--faint); margin: 8px 0 0; line-height: 1.45; }
-
-  .mm-views { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-  .mv { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 9px; }
-  .mv .mv-title { font-size: 10px; color: var(--muted); font-family: var(--mono); margin-bottom: 6px; white-space: nowrap; }
-  .mvarr { color: var(--faint); font-size: 15px; padding: 0 1px; user-select: none; text-align: center; }
-  .mvarr.g { color: var(--green); font-weight: 800; }
-
-  .mgrid { display: grid; grid-template-columns: repeat(10, 16px); grid-auto-rows: 13px; gap: 2px; }
-  .mc {
-    width: 16px; height: 13px; font-size: 7.5px; line-height: 12px; text-align: center;
-    font-family: var(--mono); letter-spacing: -.2px;
-    background: #0d1420; border: 1px solid #223146; border-radius: 3px;
-    color: #b9c8dc; overflow: hidden; padding: 0; flex: none;
-  }
-  .mc.fresh { background: rgba(53,208,255,.14); border-color: rgba(53,208,255,.45); color: #d9f4ff; }
-  .mc.stale { opacity: .32; }
-  .mc.empty { border-style: dashed; color: transparent; }
-  .mc.focus { outline: 1.5px solid var(--cyan); outline-offset: -1px; position: relative; z-index: 2; }
-  .mc.src { background: var(--cyan); color: #04202b; box-shadow: 0 0 8px rgba(53,208,255,.7); font-weight: 700; }
-  .mc.rowhl, .mc.colhl { background: rgba(118,185,0,.17); border-color: rgba(118,185,0,.4); color: #dfffb0; }
-  .mc.kpair { background: var(--green); border-color: var(--green); color: #071008; font-weight: 700; box-shadow: 0 0 8px rgba(118,185,0,.7); }
-  .mc.done { background: var(--green); border-color: var(--green); box-shadow: 0 0 10px rgba(118,185,0,.6); }
-
-  .bgrid { display: grid; grid-template-columns: repeat(10, 17px); grid-auto-rows: 14px; gap: 2px; }
-  .bc {
-    width: 17px; height: 14px; font-size: 9px; line-height: 13px; text-align: center;
-    background: #101823; border: 1px solid #223146; border-radius: 3px;
-    color: var(--green); cursor: pointer; padding: 0; overflow: hidden; flex: none;
-    transition: border-color .12s;
-  }
-  .bc:hover { border-color: #3a5a78; }
-  .bc.sel { background: rgba(53,208,255,.3); border-color: var(--cyan); box-shadow: 0 0 8px rgba(53,208,255,.35); }
-  .bc.retired { background: rgba(118,185,0,.28); border-color: var(--green); }
-
-  .tgrid { display: grid; grid-template-columns: repeat(10, 17px); grid-auto-rows: 14px; gap: 2px; }
-  .tc {
-    width: 17px; height: 14px; background: #101823; border: 1px solid #223146;
-    border-radius: 3px; cursor: pointer; padding: 0; flex: none; transition: border-color .12s;
-  }
-  .tc:hover { border-color: #3a5a78; }
-  .tc.w1 { background: rgba(255,255,255,.03); }
-  .tc.w2 { background: rgba(255,255,255,.06); }
-  .tc.w3 { background: rgba(255,255,255,.09); }
-  .tc.focus { outline: 1.5px solid var(--cyan); outline-offset: -1px; background: rgba(53,208,255,.25); }
-
-  @keyframes mmbarrier { 0% { box-shadow: 0 0 0 0 rgba(255,77,158,.55); border-color: var(--magenta); } 100% { box-shadow: 0 0 0 16px rgba(255,77,158,0); } }
-  .mm-thpanel.barrier { animation: mmbarrier .7s ease-out 2; border-color: var(--magenta); }
-  @keyframes mmloading { 0% { box-shadow: 0 0 0 0 rgba(53,208,255,.5); border-color: var(--cyan); } 100% { box-shadow: 0 0 0 14px rgba(53,208,255,0); } }
-  .mm-thpanel.loading { animation: mmloading .55s ease-out; border-color: var(--cyan); }
-  @keyframes mmwrote { 0% { box-shadow: 0 0 0 0 rgba(118,185,0,.6); border-color: var(--green); } 100% { box-shadow: 0 0 0 16px rgba(118,185,0,0); } }
-  .mm-cpanel.wrote { animation: mmwrote .8s ease-out 2; border-color: var(--green); }
-
-  .packet {
-    position: absolute; width: 10px; height: 10px; border-radius: 50%;
-    background: var(--cyan); box-shadow: 0 0 10px rgba(53,208,255,.9);
-    pointer-events: none; z-index: 40;
-  }
-
-  /* ---------- accumulator / meters ---------- */
-  .mm-formula { font-family: var(--mono); font-size: 12.5px; color: var(--muted); margin: 2px 0 6px; white-space: nowrap; overflow-x: auto; }
-  .mm-cval-big { font-family: var(--mono); font-size: 21px; font-weight: 800; color: var(--green); margin-bottom: 10px; }
-  .pchiprow { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; margin: 6px 0 10px; }
-  .plab { font-size: 10.5px; color: var(--faint); text-transform: uppercase; letter-spacing: .07em; font-weight: 700; margin-right: 4px; }
-  .pchip { font-family: var(--mono); font-size: 10px; padding: 2px 6px; border-radius: 6px; border: 1px solid var(--line); color: var(--faint); }
-  .pchip.done { color: #dfffb0; border-color: rgba(118,185,0,.4); background: rgba(118,185,0,.08); }
-  .pchip.cur { color: #071008; background: var(--green); border-color: var(--green); font-weight: 800; }
-  .phchip { font-family: var(--mono); font-size: 10px; padding: 1px 6px; border-radius: 6px; border: 1px solid var(--line); color: var(--faint); }
-  .phchip.done { color: #9fe8ff; border-color: rgba(53,208,255,.4); }
-  .phchip.cur { color: #071008; background: var(--cyan); border-color: var(--cyan); font-weight: 800; }
-
-  .trow { display: flex; align-items: center; gap: 8px; margin: 5px 0; font-size: 11.5px; }
-  .tlab { width: 86px; flex: none; color: var(--muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; font-weight: 700; }
-  .tbar { flex: 1; height: 10px; background: #0d1420; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; min-width: 90px; }
-  .tbar i { display: block; height: 100%; width: 0; }
-  .tbar.red i { background: var(--red); width: 100%; }
-  .tbar.green i { background: var(--green); transition: width .25s; }
-  .tnum { flex: none; font-family: var(--mono); font-size: 11px; min-width: 128px; }
-  .tnum em { color: var(--faint); font-style: normal; font-size: 10px; }
-
-  .crow { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; padding: 3px 0; border-bottom: 1px dashed var(--line-soft); flex-wrap: wrap; }
-  .crow:last-child { border-bottom: none; }
-  .crow b { font-family: var(--mono); font-weight: 700; }
-  .crow .lab { color: var(--muted); }
-
-  .mm-vars {
-    padding: 9px 18px; border-top: 1px solid var(--line); font-family: var(--mono);
-    font-size: 12px; color: var(--cyan); background: rgba(0,0,0,.3);
-    white-space: nowrap; overflow-x: auto;
-  }
-  .mm-vars b { color: #fff; }
-  .mm-accgrid { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-start; }
-  .mm-accgrid > .mm-panel { flex: 1 1 300px; }
-  .mm-cwrap { flex: 0 0 auto; }
-  #mm-cview { grid-template-columns: repeat(10, 15px); grid-auto-rows: 12px; }
-  #mm-cview .mc { width: 15px; height: 12px; line-height: 11px; }
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MatMul — GPU Explorer</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="assets/two-d/styles.css">
+  <link rel="stylesheet" href="assets/two-d/matmul.css">
 </head>
-<body>
-<div class="wrap">
+<body data-td-page="matmul">
 
-  <!-- ============ HERO ============ -->
-  <div class="hero">
-    <p class="eyebrow">Case study</p>
-    <h1>Everything you learned, in one kernel</h1>
-    <p class="lead">
-      The grand finale: <strong>C = A×B</strong> for 100×100 matrices — this site's running example,
-      one last time, from CUDA source down to silicon. The kernel is launched as a <strong>10×10 grid of
-      blocks</strong>; every block holds <strong>10×10 = 100 threads</strong> and owns a 10×10 tile of C, so
-      <strong>TILE_WIDTH = 10</strong> and each thread computes exactly <strong>ONE</strong> output element
-      C[row][col]. Ten phases of <span class="term" data-tip="Cooperative loading: all 100 threads move one 10x10 tile of A and one of B from global memory into fast on-chip shared memory, then multiply through it.">tiling</span>,
-      two <span class="term" data-tip="__syncthreads(): a block-wide barrier. No thread in the block passes it until all 100 have arrived.">barriers</span> per phase,
-      and a 10× cut in DRAM traffic. Play with all of it below.
-    </p>
-    <div class="tag-row">
-      <span class="badge">N = 100</span>
-      <span class="badge green">TILE_WIDTH = 10</span>
-      <span class="badge magenta">100 blocks · 100 threads each</span>
-      <span class="badge amber">10 phases × 10 FMAs</span>
-      <span class="badge violet">kernel after Kirk &amp; Hwu</span>
-    </div>
+  <!-- chapter progress (§5.12) -->
+  <div data-td="chapter-progress" class="two-d-progress-bar" aria-hidden="true">
+    <div class="two-d-progress-fill"></div>
   </div>
 
-  <!-- ============ SETUP ============ -->
-  <section id="setup">
-    <h2 class="section-title">The scene, one more time</h2>
-    <p class="lead">
-      Host code (violet, <a href="software.html">software page</a>) allocates A, B, C on the device and launches
-      one kernel. The device then runs <strong>10,000 threads</strong> — a 10×10 grid of 10×10 blocks. Who computes what?
-      Pure index math:
-    </p>
-    <div class="grid3">
-      <div class="card">
-        <h3>The launch</h3>
-        <p class="small" style="color:var(--muted)">One line of host code creates all the parallelism:</p>
-        <pre style="font-size:12px"><code>TiledMatrixMul&lt;&lt;&lt;dim3(10,10),
-                dim3(10,10)&gt;&gt;&gt;(A, B, C, 100);</code></pre>
-        <p class="small" style="color:var(--muted)">100 blocks × 100 threads = 10,000 threads — one per element of C.</p>
+  <!-- ── hero ─────────────────────────────────────────────── -->
+  <header class="two-d-hero">
+    <div class="two-d-content">
+      <p class="eyebrow" data-mm-text="heroEyebrow"></p>
+      <h1 data-mm-text="heroTitle"></h1>
+      <p class="two-d-lead" data-mm-text="heroLead"></p>
+      <div class="mm-hero-badges" data-mm-badges></div>
+    </div>
+  </header>
+
+  <!-- ── #setup — the scene ───────────────────────────────── -->
+  <section id="setup" data-td-section>
+    <h2>The scene, one more time</h2>
+    <p class="two-d-lead" data-mm-text="setupLead"></p>
+
+    <!-- protagonist stat panel — every number traces to the engine -->
+    <div data-td="stat-panel" data-td-source="engine/sim/matmul-engine" class="two-d-stats">
+      <div class="two-d-stat-card" data-source="engine/sim/matmul-engine#row">
+        <span class="two-d-stat-label">Row = by·T + ty</span>
+        <span class="two-d-stat-value"><span data-td-stat="row"></span></span>
       </div>
-      <div class="card">
-        <h3>Who computes what</h3>
-        <p class="small" style="color:var(--muted)">
-          Thread <span class="mono">(ty,tx)</span> — row, col — of Block <span class="mono">(bx,by)</span> computes
-          <span class="mono">C[Row][Col]</span> where <span class="mono green">Row = by·10+ty</span> and
-          <span class="mono green">Col = bx·10+tx</span>.
-        </p>
-        <p class="small" style="color:var(--muted)">
-          Our protagonist: Thread(2,3) of Block(2,3) → <span class="mono">C[32][23]</span>.
-        </p>
+      <div class="two-d-stat-card" data-source="engine/sim/matmul-engine#col">
+        <span class="two-d-stat-label">Col = bx·T + tx</span>
+        <span class="two-d-stat-value"><span data-td-stat="col"></span></span>
       </div>
-      <div class="card">
-        <h3>The data (checkable by hand)</h3>
-        <p class="small" style="color:var(--muted)">
-          Deterministic matrices so <em>you</em> can verify every number on this page:
-        </p>
-        <p class="mono small" style="color:var(--cyan)">A[i][j] = i + j<br>B[i][j] = 2i − j</p>
-        <p class="small" style="color:var(--muted)">e.g. Thread(2,3) will need A[32][3] = 35 and B[2][23] = −19 in phase 0.</p>
+      <div class="two-d-stat-card" data-source="engine/sim/matmul-engine#aVal">
+        <span class="two-d-stat-label">A[32][3] = 32 + 3</span>
+        <span class="two-d-stat-value"><span data-td-stat="a-val"></span></span>
+      </div>
+      <div class="two-d-stat-card" data-source="engine/sim/matmul-engine#bVal">
+        <span class="two-d-stat-label">B[2][23] = 2·2 − 23</span>
+        <span class="two-d-stat-value"><span data-td-stat="b-val"></span></span>
+      </div>
+      <div class="two-d-stat-card" data-source="engine/sim/matmul-engine#aVal">
+        <span class="two-d-stat-label">phase-0 product 35 × −19</span>
+        <span class="two-d-stat-value"><span data-td-stat="product"></span></span>
+      </div>
+      <div class="two-d-stat-card" data-source="engine/sim/matmul-engine#cvalNow">
+        <span class="two-d-stat-label">C[32][23] — final answer</span>
+        <span class="two-d-stat-value"><span data-td-stat="c-final"></span></span>
       </div>
     </div>
 
-    <div class="card" style="margin-top:18px">
-      <svg viewBox="0 0 660 302" role="img" aria-label="Grid geometry: Block(2,3) of a 10 by 10 grid contains 100 threads; Thread(2,3) of the block computes C[32][23]." style="width:100%;display:block">
+    <!-- launch / who-computes-what / data cards -->
+    <div class="grid3" data-mm-setup-cards></div>
+
+    <!-- geometry figure -->
+    <figure class="two-d-figure">
+      <svg viewBox="0 0 660 320" role="img">
+        <title data-mm-svg="ariaLabel"></title>
         <defs>
-          <pattern id="gpat" width="20" height="20" patternUnits="userSpaceOnUse">
-            <path d="M20 0H0V20" fill="none" stroke="#1f2a3a" stroke-width="1"/>
+          <pattern id="mm-gpat" width="20" height="20" patternUnits="userSpaceOnUse">
+            <path d="M 20 0 L 0 0 0 20" class="mm-geom-grid-line"/>
           </pattern>
-          <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-            <path d="M0 0L10 5L0 10z" fill="#5b6b80"/>
+          <marker id="mm-arrowhead" viewBox="0 0 10 10" refX="9" refY="5"
+                  markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="rgba(232,238,247,.5)"/>
           </marker>
         </defs>
-        <text x="30" y="32" fill="#8fa0b5" font-size="12.5">C — 100×100 outputs, carved into 10×10 blocks</text>
-        <rect x="30" y="46" width="200" height="200" fill="#0d1420" stroke="#33465f"/>
-        <rect x="30" y="46" width="200" height="200" fill="url(#gpat)"/>
-        <rect x="70" y="106" width="20" height="20" fill="rgba(53,208,255,.25)" stroke="#35d0ff" stroke-width="1.5"/>
-        <text x="97" y="120" fill="#35d0ff" font-size="11.5" font-weight="700">Block(2,3)</text>
-        <text x="58" y="42" fill="#5b6b80" font-size="10.5">cols 20–29 ↓</text>
-        <text transform="rotate(-90 20 150)" x="20" y="150" fill="#5b6b80" font-size="10.5">rows 30–39 →</text>
-        <line x1="234" y1="146" x2="392" y2="146" stroke="#5b6b80" stroke-width="1.5" marker-end="url(#arr)"/>
-        <text x="313" y="134" fill="#8fa0b5" font-size="11.5" text-anchor="middle">one block → one SM slot</text>
-        <text x="400" y="32" fill="#8fa0b5" font-size="12.5">Block(2,3) — 100 threads = 4 warps</text>
-        <rect x="400" y="46" width="200" height="200" fill="#0d1420" stroke="#35d0ff" stroke-dasharray="4 3"/>
-        <rect x="400" y="46" width="200" height="200" fill="url(#gpat)"/>
-        <rect x="460" y="86" width="20" height="20" fill="rgba(118,185,0,.25)" stroke="#76b900" stroke-width="1.5"/>
-        <text x="445" y="80" fill="#76b900" font-size="11.5" font-weight="700">Thread(2,3)</text>
-        <text x="30" y="268" fill="#e8eef7" font-size="12.5" font-family="Menlo, monospace">Row = by·T + ty = 3·10 + 2 = <tspan fill="#76b900" font-weight="700">32</tspan></text>
-        <text x="290" y="268" fill="#e8eef7" font-size="12.5" font-family="Menlo, monospace">Col = bx·T + tx = 2·10 + 3 = <tspan fill="#76b900" font-weight="700">23</tspan></text>
-        <text x="30" y="290" fill="#8fa0b5" font-size="12">→ Thread(2,3) computes C[32][23]: the dot product of A-row 32 with B-column 23 (each 100 long).</text>
+
+        <!-- left: C, carved into 10×10 blocks -->
+        <text x="10" y="22" class="mm-geom-label-strong" data-mm-svg="cTitle"></text>
+        <text x="50" y="44" class="mm-geom-label" data-mm-svg="colsLabel"></text>
+        <rect x="10" y="50" width="200" height="200" class="mm-geom-bg"/>
+        <rect x="10" y="50" width="200" height="200" fill="url(#mm-gpat)"/>
+        <rect x="50" y="110" width="20" height="20" class="mm-geom-block"/>
+        <text x="76" y="124" class="mm-geom-label-strong" data-mm-svg="blockLabel"></text>
+        <text x="216" y="124" class="mm-geom-label" data-mm-svg="rowsLabel"></text>
+
+        <!-- one block → one SM slot -->
+        <line x1="234" y1="150" x2="392" y2="150" class="mm-geom-arrow"/>
+        <text x="313" y="140" text-anchor="middle" class="mm-geom-label"
+              data-mm-svg="blockArrow"></text>
+
+        <!-- right: one block, one thread -->
+        <text x="400" y="22" class="mm-geom-label-strong" data-mm-svg="blockTitle"></text>
+        <rect x="400" y="50" width="200" height="200" class="mm-geom-bg"/>
+        <rect x="400" y="50" width="200" height="200" fill="url(#mm-gpat)"/>
+        <rect x="400" y="50" width="200" height="200" class="mm-geom-block-border"/>
+        <rect x="460" y="90" width="20" height="20" class="mm-geom-thread"/>
+        <text x="484" y="104" class="mm-geom-label-strong" data-mm-svg="threadLabel"></text>
+
+        <!-- index math -->
+        <text x="10" y="290" class="mm-geom-formula" data-mm-svg="rowFormula"></text>
+        <text x="350" y="290" class="mm-geom-formula" data-mm-svg="colFormula"></text>
+        <text x="10" y="312" class="mm-geom-label" data-mm-svg="bottomNote"></text>
       </svg>
-    </div>
+    </figure>
   </section>
 
-  <hr class="sep">
+  <!-- ── #kernel — annotated CUDA ──────────────────────────── -->
+  <section id="kernel" data-td-section>
+    <h2>The kernel, annotated</h2>
+    <p class="two-d-lead" data-mm-text="kernelSectionLead"></p>
 
-  <!-- ============ KERNEL SOURCE ============ -->
-  <section id="kernel">
-    <h2 class="section-title">The kernel — every line is a page of this site</h2>
-    <p class="lead">
-      Ten lines of CUDA that use <em>everything</em>: threads and blocks, registers,
-      <span class="term" data-tip="Per-block on-chip SRAM inside an SM. Fast (~30 cycles) and visible to all threads of the block, but only to that block.">shared memory</span>,
-      barriers, and <span class="term" data-tip="Fused Multiply-Add: one instruction computes a*b+c with a single rounding. The workhorse of every CUDA core.">FMA</span>.
-      <strong>Click any highlighted fragment</strong> to see what it does and which silicon it runs on.
-    </p>
-    <div class="grid2" style="align-items:start">
-      <pre class="mm-code"><code><span class="cmt">// Tiled matrix multiplication — after Kirk &amp; Hwu,
-// "Programming Massively Parallel Processors", 1st ed. (Ch. 5)</span>
-#define TILE_WIDTH 10
-__global__ void TiledMatrixMul(float* A, float* B,
-                               float* C, int Width)
-{
-<span class="kx c-mem" data-r="shared" tabindex="0">    __shared__ float As[TILE_WIDTH][TILE_WIDTH];
+    <div data-td="annotated-code" data-td-source="engine/data/matmul-content">
+      <div class="grid2">
+        <pre class="mm-code"><code><span class="cmt" data-mm-text="kernelComment"></span>
+
+#define TILE_WIDTH 10  __global__ void TiledMatrixMul(float* A, float* B,
+                               float* C, int Width) {
+    <span class="two-d-ann c-mem" data-td-ann="shared">__shared__ float As[TILE_WIDTH][TILE_WIDTH];
     __shared__ float Bs[TILE_WIDTH][TILE_WIDTH];</span>
-
-<span class="kx c-idx" data-r="idx" tabindex="0">    int tx = threadIdx.x;  int ty = threadIdx.y;
+    <span class="two-d-ann c-idx" data-td-ann="idx">int tx = threadIdx.x;  int ty = threadIdx.y;
     int bx = blockIdx.x;    int by = blockIdx.y;</span>
-
-<span class="kx c-idx" data-r="rowcol" tabindex="0">    int Row = by*TILE_WIDTH + ty;
+    <span class="two-d-ann c-idx" data-td-ann="rowcol">int Row = by*TILE_WIDTH + ty;
     int Col = bx*TILE_WIDTH + tx;</span>
-
-<span class="kx c-idx" data-r="accum" tabindex="0">    float Cval = 0;</span>
-
-<span class="kx c-bar" data-r="phase" tabindex="0">    for (int p = 0; p &lt; Width/TILE_WIDTH; ++p) {</span>
-
-<span class="kx c-mem" data-r="loadA" tabindex="0">        As[ty][tx] = A[Row*Width + p*TILE_WIDTH + tx];</span>
-<span class="kx c-mem" data-r="loadB" tabindex="0">        Bs[ty][tx] = B[(p*TILE_WIDTH + ty)*Width + Col];</span>
-
-<span class="kx c-bar" data-r="bar1" tabindex="0">        __syncthreads();</span>
-
-<span class="kx c-fma" data-r="mac" tabindex="0">        for (int k = 0; k &lt; TILE_WIDTH; ++k)
+    <span class="two-d-ann c-idx" data-td-ann="accum">float Cval = 0;</span>
+    <span class="two-d-ann c-bar" data-td-ann="phase">for (int p = 0; p &lt; Width/TILE_WIDTH; ++p) {</span>
+        <span class="two-d-ann c-mem" data-td-ann="loadA">As[ty][tx] = A[Row*Width + p*TILE_WIDTH + tx];</span>
+        <span class="two-d-ann c-mem" data-td-ann="loadB">Bs[ty][tx] = B[(p*TILE_WIDTH + ty)*Width + Col];</span>
+        <span class="two-d-ann c-bar" data-td-ann="bar1">__syncthreads();</span>
+        <span class="two-d-ann c-fma" data-td-ann="mac">for (int k = 0; k &lt; TILE_WIDTH; ++k)
             Cval += As[ty][k] * Bs[k][tx];</span>
-
-<span class="kx c-bar" data-r="bar2" tabindex="0">        __syncthreads();</span>
+        <span class="two-d-ann c-bar" data-td-ann="bar2">__syncthreads();</span>
     }
-<span class="kx c-fma" data-r="write" tabindex="0">    C[Row*Width + Col] = Cval;</span>
+    <span class="two-d-ann c-fma" data-td-ann="write">C[Row*Width + Col] = Cval;</span>
 }</code></pre>
-      <div class="card kx-panel" id="kx-panel">
-        <h3 id="kx-title">Click a fragment ↑</h3>
-        <p id="kx-what" style="color:var(--muted)">
-          Every colored region of the kernel is clickable. The panel explains what the fragment does,
-          why it exists, and which piece of the GPU executes it. The <strong>phase player below</strong>
-          highlights the matching fragment as it runs.
-        </p>
-        <p id="kx-why" class="small" style="color:var(--muted)"></p>
-        <p id="kx-hw" class="small"></p>
+        <aside class="two-d-anno-card" data-td-anno-target></aside>
+      </div>
+
+      <div data-td="silicon-chips" class="mm-silicon-row">
+        <a class="two-d-silicon-chip" data-td-silicon="sm.tiles">See it on silicon →</a>
+        <a class="two-d-silicon-chip" data-td-silicon="sm.fma">See it on silicon →</a>
       </div>
     </div>
   </section>
 
-  <hr class="sep">
+  <!-- ── #player-section — the flagship phase player ──────── -->
+  <section id="player-section" data-td-section>
+    <h2 data-mm-text="playerSectionTitle"></h2>
+    <p class="two-d-lead" data-mm-text="playerSectionLead"></p>
 
-  <!-- ============ PHASE PLAYER ============ -->
-  <section id="player-section">
-    <h2 class="section-title">The phase player — one element of C, end to end</h2>
-    <p class="lead">
-      Watch Block(2,3) — highlighted on the grid map — execute the kernel, with
-      <strong>Thread(2,3)</strong> as our camera into the block. Load → barrier → multiply → barrier,
-      ten times, then one store. Every number is real: the matrices are the simple formulas above,
-      so pause anywhere and check the arithmetic by hand.
-    </p>
-
-    <div class="sim" id="player">
-      <div class="sim-head">
-        <span class="t">Phase Player · TiledMatrixMul</span>
-        <span class="badge" id="mm-blockbadge">Block(2,3)</span>
-        <span class="badge green" id="mm-threadbadge">Thread(2,3) → C[32][23]</span>
-        <span class="badge magenta">phase <b id="mm-phasebadge">0</b>/10</span>
-        <span class="badge">step <b id="mm-stepnum">0</b>/141</span>
+    <div data-td="matrix-phase-player" data-td-source="engine/sim/matmul-engine" class="mm-player">
+      <div class="mm-head">
+        <span class="mm-head-title" data-mm-text="simHead"></span>
+        <span class="mm-badge mm-badge-block" data-mm-badge="block"></span>
+        <span class="mm-badge mm-badge-thread" data-mm-badge="thread"></span>
+        <span class="mm-badge mm-badge-phase" data-mm-badge="phase"></span>
+        <span class="mm-badge mm-badge-step" data-mm-badge="step"></span>
       </div>
 
-      <div class="sim-controls">
-        <button class="btn primary" id="mm-play">▶ Play</button>
-        <button class="btn" id="mm-step">Step</button>
-        <button class="btn" id="mm-stepPhase">Step phase</button>
-        <button class="btn ghost" id="mm-reset">Reset</button>
-        <span class="spacer"></span>
-        <button class="btn" id="mm-runall">Run all 100 blocks</button>
-        <label class="inline">speed
-          <input type="range" id="mm-speed" min="1" max="10" value="5">
-          <span id="mm-speedlbl" class="mono" style="min-width:56px">0.8s</span>
+      <div class="two-d-controls">
+        <button class="btn primary" data-mm-action="play">▶ Play</button>
+        <button class="btn" data-mm-action="step">Step</button>
+        <button class="btn" data-mm-action="step-phase">Step phase</button>
+        <button class="btn ghost" data-mm-action="reset">Reset</button>
+        <button class="btn" data-mm-action="run-all">Run all 100 blocks</button>
+        <label class="mm-speed">speed
+          <input type="range" data-mm-speed min="1" max="10" value="5" aria-label="playback speed">
+          <span class="mm-speed-val" data-mm-speedlbl>0.8s</span>
         </label>
       </div>
 
-      <div class="sim-stage" id="mm-stage" style="position:relative">
-        <div class="mm-layout">
+      <div class="mm-scrubber-row">
+        <input type="range" class="two-d-phase-scrubber" data-mm-scrubber
+               min="0" max="4" step="1" value="0" aria-label="phase beat scrubber">
+        <span class="two-d-phase-label" data-td-phase-label></span>
+      </div>
+      <div class="mm-beat-labels" aria-hidden="true">
+        <span>0 · naive</span><span>1 · tile load</span><span>2 · FMA</span>
+        <span>3 · shared reads</span><span>4 · complete</span>
+      </div>
 
-          <!-- left column -->
-          <div class="mm-left">
-            <div class="mm-panel">
-              <p class="mm-ptitle">Grid map — 10×10 blocks</p>
-              <div class="bgrid" id="mm-minimap"></div>
-              <p class="mm-cap">Click a block to follow it. Green = retired (answer written). After <b>Run all</b>, cells show final C values (brighter = larger).</p>
+      <div class="two-d-stats mm-stats-row">
+        <div class="two-d-stat-card" data-source="engine/sim/matmul-engine#counters">
+          <span class="two-d-stat-label">global loads</span>
+          <span class="two-d-stat-value"><span data-td-stat="loads">0</span> / 20</span>
+        </div>
+        <div class="two-d-stat-card" data-source="engine/sim/matmul-engine#counters">
+          <span class="two-d-stat-label">FMAs</span>
+          <span class="two-d-stat-value"><span data-td-stat="fmas">0</span> / 100</span>
+        </div>
+        <div class="two-d-stat-card" data-source="engine/sim/matmul-engine#counters">
+          <span class="two-d-stat-label">shared reads</span>
+          <span class="two-d-stat-value"><span data-td-stat="shared-reads">0</span> / 200</span>
+        </div>
+      </div>
+
+      <div class="mm-layout">
+        <div class="mm-side">
+          <div class="mm-panel">
+            <div class="mm-panel-title">Grid map — 10×10 blocks</div>
+            <div class="mm-grid two-d-matrix-grid mm-minimap mm-clickable" data-mm-grid="map"></div>
+            <div class="mm-caption">Click a block to follow it · green = retired</div>
+          </div>
+          <div class="mm-panel">
+            <div class="mm-panel-title" data-mm-text="blockThreadsTitle"></div>
+            <div class="mm-grid two-d-matrix-grid mm-thgrid mm-clickable" data-mm-grid="threads"></div>
+            <div class="mm-caption" data-mm-text="blockThreadsCap"></div>
+          </div>
+        </div>
+
+        <div class="mm-main">
+          <div class="mm-views">
+            <div class="mm-view">
+              <div class="mm-view-title" data-mm-title="a"></div>
+              <div class="mm-grid two-d-matrix-grid" data-mm-grid="a"></div>
             </div>
-            <div class="mm-panel mm-thpanel" id="mm-thpanel">
-              <p class="mm-ptitle">Block threads — 100 = 4 warps</p>
-              <div class="tgrid" id="mm-thgrid"></div>
-              <p class="mm-cap" id="mm-thcap">Faint tint = warp membership (4 warps: 32+32+32+4 threads). Click a thread to focus it; cyan ring = current focus.</p>
+            <div class="mm-arrow" aria-hidden="true">→<br>load</div>
+            <div class="mm-view">
+              <div class="mm-view-title" data-mm-title="as"></div>
+              <div class="mm-grid two-d-matrix-grid" data-mm-grid="as"></div>
             </div>
-            <div class="mm-panel">
-              <p class="mm-ptitle">Focus-thread counters</p>
-              <div class="crow"><span class="lab">global loads</span><b><span id="mm-loads">0</span> / 20</b></div>
-              <div class="crow"><span class="lab">FMAs</span><b><span id="mm-fmas">0</span> / 100</b></div>
-              <div class="crow"><span class="lab">shared reads</span><b><span id="mm-sreads">0</span> / 200</b></div>
-              <div class="crow"><span class="lab">block loads</span><b id="mm-blockloads">0</b></div>
-              <div class="crow"><span class="lab">block shared reads</span><b id="mm-blockreads">0</b></div>
-              <div class="crow"><span class="lab">tile reuse</span><b class="green">10× per element</b></div>
+            <div class="mm-arrow" aria-hidden="true">×</div>
+            <div class="mm-view">
+              <div class="mm-view-title" data-mm-title="bs"></div>
+              <div class="mm-grid two-d-matrix-grid" data-mm-grid="bs"></div>
+            </div>
+            <div class="mm-arrow" aria-hidden="true">←<br>load</div>
+            <div class="mm-view">
+              <div class="mm-view-title" data-mm-title="b"></div>
+              <div class="mm-grid two-d-matrix-grid" data-mm-grid="b"></div>
             </div>
           </div>
 
-          <!-- main column -->
-          <div class="mm-main">
-            <div class="mm-views">
-              <div class="mv"><div class="mv-title" id="mm-atitle">A · global</div><div class="mgrid" id="mm-aview"></div></div>
-              <div class="mvarr" title="As[ty][tx] = A[...] — 100 threads, one element each">→<br>load</div>
-              <div class="mv"><div class="mv-title" id="mm-astitle">As · shared</div><div class="mgrid" id="mm-astile"></div></div>
-              <div class="mvarr g" title="Cval += As[ty][k] * Bs[k][tx]">×</div>
-              <div class="mv"><div class="mv-title" id="mm-bstitle">Bs · shared</div><div class="mgrid" id="mm-bstile"></div></div>
-              <div class="mvarr" title="Bs[ty][tx] = B[...] — 100 threads, one element each">←<br>load</div>
-              <div class="mv"><div class="mv-title" id="mm-btitle">B · global</div><div class="mgrid" id="mm-bview"></div></div>
+          <div class="mm-panel mm-arith">
+            <div class="mm-arith-title" data-mm-text="liveArithTitle"></div>
+            <pre class="mm-formula" data-mm-formula></pre>
+            <div class="mm-cval-row">Cval = <span class="mm-cval" data-mm-cval>0</span></div>
+            <div class="mm-chip-label" data-mm-chiplabel></div>
+            <div class="mm-chips" data-mm-chips></div>
+            <div class="mm-phases" data-mm-phases></div>
+            <div class="mm-meters">
+              <div class="mm-meter-label">this thread — global loads</div>
+              <div class="mm-meter-bar"><div class="mm-meter-fill mm-meter-naive"></div></div>
+              <div class="mm-meter-text" data-mm-bar-label="threadNaive"></div>
+              <div class="mm-meter-bar"><div class="mm-meter-fill mm-meter-tiled" data-mm-tt-bar></div></div>
+              <div class="mm-meter-text"><b data-mm-tt-num>0</b> · <span data-mm-bar-label="threadTiled"></span></div>
+              <div class="mm-meter-label">whole matrix — global reads</div>
+              <div class="mm-meter-bar"><div class="mm-meter-fill mm-meter-naive"></div></div>
+              <div class="mm-meter-text" data-mm-bar-label="matrixNaive"></div>
+              <div class="mm-meter-bar"><div class="mm-meter-fill mm-meter-tiled" data-mm-tm-bar></div></div>
+              <div class="mm-meter-text"><b data-mm-tm-num>0</b> · <span data-mm-bar-label="matrixTiled"></span></div>
+              <div class="mm-meter-cap" data-mm-traffic-caption></div>
             </div>
+          </div>
 
-            <div class="mm-accgrid">
-              <div class="mm-panel">
-                <p class="mm-ptitle">Live arithmetic — Thread(ty,tx) of Block(bx,by)</p>
-                <div class="mm-formula" id="mm-formula"></div>
-                <div class="mm-cval-big">Cval = <span id="mm-cval">0</span></div>
-                <div class="pchiprow"><span class="plab">phases</span><span id="mm-phases"></span></div>
-                <div class="pchiprow"><span class="plab" id="mm-chiplab">products</span><span id="mm-chips"></span></div>
-                <div class="trow">
-                  <span class="tlab">this thread</span>
-                  <div class="tbar red"><i></i></div>
-                  <span class="tnum red">200 <em>naive 2N</em></span>
-                </div>
-                <div class="trow">
-                  <span class="tlab"></span>
-                  <div class="tbar green"><i id="mm-tt-bar"></i></div>
-                  <span class="tnum green"><b id="mm-tt-num">0</b> / 20 <em>tiled 2N/T</em></span>
-                </div>
-                <div class="trow">
-                  <span class="tlab">whole matrix</span>
-                  <div class="tbar red"><i></i></div>
-                  <span class="tnum red">2,000,000 <em>naive 2N³</em></span>
-                </div>
-                <div class="trow">
-                  <span class="tlab"></span>
-                  <div class="tbar green"><i id="mm-tm-bar"></i></div>
-                  <span class="tnum green"><b id="mm-tm-num">0</b> / 200,000 <em>tiled 2N³/T</em></span>
-                </div>
-                <p class="mm-cap">Red bar = DRAM reads the naive kernel would do; green = what the tiled kernel actually does. The green sliver maxing out at 10% of the red bar <em>is</em> the entire point of this page.</p>
-              </div>
-              <div class="mm-panel mm-cwrap mm-cpanel" id="mm-cpanel">
-                <p class="mm-ptitle" id="mm-ctitle">C — block region</p>
-                <div class="mgrid" id="mm-cview"></div>
-                <p class="mm-cap" id="mm-cvalout">not written yet</p>
-              </div>
-            </div>
+          <div class="mm-panel mm-cwrap">
+            <div class="mm-panel-title" data-mm-title="c"></div>
+            <div class="mm-grid two-d-matrix-grid" data-mm-grid="c"></div>
+            <div class="mm-cvalout" data-mm-cvalout></div>
           </div>
         </div>
       </div>
 
-      <div class="sim-legend">
-        <span><span class="swatch" style="background:var(--cyan)"></span>global → shared load</span>
-        <span><span class="swatch" style="background:rgba(53,208,255,.25)"></span>shared tile cell</span>
-        <span><span class="swatch" style="background:var(--magenta)"></span>barrier — all 100 threads</span>
-        <span><span class="swatch" style="background:var(--green)"></span>FMA from shared / write C</span>
-        <span><span class="swatch" style="background:var(--red)"></span>naive-kernel DRAM traffic</span>
-      </div>
-      <div class="mm-vars" id="mm-vars"></div>
-      <div class="sim-narration" id="mm-narr"></div>
-    </div>
-
-    <details class="fold" id="trace-fold">
-      <summary>Hand-check: trace phases 0 and 1 for Thread(2,3) of Block(2,3) — computed live</summary>
-      <p class="small" style="color:var(--muted)">
-        Thread(ty=2,tx=3) of Block(bx=2,by=3) computes C[32][23]. With A[i][j]=i+j and B[i][j]=2i−j:
-        phase 0 loads As[2][3] = A[32][3] = <b>35</b> and Bs[2][3] = B[2][23] = <b>−19</b>; every product below is
-        As[2][k]·Bs[k][3]. These tables are generated by the same JavaScript the player uses — verify a few by hand.
-      </p>
-      <div class="grid2" id="trace-wrap">
-        <div id="trace0"></div>
-        <div id="trace1"></div>
-      </div>
-      <p class="small" id="trace-final"></p>
-    </details>
-  </section>
-
-  <hr class="sep">
-
-  <!-- ============ WHY THIS WORKS ============ -->
-  <section id="why">
-    <h2 class="section-title">Why this works — reuse, discipline, arithmetic</h2>
-    <div class="grid3">
-      <div class="card">
-        <h3>Tiling = staged reuse</h3>
-        <p class="small" style="color:var(--muted)">
-          Thread(2,3) needs 100 values of A-row 32 and 100 of B-column 23. Its 99 block-neighbors need
-          <em>almost the same ones</em>: all ten threads with ty=2 share the As[2][·] row, and the whole block
-          shares both tiles. So instead of 100 private round-trips to DRAM, the block makes
-          <strong>one cooperative trip per tile</strong> into shared memory, and every loaded element gets read
-          by exactly <strong>TILE_WIDTH = 10 threads</strong>. One load, ten readers.
-        </p>
-      </div>
-      <div class="card">
-        <h3>Two barriers, two jobs</h3>
-        <p class="small" style="color:var(--muted)">
-          Barrier 1 is <span class="term" data-tip="Read-after-write hazard: reading data that a peer thread has not stored yet.">read-after-write</span>:
-          don't multiply until the tiles are fully loaded. Barrier 2 is
-          <span class="term" data-tip="Write-after-read hazard: overwriting data that a peer thread is still reading.">write-after-read</span>:
-          don't overwrite the tiles until everyone has finished reading them. Same instruction,
-          opposite hazards — both are load-bearing.
-        </p>
-      </div>
-      <div class="card">
-        <h3>Cost of discipline</h3>
-        <p class="small" style="color:var(--muted)">
-          A barrier costs the difference between the fastest and slowest warp in the block — and the SM's
-          <a href="execution.html">warp schedulers</a> hide much of that by switching to other warps. Shared-memory
-          tile storage for T=10 is just 2×10×10×4 = <strong>800 bytes per block</strong> — tiny against
-          the 10× DRAM traffic it saves.
-        </p>
-      </div>
-    </div>
-
-    <div class="float-note note-key">
-      <span class="ico">!</span>
-      <p><strong>The second __syncthreads() is not optional — the #1 student bug</strong>
-      After the MAC loop, a thread immediately loops back and executes <code>As[ty][tx] = A[...]</code> for
-      phase p+1 — <em>overwriting</em> the shared tile. Without the second barrier, a fast warp can start
-      writing phase p+1's As while a slow warp is still mid-multiply with phase p's As. The result silently
-      corrupts. The barrier turns "everyone is done reading" into a block-wide fact before a single write
-      begins. Worse: small tests often pass anyway, because 100 threads frequently finish in lockstep by
-      luck. It fails at scale, where it matters.</p>
-    </div>
-
-    <h3 style="margin-top:34px">The traffic arithmetic</h3>
-    <p class="small" style="color:var(--muted)">
-      Naive kernel: each thread reads 2N floats (N from its A row, N from its B column) → N² threads × 2N =
-      <strong>2N³</strong> global reads. Tiled: 2 loads per phase × N/T phases = 2N/T per thread →
-      <strong>2N³/T</strong> total. At N=100, T=10:
-    </p>
-    <div class="table-wrap">
-      <table class="table">
-        <thead><tr><th>metric</th><th>naive kernel</th><th>tiled kernel (T=10)</th><th>saved</th></tr></thead>
-        <tbody>
-          <tr><td>global reads per thread</td><td class="red">2N = 200</td><td class="green">2N/T = 20</td><td>10×</td></tr>
-          <tr><td>global reads, whole matrix</td><td class="red">2N³ = 2,000,000</td><td class="green">2N³/T = 200,000</td><td>10×</td></tr>
-          <tr><td>where MAC operands come from</td><td class="red">DRAM (hundreds of cycles)</td><td class="green">shared SRAM (~30 cycles)</td><td>latency ~16×</td></tr>
-          <tr><td>per-tile storage needed</td><td>—</td><td class="green">2×T²×4 B = 800 B/block</td><td>—</td></tr>
-        </tbody>
-      </table>
-    </div>
-    <p class="small" style="color:var(--muted)">
-      The book's punchline (Kirk &amp; Hwu, §5.3): on the G80's 86.4 GB/s of DRAM bandwidth, 16×16 tiling let
-      that bandwidth feed ≈345.6 GFLOPS — right up against the chip's peak, removing global memory as the
-      bottleneck. The <a href="memory.html">memory page</a> derives the same 2N³ → 2N³/T math step by step.
-    </p>
-
-    <div class="float-note note-warn">
-      <span class="ico">!</span>
-      <p><strong>Shared memory is small — tiles size the block's residency</strong>
-      Bigger tiles save more traffic, but tiles live in the SM's limited SRAM (16 KB per SM on the book's
-      G80). T=16 needs 2 KB per block — fine. A student who tries T=64 needs 32 KB per block: only a few
-      blocks fit per SM, <a href="execution.html">fewer warps are resident</a>, and the SM loses its ability to
-      hide DRAM latency. Tiling trades DRAM traffic for occupancy; the sweet spot depends on the chip
-      (Kirk &amp; Hwu, §5.4).</p>
-    </div>
-
-    <div class="float-note note-tip">
-      <span class="ico">i</span>
-      <p><strong>This pattern is all of high-performance computing</strong>
-      CPU caches do tiling in hardware; GPUs make you do it by hand — and once you see it, you see it
-      everywhere: register tiling, cuBLAS kernels, and even <a href="hardware.html">tensor cores</a> are this
-      same loop with bigger tiles and fused matrix-multiply hardware. The compiler can't invent it for you:
-      <em>locality is an algorithmic property</em>, and the programmer owns the algorithm.</p>
+      <div class="mm-vars" data-mm-vars></div>
+      <div class="mm-narr" data-mm-narr></div>
+      <div class="mm-caption" data-mm-legend></div>
     </div>
   </section>
 
-  <hr class="sep">
+  <!-- ── #arithmetic — final tallies + hand check ──────────── -->
+  <section id="arithmetic" data-td-section>
+    <h2>Check it by hand</h2>
 
-  <!-- ============ WHERE IT RUNS ============ -->
-  <section id="hwmap">
-    <h2 class="section-title">Where each line runs on the silicon</h2>
-    <p class="lead">The whole site, mapped onto one kernel:</p>
-    <div class="flow">
-      <div class="flow-node" style="border-color:rgba(167,139,250,.4)">
-        <div class="fn-t violet">Host launch</div>
-        <div class="fn-d"><code>&lt;&lt;&lt;dim3(10,10), dim3(10,10)&gt;&gt;&gt;</code> — grid &amp; block shape, cudaMemcpy in/out. <a href="software.html">software.html</a></div>
+    <div data-td="stat-panel" data-td-source="engine/sim/matmul-engine" class="two-d-stats">
+      <div class="two-d-stat-card" data-source="engine/sim/matmul-engine#counters">
+        <span class="two-d-stat-label">global loads / thread</span>
+        <span class="two-d-stat-value"><span data-td-stat="loads"></span></span>
       </div>
-      <div class="flow-arrow">→</div>
-      <div class="flow-node" style="border-color:rgba(53,208,255,.4)">
-        <div class="fn-t cyan">Global loads → L2/DRAM</div>
-        <div class="fn-d">2 per thread per phase. Warp threads differ only in tx → consecutive addresses → <a href="memory.html">coalesced</a> transactions.</div>
+      <div class="two-d-stat-card" data-source="engine/sim/matmul-engine#counters">
+        <span class="two-d-stat-label">FMAs / thread</span>
+        <span class="two-d-stat-value"><span data-td-stat="fmas"></span></span>
       </div>
-      <div class="flow-arrow">→</div>
-      <div class="flow-node" style="border-color:rgba(53,208,255,.4)">
-        <div class="fn-t cyan">As/Bs tiles → SM SRAM</div>
-        <div class="fn-d">~KBs of on-chip shared memory, block-scoped. 800 B for our tiles; 16 KB/SM on the G80 → many blocks resident. <a href="memory.html">memory.html</a></div>
+      <div class="two-d-stat-card" data-source="engine/sim/matmul-engine#counters">
+        <span class="two-d-stat-label">shared reads / thread</span>
+        <span class="two-d-stat-value"><span data-td-stat="shared-reads"></span></span>
       </div>
-      <div class="flow-arrow">→</div>
-      <div class="flow-node" style="border-color:rgba(255,77,158,.4)">
-        <div class="fn-t magenta">Barriers → SM sync</div>
-        <div class="fn-d">100 threads = 3 full warps + a 4-thread tail; arriving warps stall, <a href="execution.html">schedulers</a> fill the gap with other warps. <a href="execution.html">execution.html</a></div>
+      <div class="two-d-stat-card" data-source="engine/sim/matmul-engine#counters">
+        <span class="two-d-stat-label">stores / thread</span>
+        <span class="two-d-stat-value"><span data-td-stat="stores"></span></span>
       </div>
-      <div class="flow-arrow">→</div>
-      <div class="flow-node" style="border-color:rgba(118,185,0,.4)">
-        <div class="fn-t green">MAC → FMA on CUDA cores</div>
-        <div class="fn-d">Shared→register operands feed fused multiply-add; Cval lives in the register file. <a href="hardware.html">hardware.html</a></div>
+      <div class="two-d-stat-card" data-source="engine/sim/matmul-engine#aVal">
+        <span class="two-d-stat-label">phase-0 product 35 × −19</span>
+        <span class="two-d-stat-value"><span data-td-stat="product"></span></span>
       </div>
-      <div class="flow-arrow">→</div>
-      <div class="flow-node" style="border-color:rgba(118,185,0,.4)">
-        <div class="fn-t green">Write → L2 → DRAM, retire</div>
-        <div class="fn-d">One store per thread. The block retires and the SM frees threads, registers and shared memory for the next block.</div>
+      <div class="two-d-stat-card" data-source="engine/sim/matmul-engine#cvalNow">
+        <span class="two-d-stat-label">C[32][23] — final answer</span>
+        <span class="two-d-stat-value"><span data-td-stat="c-final"></span></span>
       </div>
     </div>
-    <p class="small" style="color:var(--muted);margin-top:18px">
-      Revisit any stage: <a href="hardware.html">the silicon</a> · <a href="software.html">the programming model</a> ·
-      <a href="execution.html">the engine room</a> · <a href="memory.html">the data journey</a> ·
-      <a href="glossary.html">the glossary</a>.
-    </p>
+
+    <div data-mm-fold></div>
   </section>
 
-</div>
+  <!-- ── #traffic — naive vs tiled ────────────────────────── -->
+  <section id="traffic" data-td-section>
+    <h2 data-mm-text="trafficArithTitle"></h2>
+    <p class="two-d-lead" data-mm-traffic-callback></p>
 
-<footer class="site-footer">
-  <div class="wrap">Built for learning · kernel after Kirk &amp; Hwu, PPMP 1st ed. (App. A) · revisit the <a href="glossary.html">glossary</a> or <a href="index.html">start over</a></div>
-</footer>
+    <div data-td="flow-diagram" data-td-source="engine/sim/traffic-math" class="mm-flow">
+      <figure class="two-d-figure">
+        <svg viewBox="0 0 720 240" role="img">
+          <title>Naive versus tiled memory traffic</title>
 
-<script src="assets/nav.js"></script>
-<script>
-(function () {
-  'use strict';
+          <!-- lane 1: naive -->
+          <text x="20" y="34" class="mm-flow-label">naive kernel</text>
+          <rect x="20" y="52" width="110" height="40" rx="6" class="mm-flow-box mm-flow-box-dram"/>
+          <text x="75" y="76" text-anchor="middle" class="mm-flow-sublabel">DRAM</text>
+          <path d="M 130 72 L 590 72" data-td-trace="naive" class="mm-flow-line mm-flow-dram"/>
+          <text x="360" y="62" text-anchor="middle" class="mm-flow-sublabel">same work, no staging — every operand from DRAM</text>
+          <rect x="590" y="52" width="110" height="40" rx="6" class="mm-flow-box mm-flow-box-sm"/>
+          <text x="645" y="76" text-anchor="middle" class="mm-flow-sublabel">SM</text>
 
-  /* ================= data & math ================= */
-  var T = 10, N = 100, PH = N / T;      // TILE_WIDTH=10, N=100 → 10 phases
-  var TOTAL_STEPS = PH * 14 + 1;        // 14 sub-steps per phase + final write
+          <!-- lane 2: tiled -->
+          <text x="20" y="154" class="mm-flow-label">tiled kernel</text>
+          <rect x="20" y="172" width="110" height="40" rx="6" class="mm-flow-box mm-flow-box-dram"/>
+          <text x="75" y="196" text-anchor="middle" class="mm-flow-sublabel">DRAM</text>
+          <path d="M 130 192 L 280 192" data-td-trace="tiled-global" class="mm-flow-line mm-flow-shared"/>
+          <text x="205" y="182" text-anchor="middle" class="mm-flow-sublabel">2 loads / phase</text>
+          <rect x="280" y="172" width="160" height="40" rx="6" class="mm-flow-box mm-flow-box-smem"/>
+          <text x="360" y="196" text-anchor="middle" class="mm-flow-sublabel">shared memory</text>
+          <path d="M 440 192 L 590 192" data-td-trace="tiled-shared" class="mm-flow-line mm-flow-shared"/>
+          <text x="515" y="182" text-anchor="middle" class="mm-flow-sublabel">20 reads / phase</text>
+          <rect x="590" y="172" width="110" height="40" rx="6" class="mm-flow-box mm-flow-box-sm"/>
+          <text x="645" y="196" text-anchor="middle" class="mm-flow-sublabel">SM</text>
+        </svg>
+      </figure>
 
-  function aVal(r, c) { return r + c; }         // A[i][j] = i + j
-  function bVal(r, c) { return 2 * r - c; }    // B[i][j] = 2i - j
-  function fmt(n) { return n.toLocaleString('en-US'); }
+      <div class="mm-flow-counts">
+        <div class="mm-flow-count">DRAM → SM, naive: <b data-td-stat="naive-count">0</b> / 20 loads per phase</div>
+        <div class="mm-flow-count">DRAM → shared: <b data-td-stat="tiled-global-count">0</b> / 2 loads per phase</div>
+        <div class="mm-flow-count">shared → SM: <b data-td-stat="tiled-shared-count">0</b> / 20 reads per phase</div>
+      </div>
 
-  var fullC = null, cMin = 0, cMax = 1, blockAvg = null;
-  function computeFullC() {
-    if (fullC) return fullC;
-    fullC = new Float64Array(N * N);
-    cMin = Infinity; cMax = -Infinity;
-    for (var r = 0; r < N; r++) {
-      for (var c = 0; c < N; c++) {
-        var s = 0;
-        for (var i = 0; i < N; i++) s += aVal(r, i) * bVal(i, c);
-        var v = fullC[r * N + c] = s;
-        if (v < cMin) cMin = v;
-        if (v > cMax) cMax = v;
-      }
-    }
-    blockAvg = new Float64Array(100);
-    for (var by = 0; by < 10; by++) for (var bx = 0; bx < 10; bx++) {
-      var t = 0;
-      for (var i2 = 0; i2 < 10; i2++) for (var j2 = 0; j2 < 10; j2++)
-        t += fullC[(by * 10 + i2) * N + (bx * 10 + j2)];
-      blockAvg[by * 10 + bx] = t / 100;
-    }
-    return fullC;
-  }
-  function heatColor(v) {
-    var t = Math.max(0, Math.min(1, (v - cMin) / (cMax - cMin || 1)));
-    var stops = [[0.21, 0.82, 1.0], [0.46, 0.73, 0.0], [1.0, 0.71, 0.33]]; // cyan→green→amber
-    var a, b, f;
-    if (t < 0.5) { a = stops[0]; b = stops[1]; f = t * 2; } else { a = stops[1]; b = stops[2]; f = (t - 0.5) * 2; }
-    var rgb = [0, 1, 2].map(function (i) { return Math.round(255 * (a[i] + (b[i] - a[i]) * f)); });
-    return 'rgb(' + rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ')';
-  }
+      <div class="two-d-controls">
+        <button class="btn primary" data-td-action="play">▶ Play</button>
+        <button class="btn" data-td-action="step">Step</button>
+        <button class="btn ghost" data-td-action="reset">Reset</button>
+      </div>
+      <p class="two-d-caption">Packet pacing follows the latency ladder: DRAM ~600 cycles vs shared ~30 cycles.</p>
+    </div>
 
-  /* ================= state ================= */
-  var S = {
-    sub: 'entry',   // entry|loadA|loadB|bar1|mac|bar2|write|done
-    phase: 0, k: 0,
-    bx: 2, by: 3,   // Block(2,3): bx=2, by=3 → covers C rows 30–39, cols 20–29
-    ty: 2, tx: 3,   // Thread(2,3): ty=2, tx=3 → computes C[32][23]
-    retired: {}, heat: false, playing: false, timer: null
-  };
-  function row() { return S.by * T + S.ty; }
-  function col() { return S.bx * T + S.tx; }
-  function key() { return S.bx + ',' + S.by; }
-  function idxOf(sub) { return { entry: -1, loadA: 0, loadB: 1, bar1: 2, mac: 3, bar2: 4, write: 5, done: 6 }[sub]; }
-  function loadsDone() {
-    if (S.sub === 'entry') return 0;
-    var i = idxOf(S.sub);
-    return 2 * S.phase + (i >= 0 ? 1 : 0) + (i >= 1 ? 1 : 0);
-  }
-  function fmasDone() {
-    if (S.sub === 'entry') return 0;
-    var i = idxOf(S.sub);
-    if (i <= 2) return 10 * S.phase;
-    if (i === 3) return 10 * S.phase + S.k + 1;
-    return 10 * S.phase + 10;
-  }
-  function termOf(p, k) { return aVal(row(), p * T + k) * bVal(p * T + k, col()); }
-  function cvalNow() {
-    if (S.sub === 'entry') return 0;
-    var i = idxOf(S.sub), lastP, lastK, s = 0, p, k;
-    if (S.sub === 'mac') { lastP = S.phase; lastK = S.k; }
-    else if (i <= 2) { lastP = S.phase - 1; lastK = T - 1; }
-    else { lastP = S.phase; lastK = T - 1; }
-    for (p = 0; p <= lastP; p++)
-      for (k = 0; k <= (p === lastP ? lastK : T - 1); k++)
-        s += termOf(p, k);
-    return s;
-  }
-  function stepIndex() {
-    if (S.sub === 'entry') return 0;
-    if (S.sub === 'write' || S.sub === 'done') return TOTAL_STEPS;
-    return S.phase * 14 + ({ loadA: 1, loadB: 2, bar1: 3, bar2: 14 }[S.sub] || (4 + S.k));
-  }
+    <div data-td="stat-panel" data-td-source="engine/sim/traffic-math" class="two-d-stats">
+      <div class="two-d-stat-card" data-source="engine/sim/traffic-math#computeTraffic">
+        <span class="two-d-stat-label">DRAM loads, naive (2N³)</span>
+        <span class="two-d-stat-value"><span data-td-stat="naive-traffic"></span></span>
+      </div>
+      <div class="two-d-stat-card" data-source="engine/sim/traffic-math#computeTraffic">
+        <span class="two-d-stat-label">DRAM loads, tiled (2N³/T)</span>
+        <span class="two-d-stat-value"><span data-td-stat="tiled-traffic"></span></span>
+      </div>
+      <div class="two-d-stat-card" data-source="engine/sim/traffic-math#computeTraffic">
+        <span class="two-d-stat-label">traffic saved</span>
+        <span class="two-d-stat-value"><span data-td-stat="reduction"></span></span>
+      </div>
+      <div class="two-d-stat-card" data-source="engine/sim/traffic-math#computeTraffic">
+        <span class="two-d-stat-label">loads per thread</span>
+        <span class="two-d-stat-value"><span data-td-stat="per-thread"></span></span>
+      </div>
+      <div class="two-d-stat-card" data-source="engine/sim/traffic-math#computeTraffic">
+        <span class="two-d-stat-label">shared memory per block</span>
+        <span class="two-d-stat-value"><span data-td-stat="shared-bytes"></span></span>
+      </div>
+      <div class="two-d-stat-card" data-source="engine/sim/traffic-math#computeTraffic">
+        <span class="two-d-stat-label">DRAM time, naive</span>
+        <span class="two-d-stat-value"><span data-td-stat="naive-time"></span></span>
+      </div>
+      <div class="two-d-stat-card" data-source="engine/sim/traffic-math#computeTraffic">
+        <span class="two-d-stat-label">DRAM time, tiled</span>
+        <span class="two-d-stat-value"><span data-td-stat="tiled-time"></span></span>
+      </div>
+      <div class="two-d-stat-card" data-source="engine/sim/traffic-math#computeTraffic">
+        <span class="two-d-stat-label">FMA time</span>
+        <span class="two-d-stat-value"><span data-td-stat="compute-time"></span></span>
+      </div>
+    </div>
 
-  function advance() {
-    switch (S.sub) {
-      case 'entry': S.phase = 0; S.sub = 'loadA'; break;
-      case 'loadA': S.sub = 'loadB'; break;
-      case 'loadB': S.sub = 'bar1'; break;
-      case 'bar1': S.k = 0; S.sub = 'mac'; break;
-      case 'mac': if (S.k < T - 1) S.k++; else S.sub = 'bar2'; break;
-      case 'bar2':
-        if (S.phase < PH - 1) { S.phase++; S.sub = 'loadA'; }
-        else S.sub = 'write';
-        break;
-      case 'write': S.sub = 'done'; break;
-      default: return false;
-    }
-    return true;
-  }
+    <!-- the 2N³/T payoff table (derivation lives on the memory page) -->
+    <div data-mm-traffic-table></div>
+    <p class="small" data-mm-text="bookPunchline"></p>
+  </section>
 
-  /* ================= DOM build ================= */
-  function $(id) { return document.getElementById(id); }
-  function buildGrid(id, cls, clickable) {
-    var host = $(id), cells = [], i;
-    for (i = 0; i < 100; i++) {
-      var d = document.createElement('div');
-      d.className = cls;
-      host.appendChild(d);
-      cells.push(d);
-    }
-    return cells;
-  }
-  var mapCells = buildGrid('mm-minimap', 'bc');
-  var thCells  = buildGrid('mm-thgrid', 'tc');
-  var aCells   = buildGrid('mm-aview', 'mc');
-  var asCells  = buildGrid('mm-astile', 'mc');
-  var bsCells  = buildGrid('mm-bstile', 'mc');
-  var bCells   = buildGrid('mm-bview', 'mc');
-  var cCells   = buildGrid('mm-cview', 'mc');
+  <!-- ── #why — reuse, discipline, arithmetic ──────────────── -->
+  <section id="why" data-td-section>
+    <h2 data-mm-text="whySectionTitle"></h2>
+    <div class="grid3" data-mm-why-cards></div>
+    <div class="mm-tips" data-mm-tips></div>
+  </section>
 
-  /* warp tints on thread grid: linear index ty*10+tx, warp = idx>>5 */
-  thCells.forEach(function (el, i) { el.classList.add('w' + (i >> 5)); });
+  <!-- ── #hwmap — the whole site, one kernel ────────────────── -->
+  <section id="hwmap" data-td-section>
+    <h2 data-mm-text="hwmapTitle"></h2>
+    <p class="two-d-lead" data-mm-text="hwmapLead"></p>
+    <div class="flow" data-mm-hwmap></div>
+    <p class="small" data-mm-text="hwmapFooter"></p>
+  </section>
 
-  mapCells.forEach(function (el, i) {
-    el.addEventListener('click', function () {
-      S.bx = i % 10; S.by = (i / 10) | 0;
-      if (S.sub === 'done' && !S.heat) { S.sub = 'entry'; S.phase = 0; S.k = 0; }
-      render(false);
-    });
-  });
-  thCells.forEach(function (el, i) {
-    el.addEventListener('click', function () {
-      S.tx = i % 10; S.ty = (i / 10) | 0;
-      render(false);
-    });
-  });
+  <footer class="site-footer">
+    <div class="two-d-content">
+      <p class="small" data-mm-text="footerText"></p>
+    </div>
+  </footer>
 
-  /* ================= animation helpers ================= */
-  function animate(el, frames, opts) {
-    if (el && el.animate) { try { el.animate(frames, opts); } catch (e) { /* older engines */ } }
-  }
-  function pulse(el, cls) {
-    if (!el) return;
-    el.classList.remove('barrier', 'loading', 'wrote');
-    void el.offsetWidth; /* restart CSS animation */
-    el.classList.add(cls);
-  }
-  function flyPackets(srcEls, dstEls) {
-    var stage = $('mm-stage');
-    if (!srcEls[0] || !srcEls[0].animate || !stage) return;
-    var sr = stage.getBoundingClientRect();
-    srcEls.forEach(function (s, i) {
-      var d = dstEls[i];
-      var a = s.getBoundingClientRect(), b = d.getBoundingClientRect();
-      var x0 = a.left - sr.left + a.width / 2 - 5, y0 = a.top - sr.top + a.height / 2 - 5;
-      var dx = (b.left - sr.left + b.width / 2 - 5) - x0, dy = (b.top - sr.top + b.height / 2 - 5) - y0;
-      var el = document.createElement('div');
-      el.className = 'packet';
-      el.style.left = x0 + 'px'; el.style.top = y0 + 'px';
-      stage.appendChild(el);
-      var anim = el.animate(
-        [{ transform: 'translate(0,0)', opacity: 1 }, { transform: 'translate(' + dx + 'px,' + dy + 'px)', opacity: .85 }],
-        { duration: 460 + i * 50, delay: i * 80, easing: 'ease-in-out' });
-      if (anim) anim.onfinish = function () { el.remove(); };
-      setTimeout(function () { if (el.parentNode) el.remove(); }, 1400 + i * 80);
-    });
-  }
-  function wave(cells, rgb, base) {
-    cells.forEach(function (el, i) {
-      animate(el, [
-        { backgroundColor: 'rgba(' + rgb + ',.95)' },
-        { backgroundColor: 'rgba(' + rgb + ',0)' }
-      ], { duration: 420, delay: i * 4, easing: 'ease-out' });
-    });
-  }
-
-  /* ================= kernel-region explainer ================= */
-  var REGIONS = {
-    shared: {
-      t: '__shared__ tiles — the block\u2019s staging area',
-      what: 'Two 10\u00d710 float arrays declared <code>__shared__</code>: one copy per <em>block</em>, visible to all 100 of its threads, alive as long as the block lives on its SM.',
-      why: 'This is where the whole trick lives: DRAM values are copied here once per phase, then read ~10\u00d7 each by different threads at near-register speed. Without it, every FMA would cost a DRAM round-trip.',
-      hw: '<span class="badge">SM shared memory</span> On-chip SRAM inside the SM — 16 KB/SM on the book\u2019s G80, ~100 KB on modern SMs. ~30-cycle loads vs hundreds for DRAM. Block-scoped: two blocks never see each other\u2019s tiles.'
-    },
-    idx: {
-      t: 'thread & block IDs → registers',
-      what: 'Each thread copies its built-in coordinates (<code>threadIdx</code>, <code>blockIdx</code>) into private scalars — one copy per thread.',
-      why: 'They are used in every address computation; registers make those free after the first read.',
-      hw: '<span class="badge green">register file</span> A couple of registers per thread, loaded by the thread dispatcher at launch.'
-    },
-    rowcol: {
-      t: 'which output element do I own?',
-      what: '<code>Row = by\u00b7TILE_WIDTH + ty</code>, <code>Col = bx\u00b7TILE_WIDTH + tx</code>. Thread(tx,ty) of Block(bx,by) computes exactly one element: C[Row][Col].',
-      why: 'This index math replaces the two outer loops of a sequential matmul — the grid of threads <em>is</em> the loop nest.',
-      hw: '<span class="badge magenta">integer ALU</span> One integer multiply-add each. For our focus thread: Row = 3\u00b710+2 = 32, Col = 2\u00b710+3 = 23.'
-    },
-    accum: {
-      t: 'Cval — the private accumulator',
-      what: 'A per-thread register that will absorb 100 multiply-adds (10 phases \u00d7 10 MACs).',
-      why: 'Accumulating in a register means the inner loop touches no global memory at all — the only traffic left is the tile loads.',
-      hw: '<span class="badge green">register file</span> Updated by FMA instructions; one register for the thread\u2019s whole life.'
-    },
-    phase: {
-      t: 'the phase loop — 10 slices of the dot product',
-      what: 'The 100-term dot product of A-row 32 and B-column 23 is cut into 10 phases. Phase p stages a 10\u00d710 tile of A (columns 10p\u202610p+9) and a matching tile of B (rows 10p\u202610p+9) into shared memory.',
-      why: 'A tile is small enough to fit in shared memory; the ten phases together cover the whole row/column. This loop is why traffic drops 10\u00d7.',
-      hw: '<span class="badge magenta">warp schedulers</span> Loop = control flow; every thread runs the same loop at its own pace. The schedulers keep the SM busy when some warps are stalled on loads.'
-    },
-    loadA: {
-      t: 'cooperative load — one A element per thread',
-      what: '<code>As[ty][tx] = A[Row\u00b7Width + p\u00b7TILE_WIDTH + tx]</code> — Thread(2,3) loads A[32][p\u00b710+3] into As[2][3]. 100 threads load 100 elements → the entire A-tile arrives in one shot.',
-      why: 'Each element is loaded ONCE for the whole block, then reused by 10 threads. This is the amortization that pays for everything else.',
-      hw: '<span class="badge">global load, coalesced</span> DRAM → L2 → SM. Threads of a warp differ only in tx → consecutive addresses → one coalesced transaction. <a href="memory.html">memory.html</a>'
-    },
-    loadB: {
-      t: 'cooperative load — one B element per thread',
-      what: '<code>Bs[ty][tx] = B[(p\u00b7TILE_WIDTH + ty)\u00b7Width + Col]</code> — Thread(2,3) loads B[p\u00b710+2][23] into Bs[2][3]. Mirror image of the A load: ty walks rows here, tx walked columns there.',
-      why: 'Same amortization: one load, ten readers.',
-      hw: '<span class="badge">global load, coalesced</span> Consecutive ty within a warp → consecutive rows of B — still coalescing-friendly. <a href="memory.html">memory.html</a>'
-    },
-    bar1: {
-      t: 'barrier #1 — don\u2019t multiply garbage',
-      what: '<code>__syncthreads()</code>: no thread proceeds to the MAC loop until all 100 threads have stored their element into As and Bs.',
-      why: 'Thread(2,3) reads As[2][k] for all k — cells loaded by 9 <em>other</em> threads. Without the barrier those may not have arrived yet (read-after-write hazard).',
-      hw: '<span class="badge magenta">SM barrier unit</span> Block-scope sync: the SM tracks which of the block\u2019s ~4 warps have arrived and stalls them until all have. <a href="execution.html">execution.html</a>'
-    },
-    mac: {
-      t: 'the inner product — from shared memory',
-      what: '<code>for k: Cval += As[ty][k] * Bs[k][tx]</code>. Thread(2,3) walks row 2 of As and column 3 of Bs — 10 FMAs per phase.',
-      why: 'Both operands come from shared memory: ~30-cycle loads, zero DRAM traffic. Every tile element is read by exactly TILE_WIDTH = 10 threads — the reuse that pays for the loads.',
-      hw: '<span class="badge green">FMA on CUDA cores</span> Fused multiply-add: one instruction, one rounding, operands fetched shared→register. <a href="hardware.html">hardware.html</a>'
-    },
-    bar2: {
-      t: 'barrier #2 — the one everyone forgets',
-      what: '<code>__syncthreads()</code> after the MAC loop: all threads must finish READING phase p\u2019s tiles before any thread loops back and OVERWRITES As/Bs for phase p+1.',
-      why: 'Without it, a fast warp starts writing phase p+1\u2019s As while a slow warp is still multiplying with phase p\u2019s values → silent corruption. The #1 student bug in tiled kernels.',
-      hw: '<span class="badge magenta">SM barrier unit</span> Same block-scope barrier — but its job here is write-after-read safety, not read-after-write.'
-    },
-    write: {
-      t: 'write the answer, retire',
-      what: '<code>C[Row\u00b7Width + Col] = Cval</code> — Thread(2,3)\u2019s single global store, after all 10 phases.',
-      why: 'The only output traffic: 20 loads + 100 FMAs + 1 store per thread, per element of C.',
-      hw: '<span class="badge green">store → L2 → DRAM</span> Then the block retires: the SM reclaims its threads, registers and 800 B of shared memory for a new block.'
-    }
-  };
-  var kxSpans = Array.prototype.slice.call(document.querySelectorAll('.kx'));
-  function selectRegion(id) {
-    kxSpans.forEach(function (s) { s.classList.toggle('sel', s.getAttribute('data-r') === id); });
-    var r = REGIONS[id];
-    if (!r) return;
-    $('kx-title').textContent = r.t;
-    $('kx-what').innerHTML = r.what;
-    $('kx-why').innerHTML = r.why;
-    $('kx-hw').innerHTML = r.hw;
-  }
-  kxSpans.forEach(function (s) {
-    function act() { selectRegion(s.getAttribute('data-r')); }
-    s.addEventListener('click', act);
-    s.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') { e.preventDefault(); act(); }
-    });
-  });
-
-  /* ================= render ================= */
-  function render(anim) {
-    var p = S.phase, k = S.k, sub = S.sub;
-    var r = row(), c = col(), i = idxOf(sub);
-    var ty = S.ty, tx = S.tx;
-
-    /* retire the block when its write executes */
-    if (sub === 'write' || (sub === 'done' && !S.heat)) S.retired[key()] = true;
-
-    /* ---- head badges ---- */
-    $('mm-blockbadge').textContent = 'Block(' + S.bx + ',' + S.by + ')';
-    $('mm-threadbadge').textContent = 'Thread(' + ty + ',' + tx + ') → C[' + r + '][' + c + ']';
-    $('mm-phasebadge').textContent = sub === 'entry' ? '0' : String(p + 1);
-    $('mm-stepnum').textContent = String(stepIndex());
-
-    /* ---- grid map ---- */
-    for (var m = 0; m < 100; m++) {
-      var mx = m % 10, my = (m / 10) | 0, mk = mx + ',' + my, el = mapCells[m];
-      el.className = 'bc' + (mx === S.bx && my === S.by ? ' sel' : '') + (S.retired[mk] ? ' retired' : '');
-      if (S.heat) {
-        el.style.backgroundColor = heatColor(blockAvg ? blockAvg[my * 10 + mx] : 0);
-        el.textContent = '';
-        el.title = 'Block(bx=' + mx + ', by=' + my + ') \u00b7 avg C \u2248 ' + fmt(Math.round(blockAvg[my * 10 + mx]));
-      } else {
-        el.style.backgroundColor = '';
-        el.textContent = S.retired[mk] ? '\u2713' : '';
-        el.title = 'Block(bx=' + mx + ', by=' + my + ') \u2014 C rows ' + (my * 10) + '\u2013' + (my * 10 + 9) + ', cols ' + (mx * 10) + '\u2013' + (mx * 10 + 9);
-      }
-    }
-
-    /* ---- thread grid ---- */
-    for (var t2 = 0; t2 < 100; t2++) {
-      var tty = (t2 / 10) | 0, ttx = t2 % 10, tel = thCells[t2];
-      tel.className = 'tc w' + (t2 >> 5) + (tty === ty && ttx === tx ? ' focus' : '');
-      tel.title = 'Thread(ty=' + tty + ', tx=' + ttx + ') → C[' + (S.by * 10 + tty) + '][' + (S.bx * 10 + ttx) + '] — click to focus';
-    }
-
-    /* ---- A window (rows by*10..+9, cols p*10..+9) ---- */
-    var aFresh = sub !== 'entry';
-    var af = 0;
-    for (af = 0; af < 100; af++) {
-      var awr = (af / 10) | 0, awc = af % 10;
-      var ael = aCells[af];
-      ael.className = 'mc' + (awr === ty && awc === tx ? ' focus' : '') + (sub === 'loadA' && awr === ty && awc === tx ? ' src' : '');
-      ael.textContent = aVal(S.by * 10 + awr, p * T + awc);
-      ael.title = 'A[' + (S.by * 10 + awr) + '][' + (p * T + awc) + '] = ' + ael.textContent;
-    }
-    $('mm-atitle').textContent = 'A rows ' + (S.by * 10) + '\u2013' + (S.by * 10 + 9) + ', cols ' + (p * T) + '\u2013' + (p * T + 9);
-
-    /* ---- B window (rows p*10..+9, cols bx*10..+9) ---- */
-    for (var bf = 0; bf < 100; bf++) {
-      var bwr = (bf / 10) | 0, bwc = bf % 10;
-      var bel = bCells[bf];
-      bel.className = 'mc' + (bwr === ty && bwc === tx ? ' focus' : '') + (sub === 'loadB' && bwr === ty && bwc === tx ? ' src' : '');
-      bel.textContent = bVal(p * T + bwr, S.bx * 10 + bwc);
-      bel.title = 'B[' + (p * T + bwr) + '][' + (S.bx * 10 + bwc) + '] = ' + bel.textContent;
-    }
-    $('mm-btitle').textContent = 'B rows ' + (p * T) + '\u2013' + (p * T + 9) + ', cols ' + (S.bx * 10) + '\u2013' + (S.bx * 10 + 9);
-
-    /* ---- shared tiles ---- */
-    var asLoaded = sub !== 'entry';                    // As filled from loadA onward
-    var bsLoaded = sub !== 'entry' && i >= 1;          // Bs filled from loadB onward
-    var asf, bsf;
-    for (asf = 0; asf < 100; asf++) {
-      var air = (asf / 10) | 0, aic = asf % 10, ael2 = asCells[asf];
-      var cls2 = 'mc';
-      if (asLoaded) {
-        cls2 += ' fresh';
-        if (air === ty && aic === tx) cls2 += ' focus';
-        if (sub === 'mac') {
-          if (air === ty && aic === k) cls2 += ' kpair';
-          else if (air === ty) cls2 += ' rowhl';
-        }
-        ael2.textContent = aVal(S.by * 10 + air, p * T + aic);
-        ael2.title = 'As[' + air + '][' + aic + '] = ' + ael2.textContent;
-      } else {
-        cls2 += ' empty'; ael2.textContent = ''; ael2.title = 'As — not loaded yet';
-      }
-      ael2.className = cls2;
-    }
-    for (bsf = 0; bsf < 100; bsf++) {
-      var bir = (bsf / 10) | 0, bic = bsf % 10, bel2 = bsCells[bsf];
-      var cls3 = 'mc';
-      if (bsLoaded) {
-        cls3 += ' fresh';
-        if (bir === ty && bic === tx) cls3 += ' focus';
-        if (sub === 'mac') {
-          if (bir === k && bic === tx) cls3 += ' kpair';
-          else if (bic === tx) cls3 += ' colhl';
-        }
-        bel2.textContent = bVal(p * T + bir, S.bx * 10 + bic);
-        bel2.title = 'Bs[' + bir + '][' + bic + '] = ' + bel2.textContent;
-      } else if (p > 0) {
-        cls3 += ' stale';       // phase p-1 leftovers about to be overwritten
-        bel2.textContent = bVal((p - 1) * T + bir, S.bx * 10 + bic);
-        bel2.title = 'stale: phase ' + (p - 1) + '\u2019s Bs — barrier #2 protects these';
-      } else {
-        cls3 += ' empty'; bel2.textContent = ''; bel2.title = 'Bs — not loaded yet';
-      }
-      bel2.className = cls3;
-    }
-    $('mm-astitle').textContent = 'As \u00b7 shared \u00b7 phase ' + p;
-    $('mm-bstitle').textContent = 'Bs \u00b7 shared \u00b7 phase ' + p;
-
-    /* ---- C window ---- */
-    var written = (sub === 'write' || sub === 'done') && (S.retired[key()] || S.heat);
-    for (var cf = 0; cf < 100; cf++) {
-      var crw = (cf / 10) | 0, ccw = cf % 10, cel = cCells[cf];
-      var cr = S.by * 10 + crw, cc = S.bx * 10 + ccw;
-      cel.style.backgroundColor = '';
-      if (S.heat) {
-        var v = computeFullC()[cr * N + cc];
-        cel.className = 'mc';
-        cel.style.backgroundColor = heatColor(v);
-        cel.title = 'C[' + cr + '][' + cc + '] = ' + fmt(v);
-        cel.textContent = '';
-      } else if (written && crw === ty && ccw === tx) {
-        cel.className = 'mc done';
-        cel.title = 'C[' + cr + '][' + cc + '] = ' + fmt(cvalNow());
-        cel.textContent = '';
-      } else {
-        cel.className = 'mc empty'; cel.textContent = ''; cel.title = 'C[' + cr + '][' + cc + '] — computed by Thread(' + ccw + ',' + crw + ') of this block';
-      }
-    }
-    $('mm-ctitle').textContent = S.heat ? 'C \u2014 final (heat = value)' : 'C rows ' + (S.by * 10) + '\u2013' + (S.by * 10 + 9) + ', cols ' + (S.bx * 10) + '\u2013' + (S.bx * 10 + 9);
-    $('mm-cvalout').innerHTML = S.heat
-      ? 'all 10,000 elements computed \u00b7 C[' + r + '][' + c + '] = ' + fmt(computeFullC()[r * N + c])
-      : (written ? 'C[' + r + '][' + c + '] = <b class="green">' + fmt(cvalNow()) + '</b> \u2713 written' : 'C[' + r + '][' + c + '] — not written yet');
-
-    /* ---- accumulator, formula, chips, ribbon ---- */
-    var cv = cvalNow();
-    $('mm-cval').textContent = fmt(cv);
-    var ask, bsk, prod, formula;
-    if (sub === 'entry') {
-      formula = 'float Cval = 0;   // accumulator lives in a register';
-    } else if (sub === 'loadA') {
-      formula = 'As[' + ty + '][' + tx + '] = A[' + r + '][' + (p * T + tx) + ']  // = ' + aVal(r, p * T + tx) + ' \u2190 global \u2192 shared';
-    } else if (sub === 'loadB') {
-      formula = 'Bs[' + ty + '][' + tx + '] = B[' + (p * T + ty) + '][' + c + ']  // = ' + bVal(p * T + ty, c) + ' \u2190 global \u2192 shared';
-    } else if (sub === 'bar1') {
-      formula = '__syncthreads();  // tiles fully staged \u2014 safe to read';
-    } else if (sub === 'mac') {
-      ask = aVal(r, p * T + k); bsk = bVal(p * T + k, c); prod = ask * bsk;
-      formula = 'Cval += As[' + ty + '][' + k + '] * Bs[' + k + '][' + tx + ']  // ' + ask + ' \u00d7 ' + bsk + ' = ' + fmt(prod);
-    } else if (sub === 'bar2') {
-      formula = '__syncthreads();  // done reading \u2014 safe to overwrite';
-    } else if (sub === 'write' || sub === 'done') {
-      formula = 'C[' + r + '][' + c + '] = Cval;  // ' + fmt(cv);
-    } else {
-      formula = '';
-    }
-    $('mm-formula').textContent = formula;
-
-    /* phase ribbon */
-    var rib = '';
-    for (var rp = 0; rp < PH; rp++) {
-      var rcls = sub === 'entry' ? (rp === 0 ? 'phchip cur' : 'phchip') : (rp < p ? 'phchip done' : rp === p ? 'phchip cur' : 'phchip');
-      if (sub === 'write' || sub === 'done') rcls = 'phchip done';
-      rib += '<span class="' + rcls + '">p' + rp + '</span> ';
-    }
-    $('mm-phases').innerHTML = rib;
-
-    /* product chips for current phase */
-    var chips = '';
-    for (var ck = 0; ck < T; ck++) {
-      var cprod = termOf(p, ck);
-      var ccls = 'pchip';
-      if (sub === 'mac') { if (ck < k) ccls = 'pchip done'; else if (ck === k) ccls = 'pchip cur'; }
-      else if (i >= 4 || sub === 'write' || sub === 'done') ccls = 'pchip done';
-      chips += '<span class="' + ccls + '" title="As[' + ty + '][' + ck + '] \u00d7 Bs[' + ck + '][' + tx + '] = ' +
-        aVal(r, p * T + ck) + ' \u00d7 ' + bVal(p * T + ck, c) + '">' + cprod + '</span> ';
-    }
-    $('mm-chips').innerHTML = chips;
-    $('mm-chiplab').textContent = 'As[' + ty + '][k]\u00b7Bs[k][' + tx + '] (phase ' + p + ')';
-
-    /* ---- counters & meters ---- */
-    var ld = loadsDone(), fd = fmasDone();
-    $('mm-loads').textContent = String(ld);
-    $('mm-fmas').textContent = String(fd);
-    $('mm-sreads').textContent = String(2 * fd);
-    $('mm-blockloads').textContent = fmt(ld * 100);
-    $('mm-blockreads').textContent = fmt(fd * 200);
-    $('mm-tt-num').textContent = String(ld);
-    $('mm-tm-num').textContent = fmt(ld * 10000);
-    $('mm-tt-bar').style.width = (ld / 200 * 100) + '%';
-    $('mm-tm-bar').style.width = (ld * 10000 / 2000000 * 100) + '%';
-
-    /* ---- vars strip ---- */
-    $('mm-vars').innerHTML = 'p=<b>' + (sub === 'entry' ? 0 : p) + '</b> \u00b7 k=<b>' + (sub === 'mac' ? k : '\u2013') +
-      '</b> \u00b7 ty=<b>' + ty + '</b> \u00b7 tx=<b>' + tx + '</b> \u00b7 Row=<b>' + r + '</b> \u00b7 Col=<b>' + c +
-      '</b> \u00b7 Cval=<b>' + fmt(cv) + '</b> \u00b7 step <b>' + stepIndex() + '/' + TOTAL_STEPS + '</b>';
-
-    /* ---- narration ---- */
-    var narr = '';
-    if (sub === 'entry') {
-      narr = '<b>Kernel entry.</b> 10,000 threads as a 10\u00d710 grid of 10\u00d710 blocks, all running this one function \u2014 <span class="term" data-tip="Single Program, Multiple Data: one kernel, each thread picks its own data via its IDs.">SPMD</span>. Thread(' + ty + ',' + tx + ') of Block(' + S.bx + ',' + S.by + ') owns C[' + r + '][' + c + ']. Press <b>Play</b> or step through.';
-    } else if (sub === 'loadA') {
-      narr = '<code>As[ty][tx] = A[Row*Width + p*TILE_WIDTH + tx];</code> \u2014 <b>LOAD</b> (phase ' + (p + 1) + '/10). Thread(' + ty + ',' + tx + ') copies A[' + r + '][' + (p * T + tx) + '] = <b>' + aVal(r, p * T + tx) + '</b> into shared As[' + ty + '][' + tx + ']. All 100 threads do the same \u2192 the whole A-tile lands in the SM\u2019s shared memory. One of just 2 global loads this phase \u2014 the naive kernel would need 20 for the same math.';
-    } else if (sub === 'loadB') {
-      narr = '<code>Bs[ty][tx] = B[(p*TILE_WIDTH + ty)*Width + Col];</code> \u2014 Thread(' + ty + ',' + tx + ') copies B[' + (p * T + ty) + '][' + c + '] = <b>' + bVal(p * T + ty, c) + '</b> into Bs[' + ty + '][' + tx + ']. Both tiles staged: 200 loads this phase serve 100 threads \u2014 each element will be read 10\u00d7.';
-    } else if (sub === 'bar1') {
-      narr = '<code>__syncthreads();</code> \u2014 <b>BARRIER</b> (magenta wave). Thread(' + ty + ',' + tx + ') is about to read As[' + ty + '][k] and Bs[k][' + tx + '] \u2014 cells filled by other threads. Nobody multiplies until all 200 stores are visible.';
-    } else if (sub === 'mac') {
-      ask = aVal(r, p * T + k); bsk = bVal(p * T + k, c); prod = ask * bsk;
-      narr = '<code>Cval += As[ty][k] * Bs[k][tx];</code> \u2014 k=' + k + ': As[' + ty + '][' + k + '] \u00d7 Bs[' + k + '][' + tx + '] = ' + ask + ' \u00d7 ' + bsk + ' = <b>' + fmt(prod) + '</b> \u2192 Cval = <b>' + fmt(cv) + '</b>. Both operands are in shared memory \u2014 zero DRAM traffic in this loop.';
-    } else if (sub === 'bar2') {
-      narr = p < PH - 1
-        ? '<code>__syncthreads();</code> \u2014 <b>BARRIER #2</b>. Everyone finished reading phase ' + (p + 1) + '\u2019s tiles before anyone overwrites them in phase ' + (p + 2) + '. Skip this and fast warps corrupt slow warps\u2019 math \u2014 the #1 student bug.'
-        : '<code>__syncthreads();</code> \u2014 <b>BARRIER #2</b> (last phase: no overwrite follows, so it costs ~nothing here). In every earlier phase it stopped a fast thread from clobbering tiles a slow thread was still reading.';
-    } else if (sub === 'write') {
-      narr = '<code>C[Row*Width + Col] = Cval;</code> \u2014 Thread(' + ty + ',' + tx + ') writes C[' + r + '][' + c + '] = <b>' + fmt(cv) + '</b> (green flash). 20 global loads \u00b7 100 FMAs \u00b7 1 store. Block(' + S.bx + ',' + S.by + ') retires \u2014 watch the grid map.';
-    } else if (sub === 'done') {
-      narr = S.heat
-        ? '<b>All 100 blocks retired.</b> 10,000 threads \u00d7 100 FMAs = <b>' + fmt(1000000) + '</b> multiply-adds; DRAM reads: <span class="red">2,000,000 naive</span> vs <span class="green">200,000 tiled</span>. One loop nest, every page of this site.'
-        : '<b>Block(' + S.bx + ',' + S.by + ') retired.</b> Thread(' + ty + ',' + tx + ') tally: 20 global loads (naive: 200), 100 FMAs, 200 shared reads, 1 store. Pick another block on the map, or hit <b>Run all 100 blocks</b>.';
-    }
-    $('mm-narr').innerHTML = narr;
-
-    /* ---- highlight matching code region ---- */
-    var regionMap = { loadA: 'loadA', loadB: 'loadB', bar1: 'bar1', mac: 'mac', bar2: 'bar2', write: 'write', done: 'write' };
-    if (regionMap[sub]) selectRegion(regionMap[sub]);
-    else kxSpans.forEach(function (s) { s.classList.remove('sel'); });
-
-    /* ---- button states ---- */
-    var fin = sub === 'done';
-    $('mm-step').disabled = fin;
-    $('mm-stepPhase').disabled = fin;
-    $('mm-runall').disabled = S.heat;
-    $('mm-play').innerHTML = S.playing ? '\u275A\u275A Pause' : (fin ? '\u21BA Replay' : '\u25B6 Play');
-
-    /* ---- animations (only on real steps) ---- */
-    if (anim) {
-      if (sub === 'loadA') { flyPackets([aCells[ty * 10 + tx], aCells[0], aCells[99]], [asCells[ty * 10 + tx], asCells[0], asCells[99]]); wave(thCells, '53,208,255'); pulse($('mm-thpanel'), 'loading'); }
-      if (sub === 'loadB') { flyPackets([bCells[ty * 10 + tx], bCells[0], bCells[99]], [bsCells[ty * 10 + tx], bsCells[0], bsCells[99]]); wave(thCells, '53,208,255'); pulse($('mm-thpanel'), 'loading'); }
-      if (sub === 'bar1' || sub === 'bar2') { wave(thCells, '255,77,158'); pulse($('mm-thpanel'), 'barrier'); }
-      if (sub === 'mac') {
-        animate(asCells[ty * 10 + k], [{ backgroundColor: 'rgba(118,185,0,.95)', boxShadow: '0 0 12px rgba(118,185,0,.9)' }, { backgroundColor: 'rgba(118,185,0,0)' }], { duration: 380 });
-        animate(bsCells[k * 10 + tx], [{ backgroundColor: 'rgba(118,185,0,.95)', boxShadow: '0 0 12px rgba(118,185,0,.9)' }, { backgroundColor: 'rgba(118,185,0,0)' }], { duration: 380 });
-        animate(thCells[ty * 10 + tx], [{ backgroundColor: 'rgba(118,185,0,.9)' }, { backgroundColor: 'rgba(118,185,0,0)' }], { duration: 340 });
-      }
-      if (sub === 'write' || sub === 'done') {
-        pulse($('mm-cpanel'), 'wrote');
-        animate(mapCells[S.by * 10 + S.bx], [{ backgroundColor: 'rgba(118,185,0,.9)', boxShadow: '0 0 12px rgba(118,185,0,.8)' }, { backgroundColor: 'rgba(118,185,0,.25)' }], { duration: 700 });
-      }
-    }
-  }
-
-  /* ================= controls ================= */
-  function delay() { var v = parseInt($('mm-speed').value, 10) || 5; return 1400 - v * 125; }
-  $('mm-speed').addEventListener('input', function () {
-    $('mm-speedlbl').textContent = (delay() / 1000).toFixed(1) + 's';
-  });
-
-  function setPlaying(on) {
-    S.playing = on;
-    if (S.timer) { clearInterval(S.timer); S.timer = null; }
-    if (on) {
-      if (S.sub === 'done') { S.sub = 'entry'; S.phase = 0; S.k = 0; }
-      S.timer = setInterval(function () {
-        if (S.sub === 'done') { setPlaying(false); render(false); return; }
-        advance(); render(true);
-      }, delay());
-    }
-    render(false);
-  }
-
-  $('mm-play').addEventListener('click', function () { setPlaying(!S.playing); });
-  $('mm-step').addEventListener('click', function () {
-    setPlaying(false);
-    if (S.sub !== 'done') { advance(); render(true); }
-  });
-  $('mm-stepPhase').addEventListener('click', function () {
-    setPlaying(false);
-    if (S.sub === 'done') return;
-    var startPhase = S.phase, guard = 0;
-    do {
-      if (!advance()) break;
-      guard++;
-    } while (!(S.sub === 'loadA' && S.phase !== startPhase) && S.sub !== 'write' && S.sub !== 'done' && guard < 60);
-    render(true);
-  });
-  $('mm-reset').addEventListener('click', function () {
-    setPlaying(false);
-    S.sub = 'entry'; S.phase = 0; S.k = 0; S.retired = {}; S.heat = false;
-    render(false);
-  });
-  $('mm-runall').addEventListener('click', function () {
-    setPlaying(false);
-    computeFullC();
-    S.heat = true;
-    for (var y = 0; y < 10; y++) for (var x = 0; x < 10; x++) S.retired[x + ',' + y] = true;
-    S.sub = 'done'; S.phase = PH - 1; S.k = T - 1;
-    render(false);
-  });
-
-  /* ================= hand-check fold ================= */
-  (function buildTrace() {
-    var R = 32, Cc = 23;
-    function table(p) {
-      var rows = '', run = 0;
-      for (var k = 0; k < T; k++) {
-        var x = aVal(R, p * T + k), y = bVal(p * T + k, Cc);
-        run += x * y;
-        rows += '<tr><td>' + k + '</td><td>As[2][' + k + '] = ' + x + '</td><td>Bs[' + k + '][3] = ' + y +
-          '</td><td>' + (x * y) + '</td><td><b>' + run + '</b></td></tr>';
-      }
-      return '<div class="table-wrap"><table class="table"><thead><tr><th>k</th><th>As[2][k]</th><th>Bs[k][3]</th><th>product</th><th>Cval after</th></tr></thead><tbody>' + rows +
-        '</tbody></table></div><p class="small" style="margin-top:8px"><b>phase ' + p + ' total: ' + run + '</b></p>';
-    }
-    $('trace0').innerHTML = table(0);
-    $('trace1').innerHTML = table(1);
-    var p0 = 0, p1 = 0, kk;
-    for (kk = 0; kk < T; kk++) { p0 += aVal(R, kk) * bVal(kk, Cc); p1 += aVal(R, T + kk) * bVal(T + kk, Cc); }
-    var total = computeFullC()[R * N + Cc];
-    $('trace-final').innerHTML = 'After phase 0: Cval = <b>' + p0 + '</b>. After phase 1: ' + p0 + ' + ' + p1 +
-      ' = <b>' + (p0 + p1) + '</b>. Continuing phases 2\u20139, the trace ends at <b>C[32][23] = ' + fmt(total) +
-      '</b> \u2014 identical to the naive 100-term dot product \u03a3 A[32][i]\u00b7B[i][23], as it must be. \u2713';
-  })();
-
-  /* ================= init ================= */
-  $('mm-speedlbl').textContent = (delay() / 1000).toFixed(1) + 's';
-  render(false);
-})();
-</script>
+  <script src="assets/nav.js"></script>
+  <script type="module">
+    import { bootMatmulPage } from './engine/two-d/matmul-player.js';
+    bootMatmulPage();
+  </script>
 </body>
 </html>
