@@ -6,6 +6,15 @@
 <meta name="description" content="GPU Explorer — an interactive blueprint of GPU architecture, from CUDA code down to the silicon.">
 <title>GPU Explorer — from CUDA to the runner</title>
 <link rel="stylesheet" href="assets/style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "./assets/vendor/three.module.min.js",
+    "three/addons/": "./assets/vendor/three/addons/",
+    "engine/": "./engine/"
+  }
+}
+</script>
 <style>
   /* ---------- journey strip (kept) ---------- */
   .journey { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
@@ -118,9 +127,115 @@
   .tour-step { font-family: var(--mono); font-size: 12px; color: var(--muted); white-space: nowrap; }
 
   .stat-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; }
+
+  /* ---------- 3D tree explorer (flagship) ---------- */
+  #skeleton[hidden] { display: none !important; }
+  #explorer {
+    --txp-top: 64px;
+    position: relative; height: 100vh; height: 100svh; min-height: 520px;
+    background: var(--bg); overflow: hidden; border-bottom: 1px solid var(--line);
+  }
+  #explorer.ix-dead { height: auto; min-height: 0; overflow: visible; border-bottom: 0; }
+  #explorer .txp { position: absolute; inset: 0; }
+  #explorer canvas { display: block; }
+
+  .ix-hero {
+    position: absolute; inset: 0; z-index: 6; display: flex; align-items: flex-end;
+    justify-content: center; text-align: center; pointer-events: none;
+    opacity: 1; transition: opacity .5s ease;
+  }
+  .ix-hero.ix-gone { opacity: 0; }
+  .ix-hero-copy { padding: 0 20px 88px; max-width: 760px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .ix-title {
+    margin: 0; font-size: clamp(30px, 5vw, 52px); letter-spacing: -.02em; color: var(--ink);
+    text-shadow: 0 2px 30px rgba(0,0,0,.65), 0 0 80px rgba(0,0,0,.4);
+  }
+  .ix-sub {
+    margin: 0; font-size: clamp(15px, 2vw, 20px); font-weight: 600; color: var(--ink);
+    text-shadow: 0 1px 18px rgba(0,0,0,.8);
+  }
+  .ix-hints { margin: 2px 0 0; font-family: var(--mono); font-size: 11.5px; color: var(--muted); text-shadow: 0 1px 12px rgba(0,0,0,.85); }
+  .ix-hero .btn { pointer-events: auto; margin-top: 8px; }
+
+  .ix-reticle {
+    position: absolute; left: 0; top: 0; width: 120px; height: 120px; margin: -60px 0 0 -60px;
+    border: 1px solid rgba(84,255,190,.6); border-radius: 50%;
+    box-shadow: 0 0 0 1px rgba(84,255,190,.10), inset 0 0 30px rgba(84,255,190,.05);
+    opacity: 0; transition: opacity .5s ease; will-change: transform;
+  }
+  .ix-reticle::after { content: ""; position: absolute; inset: -9px; border-radius: 50%; border: 1px dashed rgba(84,255,190,.26); }
+  .ix-reticle.ix-on { opacity: 1; }
+
+  .ix-gutter {
+    position: absolute; right: 18px; bottom: 14px; z-index: 7;
+    font-family: var(--mono); font-size: 11px; letter-spacing: .05em; color: var(--muted);
+    background: rgba(10,14,16,.72); border: 1px solid var(--line); border-radius: 999px;
+    padding: 7px 14px; cursor: pointer; transition: .18s;
+  }
+  .ix-gutter:hover { color: var(--green); border-color: var(--green); }
+  body.ix-hero-phase #ixGutter { opacity: 0; pointer-events: none; }
+  body.ix-hero-phase .gpu-nav-chrome { display: none !important; }
+
+  .ix-boot { position: absolute; inset: 0; z-index: 9; display: flex; align-items: center; justify-content: center; background: var(--bg); }
+  .ix-boot[hidden] { display: none; }
+  .ix-boot-box { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  .ix-boot-ring { width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--green); animation: ix-spin 1s linear infinite; }
+  @keyframes ix-spin { to { transform: rotate(360deg); } }
+  .ix-boot p { margin: 0; color: var(--muted); font-size: 13px; }
+  .ix-boot-note { font-family: var(--mono); font-size: 11px; color: var(--faint); }
+
+  @media (max-width: 720px) {
+    .ix-hero-copy { padding-bottom: 116px; }
+    .ix-reticle { width: 88px; height: 88px; margin: -44px 0 0 -44px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ix-hero, .ix-reticle, .ix-gutter { transition: none; }
+    .ix-boot-ring { animation-duration: 2.4s; }
+  }
 </style>
 </head>
 <body data-page="index">
+
+<!-- ============ 3D TREE EXPLORER (flagship · 2D content below is the fallback) ============ -->
+<section id="explorer" aria-label="Interactive GPU tree explorer">
+  <div id="ixMount"></div>
+
+  <div id="ixHero" class="ix-hero">
+    <div id="ixReticle" class="ix-reticle" aria-hidden="true"></div>
+    <div class="ix-hero-copy">
+      <h1 class="ix-title">This is a GPU.</h1>
+      <p class="ix-sub">Click anything to go inside.</p>
+      <p class="ix-hints">scroll to descend &nbsp;·&nbsp; ←&nbsp;→ siblings &nbsp;·&nbsp; drag to look &nbsp;·&nbsp; H hides the guides</p>
+      <button id="ixEnter" class="btn primary" type="button">Enter the machine</button>
+    </div>
+  </div>
+
+  <button id="ixGutter" class="ix-gutter" type="button">the full curriculum continues ↓</button>
+
+  <div id="ixBoot" class="ix-boot" hidden>
+    <div class="ix-boot-box">
+      <div class="ix-boot-ring" aria-hidden="true"></div>
+      <p>waking the machine…</p>
+      <p class="ix-boot-note">one die · 115 parts · every layer in between</p>
+    </div>
+  </div>
+</section>
+<noscript><style>#explorer, #ixHero, #ixGutter, #ixBoot { display: none !important; }</style></noscript>
+<script>
+  // boot loader: show immediately (module scripts run after parse), self-heal at 10 s
+  (function () {
+    var b = document.getElementById('ixBoot');
+    if (b) b.hidden = false;
+    setTimeout(function () {
+      if (window.__treeReady) return;
+      if (b && b.parentNode) b.remove();
+      var el;
+      el = document.getElementById('ixHero'); if (el) el.remove();
+      el = document.getElementById('ixGutter'); if (el) el.remove();
+      el = document.getElementById('explorer'); if (el) el.classList.add('ix-dead');
+    }, 10000);
+  })();
+</script>
 
 <div class="wrap">
 
@@ -780,6 +895,170 @@
     state: function () { return { ti: ti, playing: !!timer }; }
   };
 })();
+</script>
+
+<script type="module">
+  /* Flagship 3D explorer — spec §7.1: boot gate → hero (root orbit, one line,
+     reticle) → tree explorer → the 2D page below stays as curriculum + fallback. */
+  import * as THREE from 'three';
+  import { mountTreeExperience } from './engine/pages/tree-experience.js';
+  import { MANIFEST } from './engine/tree/manifest.js';
+
+  const explorer = document.getElementById('explorer');
+  const mount = document.getElementById('ixMount');
+  const bootEl = document.getElementById('ixBoot');
+  const heroEl = document.getElementById('ixHero');
+  const reticle = document.getElementById('ixReticle');
+  const enterBtn = document.getElementById('ixEnter');
+  const gutter = document.getElementById('ixGutter');
+
+  const readHashNode = () => {
+    const m = (location.hash || '').match(/[#&]node=([A-Za-z0-9_.:-]+)/);
+    return m ? m[1] : null;
+  };
+
+  const startNode = readHashNode();
+  let tx = null;
+  try {
+    tx = mountTreeExperience({ mount, pageMood: 'hardware', startNode });
+  } catch (err) {
+    console.error('[explorer] tree experience failed to boot', err);
+  }
+
+  if (!tx) {
+    // WebGL gate failed (its banner is already in #ixMount) or the module threw.
+    window.__treeReady = false;
+    if (bootEl) bootEl.remove();
+    if (heroEl) heroEl.remove();
+    if (gutter) gutter.remove();
+    if (explorer) explorer.classList.add('ix-dead');
+  } else {
+    window.__treeReady = true;
+    window.__tree = {
+      tx,
+      focusNode: (id) => tx.focusNode(id),
+      runScenario: (id) => tx.runScenario(id),
+      stats: () => tx.stats,
+      get fps() { return tx.fps; },
+      get drawCalls() { return tx.drawCalls; },
+    };
+
+    // The 3D tree replaces the 2D blueprint; everything else stays.
+    const skeleton = document.getElementById('skeleton');
+    if (skeleton) skeleton.hidden = true;
+
+    // Boot overlay dies after the first correctly-framed frame.
+    const offBoot = tx.onFrame(() => { if (bootEl) bootEl.remove(); offBoot(); });
+
+    /* ---- hero phase (skipped on deep links) ---------------------------------- */
+    let heroActive = !startNode;
+    const dismissHero = () => {
+      if (!heroActive) return;
+      heroActive = false;
+      document.body.classList.remove('ix-hero-phase');
+      if (heroEl) {
+        heroEl.classList.add('ix-gone');
+        setTimeout(() => { if (heroEl) heroEl.remove(); }, 600);
+      }
+      tx.setHudVisible(true);
+      tx.focusNode('gpu'); // canonical root pose, not an arbitrary orbit frame
+      tx.say('Inside the GPU. Scroll to descend · ← → to visit siblings · drag to look around.', 'info');
+    };
+
+    if (!heroActive) {
+      if (heroEl) heroEl.remove(); // #node= deep link: straight into the tree
+    } else {
+      document.body.classList.add('ix-hero-phase');
+      tx.setHudVisible(false);
+
+      const w = tx.worldOf('gpu');
+      const hint = ((MANIFEST.nodeById('gpu') || {}).hint) || { dir: [0.30, 0.85, 0.9], dist: 95, fov: 42 };
+      if (w && !tx.reducedMotion) {
+        // closed 9-shot polygon around the die → seamless linear loop
+        const R = (hint.dist || 95) * 1.22;
+        const y = w.y + (hint.dist || 95) * 0.52;
+        const shots = [];
+        for (let i = 0; i <= 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          shots.push({
+            id: 'hero-' + i,
+            position: [w.x + Math.cos(a) * R, y, w.z + Math.sin(a) * R],
+            target: [w.x, w.y, w.z],
+            fov: hint.fov || 42,
+            ease: 'linear',
+            hold: 0,
+          });
+        }
+        tx.director.setShots(shots);
+        tx.director.setProgress(0); // frame the die before the first render
+        let t = 0;
+        tx.onFrame((dt) => {
+          if (!heroActive) return;
+          t += dt * 0.018; // ~55 s per revolution
+          tx.director.setProgress(t % 1);
+        });
+      } else if (w) {
+        tx.focusNode('gpu'); // reduced motion: frame the root once, no orbit
+      }
+
+      // reticle tracks the die on screen while the hero lives
+      const v = new THREE.Vector3();
+      let reticleOn = false;
+      tx.onFrame(() => {
+        if (!heroEl || !heroEl.isConnected || !reticle) return;
+        const p = tx.worldOf('gpu');
+        if (!p) return;
+        v.set(p.x, p.y, p.z).project(tx.camera);
+        const r = tx.canvas.getBoundingClientRect();
+        const x = (v.x * 0.5 + 0.5) * r.width;
+        const yy = (-v.y * 0.5 + 0.5) * r.height;
+        reticle.style.transform = 'translate(' + x.toFixed(1) + 'px,' + yy.toFixed(1) + 'px)';
+        if (!reticleOn) { reticleOn = true; reticle.classList.add('ix-on'); }
+      });
+
+      // dismissal: any real intent enters the machine
+      const MODIFIERS = new Set(['Shift', 'Control', 'Meta', 'Alt', 'CapsLock']);
+      window.addEventListener('keydown', (e) => {
+        if (MODIFIERS.has(e.key)) return;
+        dismissHero();
+      }, true);
+      tx.canvas.addEventListener('pointerdown', () => dismissHero());
+      if (enterBtn) enterBtn.addEventListener('click', () => dismissHero());
+      tx.nav.on('focus', ({ level }) => { if (level > 0) dismissHero(); });
+      tx.nav.on('hud', () => dismissHero()); // H during the hero = enter + HUD
+    }
+
+    /* ---- page integration ----------------------------------------------------- */
+    const smooth = () => (tx.reducedMotion ? 'auto' : 'smooth');
+
+    if (gutter) {
+      gutter.addEventListener('click', () => {
+        const target = document.querySelector('.wrap header.hero') || document.querySelector('.wrap');
+        if (target) target.scrollIntoView({ behavior: smooth(), block: 'start' });
+      });
+    }
+
+    // re-target the hero CTA at the live explorer (clone drops the old 2D listener)
+    const oldCta = document.getElementById('ctaTour');
+    if (oldCta) {
+      const cta = oldCta.cloneNode(true);
+      oldCta.replaceWith(cta);
+      cta.addEventListener('click', () => {
+        if (heroActive) dismissHero();
+        explorer.scrollIntoView({ behavior: smooth(), block: 'start' });
+        tx.say('The live tree. Click any part to descend into it.', 'info');
+      });
+    }
+
+    // deep links: index.html#node=sm.2.3 (also live via hashchange)
+    window.addEventListener('hashchange', () => {
+      const id = readHashNode();
+      if (!id) return;
+      if (heroActive) dismissHero();
+      explorer.scrollIntoView({ behavior: smooth(), block: 'start' });
+      tx.focusNode(id);
+    });
+  }
 </script>
 </body>
 </html>
