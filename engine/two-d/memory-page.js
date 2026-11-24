@@ -94,7 +94,8 @@ function renderLevelDetail(cardEl, key) {
     <div class="two-d-mem-cap-chips">
       <span class="two-d-mem-chip-cap"><span class="lbl">${d.capLabels[0]}</span> ${d.capC}</span>
       <span class="two-d-mem-chip-cap"><span class="lbl">${d.capLabels[1]}</span> ${d.capM}</span>
-    </div>`;
+    </div>
+    ${key === 'reg' ? '<p class="two-d-mem-fwd small muted"><a href="hardware.html">the register file up close →</a></p>' : ''}`;
   morph(cardEl, 'level-' + key);
 }
 

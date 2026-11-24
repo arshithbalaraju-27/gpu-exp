@@ -378,3 +378,213 @@ test('memory.html: silicon deep-links via hardware.html (not hardcoded prose)', 
   // the href template appears in deeplink.js, not in the page source
   assert.ok(!html.includes('hardware.html#node='));
 });
+
+/* ================================================================== *
+ * 6 — §6.5.1 per-section word ceilings + §6.5.2 concept ownership
+ *     (docs/2d-architecture.md §6.5 — binding audit constraint)
+ * ================================================================== */
+
+const BUDGETS = {
+  'hero-lead': 60, 'section-lead': 50, 'card-body': 40,
+  'stat-caption': 15, 'tooltip': 25, 'fold-body': 120,
+};
+const _strip = (s) => String(s ?? '')
+  .replace(/<[^>]+>/g, ' ')        // strip HTML tags
+  .replace(/&[a-zA-Z#0-9]+;/g, ' '); // strip entities
+const _words = (s) => _strip(s).split(/\s+/).filter(Boolean).length;
+const _tips = (s) => {
+  const m = String(s ?? '').match(/data-tip="([^"]+)"/g);
+  return m ? m.map((x) => x.replace(/^data-tip="|"$/g, '')) : [];
+};
+
+// Inventory of every engine/data-sourced prose string memory.html renders,
+// tagged by section + role. Built from the static data-td paths in memory.html
+// plus the content/sim strings memory-model.js forwards verbatim.
+const I = [];
+const add = (section, role, id, text) => I.push({ id: section + ':' + id, section, role, text });
+
+// --- hero ---
+add('hero', 'hero-lead', 'NOTES.0', NOTES[0]);
+add('hero', 'card-body', 'NOTES.1', NOTES[1]);
+EXTRA.hero.stats.forEach((s, i) => add('hero', 'stat-caption', 'hero.stats.' + i + '.label', s.label));
+_tips(NOTES[0]).forEach((t, i) => add('hero', 'tooltip', 'NOTES.0.tip.' + i, t));
+
+// --- #hier ---
+add('hier', 'section-lead', 'hierarchy.lead', EXTRA.hierarchy.lead);
+['reg', 'shared', 'l2', 'global', 'constant', 'texture'].forEach((k) => {
+  add('hier', 'card-body', 'LEVELS.' + k + '.desc', LEVELS[k].desc);
+  add('hier', 'stat-caption', 'LEVELS.' + k + '.capC', LEVELS[k].capC);
+  add('hier', 'stat-caption', 'LEVELS.' + k + '.capM', LEVELS[k].capM);
+});
+EXTRA.hierarchy.pyramidLabels.forEach((p, i) => add('hier', 'stat-caption', 'pyramidLabels.' + i + '.caption', p.caption));
+add('hier', 'card-body', 'NOTES.2', NOTES[2]);
+add('hier', 'stat-caption', 'NOTES.3', NOTES[3]);
+add('hier', 'stat-caption', 'hierarchy.latencyCaption', EXTRA.hierarchy.latencyCaption);
+EXTRA.hierarchy.axes.forEach((a, i) => add('hier', 'stat-caption', 'axes.' + i, a));
+EXTRA.hierarchy.capacityChipLabels.forEach((c, i) => add('hier', 'stat-caption', 'capacityChipLabels.' + i, c));
+
+// --- #jrn ---
+add('jrn', 'section-lead', 'journey.lead', EXTRA.journey.lead);
+add('jrn', 'card-body', 'journey.initialNarration', EXTRA.journey.initialNarration);
+Object.entries(EXTRA.journey.narrationTemplates).forEach(([k, v]) => add('jrn', 'card-body', 'narrationTemplates.' + k, v));
+add('jrn', 'card-body', 'journey.modelNote', EXTRA.journey.modelNote);
+EXTRA.journey.nodes.forEach((n, i) => {
+  add('jrn', 'stat-caption', 'nodes.' + i + '.title', n.title);
+  add('jrn', 'stat-caption', 'nodes.' + i + '.caption', n.caption);
+});
+EXTRA.journey.locationOptions.forEach((s, i) => add('jrn', 'stat-caption', 'locationOptions.' + i, s));
+EXTRA.journey.coalescedLabels.forEach((s, i) => add('jrn', 'stat-caption', 'coalescedLabels.' + i, s));
+EXTRA.journey.transactionBadges.forEach((s, i) => add('jrn', 'stat-caption', 'transactionBadges.' + i, s));
+add('jrn', 'stat-caption', 'journey.stalledLabel', EXTRA.journey.stalledLabel);
+add('jrn', 'stat-caption', 'journey.estimatedTemplate', EXTRA.journey.estimatedTemplate);
+EXTRA.journey.runLabels.forEach((s, i) => add('jrn', 'stat-caption', 'runLabels.' + i, s));
+add('jrn', 'stat-caption', 'journey.simulatorBadge', EXTRA.journey.simulatorBadge);
+add('jrn', 'stat-caption', 'journey.simulatorTitle', EXTRA.journey.simulatorTitle);
+add('jrn', 'stat-caption', 'journey.locationLabel', EXTRA.journey.locationLabel);
+_tips(EXTRA.journey.lead).forEach((t, i) => add('jrn', 'tooltip', 'journey.lead.tip.' + i, t));
+
+// --- #coal ---
+add('coal', 'section-lead', 'coalescing.lead', EXTRA.coalescing.lead);
+COALESCING.forEach((c) => add('coal', 'card-body', 'COALESCING.' + c.key + '.narration', c.narration));
+EXTRA.coalescing.statLabels.forEach((s, i) => add('coal', 'stat-caption', 'statLabels.' + i, s));
+EXTRA.coalescing.legend.forEach((s, i) => add('coal', 'stat-caption', 'legend.' + i, s));
+add('coal', 'card-body', 'NOTES.4', NOTES[4]);
+add('coal', 'card-body', 'NOTES.5', NOTES[5]);
+add('coal', 'card-body', 'stageLabels.scatteredZoom', EXTRA.coalescing.stageLabels.scatteredZoom);
+add('coal', 'card-body', 'stageLabels.scatteredRemainder', EXTRA.coalescing.stageLabels.scatteredRemainder);
+['scatteredSegment', 'scatteredRequest', 'requestTransactionSingular', 'requestTransactionPlural',
+ 'untouched', 'fetchedWasted', 'neverFetched', 'fetchedFromDramUnused',
+ 'requestedTooltip', 'scatteredRequestedTooltip'].forEach((k) =>
+  add('coal', k.endsWith('Tooltip') ? 'tooltip' : 'stat-caption', 'stageLabels.' + k, EXTRA.coalescing.stageLabels[k]));
+add('coal', 'fold-body', 'VMD_CASE_STUDY.body', VMD_CASE_STUDY.body);
+add('coal', 'stat-caption', 'VMD_CASE_STUDY.title', VMD_CASE_STUDY.title);
+add('coal', 'stat-caption', 'coalescing.simulatorBadge', EXTRA.coalescing.simulatorBadge);
+add('coal', 'stat-caption', 'coalescing.simulatorTitle', EXTRA.coalescing.simulatorTitle);
+add('coal', 'stat-caption', 'coalescing.patternLabel', EXTRA.coalescing.patternLabel);
+
+// --- #banks ---
+add('banks', 'section-lead', 'sharedMemory.lead', EXTRA.sharedMemory.lead);
+add('banks', 'card-body', 'BANK_CONFLICT.conflictNarration', BANK_CONFLICT.conflictNarration);
+add('banks', 'card-body', 'BANK_CONFLICT.conflictFreeResult', BANK_CONFLICT.conflictFreeResult);
+add('banks', 'card-body', 'BANK_CONFLICT.conflictResult', BANK_CONFLICT.conflictResult);
+add('banks', 'card-body', 'BANK_CONFLICT.paddingFix', BANK_CONFLICT.paddingFix);
+add('banks', 'stat-caption', 'BANK_CONFLICT.paddingFixTitle', BANK_CONFLICT.paddingFixTitle);
+add('banks', 'card-body', 'sharedMemory.chapter6Note', EXTRA.sharedMemory.chapter6Note);
+add('banks', 'card-body', 'NOTES.7', NOTES[7]);
+EXTRA.sharedMemory.bankButtons.forEach((s, i) => add('banks', 'stat-caption', 'bankButtons.' + i, s));
+add('banks', 'stat-caption', 'sharedMemory.codeTitle', EXTRA.sharedMemory.codeTitle);
+add('banks', 'stat-caption', 'sharedMemory.simulatorBadge', EXTRA.sharedMemory.simulatorBadge);
+add('banks', 'stat-caption', 'sharedMemory.simulatorTitle', EXTRA.sharedMemory.simulatorTitle);
+add('banks', 'tooltip', 'sharedMemory.bankTooltip', EXTRA.sharedMemory.bankTooltip);
+
+// --- #traffic ---
+add('traffic', 'section-lead', 'traffic.lead', EXTRA.traffic.lead);
+TRAFFIC_CALC.verdictTemplates.forEach((v, i) => add('traffic', 'card-body', 'verdictTemplates.' + i, v));
+['globalFloatLoadsNaive', 'globalFloatLoadsTiled', 'trafficReduction', 'perThreadReads',
+ 'cgmaRatio', 'sharedMemoryPerBlock', 'dramTimeNaive', 'dramTimeTiled', 'pureComputeTime',
+ 'matrixSize', 'tileWidth', 'hardware', 'matmulLink', 'simulatorTitle'].forEach((k) =>
+  add('traffic', 'stat-caption', 'labels.' + k, TRAFFIC_CALC.labels[k]));
+Object.entries(TRAFFIC_CALC.labels.hardwareOptions).forEach(([k, v]) => add('traffic', 'stat-caption', 'hardwareOptions.' + k, v));
+Object.entries(TRAFFIC_CALC.labels.formulas).forEach(([k, v]) => add('traffic', 'stat-caption', 'formulas.' + k, v));
+Object.entries(TRAFFIC_CALC.labels.valueTemplates).forEach(([k, v]) => add('traffic', 'stat-caption', 'valueTemplates.' + k, v));
+add('traffic', 'card-body', 'labels.logScaleNote', TRAFFIC_CALC.labels.logScaleNote);
+add('traffic', 'card-body', 'NOTES.6', NOTES[6]);
+add('traffic', 'stat-caption', 'traffic.calculatorBadge', EXTRA.traffic.calculatorBadge);
+_tips(EXTRA.traffic.lead).forEach((t, i) => add('traffic', 'tooltip', 'traffic.lead.tip.' + i, t));
+
+// --- #scope ---
+add('scope', 'section-lead', 'scopeLifetime.lead', EXTRA.scopeLifetime.lead);
+SCOPE_TABLE.forEach((r, i) => {
+  add('scope', 'card-body', 'SCOPE_TABLE.' + i + '.latency', r.latency);
+  add('scope', 'stat-caption', 'SCOPE_TABLE.' + i + '.scope', r.scope);
+  add('scope', 'stat-caption', 'SCOPE_TABLE.' + i + '.lifetime', r.lifetime);
+  add('scope', 'stat-caption', 'SCOPE_TABLE.' + i + '.managedBy', r.managedBy);
+});
+EXTRA.scopeLifetime.tableHeaders.forEach((s, i) => add('scope', 'stat-caption', 'tableHeaders.' + i, s));
+add('scope', 'stat-caption', 'scopeLifetime.localMemoryFoldTitle', EXTRA.scopeLifetime.localMemoryFoldTitle);
+add('scope', 'card-body', 'NOTES.9', NOTES[9]);
+add('scope', 'fold-body', 'NOTES.10', NOTES[10]);
+
+test('§6.5.1: each section (hero, #hier, #jrn, #coal, #banks, #traffic, #scope) has inventoried strings', () => {
+  ['hero', 'hier', 'jrn', 'coal', 'banks', 'traffic', 'scope'].forEach((s) =>
+    assert.ok(I.some((e) => e.section === s), s + ' has no inventoried prose strings'));
+});
+
+test('§6.5.1: rendered engine/data prose respects word budgets (over-budget = documented residual)', () => {
+  const over = I.filter((e) => _words(e.text) > BUDGETS[e.role])
+    .map((e) => ({ id: e.id, w: _words(e.text), cap: BUDGETS[e.role] }));
+  const overIds = over.map((e) => e.id).sort();
+  // engine/data is READ-ONLY (spec §10). Strings over budget are documented here as
+  // known residuals; trimming them is the data owner's job. A NEW over-budget string
+  // (or a residual that got shorter) makes this assert fail — review & update the set.
+  //
+  // Residuals span every section: the level descriptions (LEVELS.*.desc) and the
+  // long float-notes (NOTES.1/2/4/5/6/7/9) are the heaviest; several section leads
+  // and the VMD fold body also exceed. None can be trimmed in this stream — the page
+  // renders them verbatim from engine/data/memory-content.js.
+  const KNOWN_RESIDUALS = [
+    'banks:BANK_CONFLICT.conflictNarration',
+    'banks:BANK_CONFLICT.paddingFix',
+    'banks:NOTES.7',
+    'banks:sharedMemory.lead',
+    'coal:NOTES.4',
+    'coal:NOTES.5',
+    'coal:VMD_CASE_STUDY.body',
+    'coal:coalescing.lead',
+    'hero:NOTES.1',
+    'hier:LEVELS.constant.desc',
+    'hier:LEVELS.global.capM',
+    'hier:LEVELS.global.desc',
+    'hier:LEVELS.l2.desc',
+    'hier:LEVELS.reg.capC',
+    'hier:LEVELS.reg.capM',
+    'hier:LEVELS.reg.desc',
+    'hier:LEVELS.shared.desc',
+    'hier:LEVELS.texture.desc',
+    'hier:NOTES.2',
+    'hier:hierarchy.lead',
+    'jrn:journey.lead.tip.0',
+    'jrn:journey.modelNote',
+    'scope:NOTES.9',
+    'traffic:NOTES.6',
+    'traffic:traffic.lead',
+    'traffic:traffic.lead.tip.0',
+  ].sort();
+  assert.deepEqual(overIds, KNOWN_RESIDUALS,
+    'word-budget residuals differ from the documented set.\n' +
+    'over-budget: ' + JSON.stringify(over, null, 0));
+});
+
+/* ---- §6.5.2 concept ownership ---- */
+
+test('§6.5.2: memory.html is the canonical home for 2N³→2N³/T + coalescing', () => {
+  assert.ok(TRAFFIC_CALC.labels.title.includes('2N³') && TRAFFIC_CALC.labels.title.includes('2N³/T'),
+    'traffic section title owns the 2N³→2N³/T derivation');
+  assert.ok(EXTRA.coalescing.lead.includes('coalescing hardware'),
+    'coalescing section owns the deep coalescing teaching');
+});
+
+test('§6.5.2: page forward-points (callback + deep link) to warp + register-file/latency-hiding owners', () => {
+  // hero lead (NOTES.0) names warp + latency hiding; page adds one-sentence callbacks.
+  assert.ok(html.includes('href="execution.html"'), 'warp → execution.html callback link present');
+  assert.ok(html.includes('href="hardware.html"'), 'register file / latency hiding → hardware.html callback link present');
+});
+
+test('§6.5.2: page does NOT re-tell host/device/PCIe or grid limits (software-owned)', () => {
+  const all = I.map((e) => String(e.text)).join(' ');
+  assert.doesNotMatch(all, /PCIe|PCI-Express/i, 'no PCIe restatement (software.html owns)');
+  assert.doesNotMatch(all, /grid\s+limit|maximum\s+(number\s+of\s+)?threads\s+per\s+block/i,
+    'no grid-limit restatement (software.html owns)');
+});
+
+test('§6.5.2: documented engine/data ownership residuals (READ-ONLY data — trims are the data owner\'s job)', () => {
+  // NOTES[0] hero lead opens with a latency-hiding sentence (hardware-owned concept)
+  // and carries a warp=32 definition tooltip (execution-owned concept). The page
+  // renders it verbatim (data is READ-ONLY) and adds forward-pointer callbacks next
+  // to it; the data string itself cannot be trimmed in this stream.
+  assert.match(NOTES[0], /hides latency/);
+  assert.match(NOTES[0], /A warp is the 32 threads/);
+  // LEVELS.reg.desc has one register-file context clause (hardware-owned) inside the
+  // memory-owned spill story ("memory spills local only" is allowed by §6.5.2).
+  assert.match(LEVELS.reg.desc, /register file sits inside each SM/);
+});

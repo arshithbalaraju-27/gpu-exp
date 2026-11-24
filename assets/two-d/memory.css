@@ -18,6 +18,11 @@
   background: radial-gradient(ellipse 80% 50% at 50% 0%,
     color-mix(in srgb, var(--td-cyan) 6%, transparent), transparent 70%);
 }
+/* §6.5.2 forward-pointer callbacks (one-sentence callback + deep link) */
+.two-d-mem-fwd { margin: 0.6rem 0 0; }
+.two-d-mem-fwd a { color: var(--td-cyan); text-decoration: none; border-bottom: 1px solid rgba(53, 208, 255, 0.35); }
+.two-d-mem-fwd a:hover, .two-d-mem-fwd a:focus { border-bottom-color: var(--td-cyan); }
+
 .two-d-mem-eyebrow {
   font-family: var(--td-font-display);
   font-weight: 600;
