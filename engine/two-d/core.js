@@ -147,6 +147,11 @@ export function initPage(opts = {}) {
     return () => { page.subs.delete(cb); };
   };
 
+  // makeComponentCtx forwards ctx.onMotionPref to this internal page object,
+  // so it must carry the same subscription machinery the returned PageHandle
+  // exposes — components subscribe via ctx, pages via the handle (§4.1).
+  page.onMotionPref = onMotionPref;
+
   const ctx = makeComponentCtx(page);
 
   /** M1 reveal: apply the entry-focus state machine to an element. */

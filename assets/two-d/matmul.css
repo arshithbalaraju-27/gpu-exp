@@ -1,0 +1,548 @@
+/**
+ * assets/two-d/matmul.css — page-specific styles for matmul.html
+ * Palette law: only --td-* tokens (mirroring engine/palette.js) — no new hex.
+ * Motion: M1–M4 via base classes; page adds state-color classes only.
+ */
+
+/* ── mm hero ──────────────────────────────────────────────── */
+/* base styles.css ships no hero h1 rule — page adds it */
+.two-d-hero h1 {
+  font-family: var(--td-font-display);
+  font-weight: 800;
+  font-size: clamp(2.4rem, 5.5vw, 3.4rem);
+  line-height: 1.04;
+  margin: .4rem 0 1rem;
+  color: var(--td-ink);
+}
+.mm-hero-badges {
+  display: flex; flex-wrap: wrap; gap: .5rem; justify-content: center;
+  margin-top: 1.5rem;
+}
+
+/* ── mm grid framework ────────────────────────────────────── */
+.mm-grid {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 2px;
+  font-family: var(--td-font-mono);
+  font-size: 11px;
+  line-height: 1;
+}
+
+.mm-cell {
+  aspect-ratio: 1;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--td-bg2);
+  border: 1px solid var(--td-line);
+  border-radius: 2px;
+  color: var(--td-ink);
+  overflow: hidden;
+  cursor: default;
+  transition: background-color .25s ease, border-color .25s ease, color .25s ease;
+  white-space: nowrap;
+  font-size: 10px;
+}
+.mm-grid.mm-clickable .mm-cell { cursor: pointer; }
+.mm-grid.mm-clickable .mm-cell:hover { border-color: var(--td-cyan); }
+
+/* focus / protagonist */
+.mm-cell.mm-focus {
+  border-color: var(--td-green);
+  box-shadow: 0 0 0 1px var(--td-green), 0 0 8px rgba(118, 185, 0, .4);
+  color: var(--td-ink); font-weight: 600;
+}
+
+/* load source (global → shared) */
+.mm-cell.mm-src {
+  background: var(--td-cyan);
+  border-color: var(--td-cyan);
+  color: var(--td-bg); font-weight: 600;
+}
+
+/* loaded into shared tile */
+.mm-cell.mm-loaded {
+  background: rgba(53, 208, 255, .22);
+  border-color: rgba(53, 208, 255, .55);
+}
+
+/* current k-pair in MAC */
+.mm-cell.mm-kpair {
+  background: var(--td-green);
+  border-color: var(--td-green);
+  color: var(--td-bg); font-weight: 700;
+}
+
+/* row/col highlight in tiles during MAC */
+.mm-cell.mm-rowhl { border-color: rgba(118, 185, 0, .5); background: rgba(118, 185, 0, .12); }
+.mm-cell.mm-colhl { border-color: rgba(118, 185, 0, .5); background: rgba(118, 185, 0, .12); }
+
+/* stale (previous-phase leftover) */
+.mm-cell.mm-stale {
+  opacity: .35;
+  border-style: dashed;
+}
+
+/* C written */
+.mm-cell.mm-written {
+  background: rgba(118, 185, 0, .18);
+  border-color: rgba(118, 185, 0, .55);
+}
+
+/* map grid */
+.mm-cell.mm-retired {
+  background: rgba(118, 185, 0, .35);
+  border-color: var(--td-green);
+}
+.mm-cell.mm-selected {
+  border-color: var(--td-cyan);
+  box-shadow: 0 0 0 1px var(--td-cyan);
+}
+
+/* warp tints (thread grid) */
+.mm-cell.mm-w0 { background: rgba(53, 208, 255, .07); }
+.mm-cell.mm-w1 { background: rgba(167, 139, 250, .09); }
+.mm-cell.mm-w2 { background: rgba(255, 180, 84, .09); }
+.mm-cell.mm-w3 { background: rgba(255, 77, 158, .09); }
+
+/* ── mm panel ─────────────────────────────────────────────── */
+.mm-panel {
+  background: var(--td-bg2);
+  border: 1px solid var(--td-line);
+  border-radius: 10px;
+  padding: .875rem;
+}
+.mm-panel-title {
+  font-family: var(--td-font-display);
+  font-size: .95rem; font-weight: 600;
+  letter-spacing: .02em;
+  color: var(--td-ink);
+  margin-bottom: .6rem;
+}
+.mm-caption {
+  font-size: .8rem;
+  color: rgba(232, 238, 247, .65);
+  margin-top: .5rem;
+  word-wrap: break-word;
+}
+
+/* ── mm player layout ─────────────────────────────────────── */
+/* wide interactive sections (§3.1: 1080px) override the 760px section cap */
+#kernel, #player-section, #traffic {
+  max-width: 1080px;
+}
+.mm-player {
+  max-width: 1080px;
+  margin: 2rem auto;
+}
+.mm-head {
+  display: flex; flex-wrap: wrap; gap: .5rem; align-items: center;
+  margin-bottom: 1rem;
+}
+.mm-head-title {
+  font-family: var(--td-font-display);
+  font-size: 1.1rem; font-weight: 800;
+  letter-spacing: .02em;
+  margin-right: .75rem;
+  color: var(--td-ink);
+}
+.mm-badge {
+  font-family: var(--td-font-mono);
+  font-size: .78rem;
+  padding: .3rem .7rem;
+  border: 1px solid var(--td-line);
+  border-radius: 999px;
+  background: var(--td-bg2);
+  color: var(--td-ink);
+}
+.mm-badge-block { border-color: rgba(53, 208, 255, .5); }
+.mm-badge-thread { border-color: rgba(118, 185, 0, .5); color: var(--td-green); }
+.mm-badge-phase { border-color: rgba(255, 77, 158, .5); color: var(--td-magenta); }
+.mm-badge-step { border-color: rgba(255, 180, 84, .5); color: var(--td-amber); }
+
+.mm-scrubber-row {
+  display: flex; align-items: center; gap: 1rem;
+  margin: 1rem 0 .25rem;
+}
+.mm-scrubber-row .two-d-phase-scrubber { flex: 1; }
+.mm-beat-labels {
+  display: flex; justify-content: space-between;
+  font-size: .72rem; color: rgba(232, 238, 247, .55);
+  font-family: var(--td-font-mono);
+  margin-bottom: 1rem;
+  padding: 0 2px;
+}
+
+.mm-stats-row { margin: 1rem 0; }
+
+.mm-layout {
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+.mm-side { display: flex; flex-direction: column; gap: 1rem; }
+.mm-main { display: flex; flex-direction: column; gap: 1rem; }
+
+.mm-minimap .mm-cell { font-size: 9px; }
+.mm-thgrid .mm-cell { font-size: 9px; }
+
+/* views row: A → As × Bs ← B */
+.mm-views {
+  display: flex; align-items: stretch; gap: .5rem;
+  flex-wrap: wrap; justify-content: center;
+}
+.mm-view { flex: 1; min-width: 140px; }
+.mm-view-title {
+  font-family: var(--td-font-mono);
+  font-size: .72rem;
+  color: rgba(232, 238, 247, .6);
+  text-align: center;
+  margin-bottom: .4rem;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.mm-arrow {
+  align-self: center;
+  font-size: 1.3rem;
+  color: var(--td-cyan);
+  flex: 0 0 auto;
+  padding: 0 .1rem;
+}
+
+/* C panel + cval out */
+.mm-cwrap { margin-top: 0; }
+.mm-cvalout {
+  font-family: var(--td-font-mono);
+  font-size: .85rem;
+  margin-top: .6rem;
+  color: rgba(232, 238, 247, .75);
+  text-align: center;
+}
+.mm-cvalout b.green { color: var(--td-green); }
+
+/* arithmetic */
+.mm-arith {
+  background: var(--td-bg2);
+  border: 1px solid var(--td-line);
+  border-radius: 10px;
+  padding: 1rem;
+}
+.mm-arith-title {
+  font-family: var(--td-font-display);
+  font-size: .95rem; font-weight: 600;
+  margin-bottom: .75rem;
+}
+.mm-formula {
+  font-family: var(--td-font-mono);
+  font-size: .85rem;
+  color: var(--td-ink);
+  background: var(--td-bg);
+  border: 1px solid var(--td-line);
+  border-radius: 6px;
+  padding: .6rem .8rem;
+  margin-bottom: .75rem;
+  overflow-x: auto;
+  white-space: pre;
+}
+.mm-cval-row {
+  display: flex; align-items: baseline; gap: .5rem;
+  margin-bottom: .75rem;
+  font-family: var(--td-font-mono);
+  font-size: .9rem;
+}
+.mm-cval {
+  font-size: 1.6rem; font-weight: 600;
+  color: var(--td-green);
+}
+
+/* phase ribbon + product chips */
+.mm-phases, .mm-chips {
+  display: flex; gap: 4px; flex-wrap: wrap;
+  margin-bottom: .5rem;
+}
+.mm-phchip {
+  font-family: var(--td-font-mono);
+  font-size: .72rem;
+  min-width: 26px; text-align: center;
+  padding: .25rem .35rem;
+  border-radius: 4px;
+  background: var(--td-bg);
+  border: 1px solid var(--td-line);
+  color: rgba(232, 238, 247, .5);
+}
+.mm-phchip.mm-ph-cur {
+  border-color: var(--td-magenta); color: var(--td-magenta);
+  background: rgba(255, 77, 158, .1);
+}
+.mm-phchip.mm-ph-done {
+  border-color: rgba(118, 185, 0, .5);
+  color: var(--td-green);
+  background: rgba(118, 185, 0, .08);
+}
+.mm-chip {
+  font-family: var(--td-font-mono);
+  font-size: .72rem;
+  padding: .25rem .45rem;
+  border-radius: 4px;
+  background: var(--td-bg);
+  border: 1px solid var(--td-line);
+  color: rgba(232, 238, 247, .5);
+}
+.mm-chip.mm-chip-done {
+  border-color: rgba(118, 185, 0, .5);
+  color: var(--td-green);
+}
+.mm-chip.mm-chip-cur {
+  border-color: var(--td-green);
+  color: var(--td-ink);
+  background: rgba(118, 185, 0, .2);
+}
+.mm-chip-label {
+  font-family: var(--td-font-mono);
+  font-size: .72rem;
+  color: rgba(232, 238, 247, .55);
+  margin-bottom: .75rem;
+}
+
+/* traffic meters */
+.mm-meters { display: flex; flex-direction: column; gap: .5rem; }
+.mm-meter-label {
+  font-size: .75rem; text-transform: uppercase; letter-spacing: .05em;
+  color: rgba(232, 238, 247, .5);
+  margin-bottom: .15rem;
+}
+.mm-meter-bar {
+  position: relative;
+  height: 22px;
+  background: var(--td-bg);
+  border: 1px solid var(--td-line);
+  border-radius: 5px;
+  overflow: hidden;
+}
+.mm-meter-fill {
+  height: 100%;
+  border-radius: 4px 0 0 4px;
+  transition: width .3s ease;
+}
+.mm-meter-fill.mm-meter-naive { background: rgba(255, 93, 93, .35); width: 100%; }
+.mm-meter-fill.mm-meter-tiled { background: var(--td-green); width: 0; }
+.mm-meter-text {
+  position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--td-font-mono);
+  font-size: .72rem;
+  color: var(--td-ink);
+  text-shadow: 0 1px 2px rgba(7, 9, 13, .8);
+}
+.mm-meter-text b { color: var(--td-green); }
+.mm-meter-cap {
+  font-size: .8rem; color: rgba(232, 238, 247, .65);
+  margin-top: .5rem;
+}
+
+/* vars strip + narration */
+.mm-vars {
+  font-family: var(--td-font-mono);
+  font-size: .78rem;
+  color: rgba(232, 238, 247, .65);
+  background: var(--td-bg);
+  border: 1px solid var(--td-line);
+  border-radius: 6px;
+  padding: .5rem .8rem;
+  margin-top: 1rem;
+  overflow-x: auto; white-space: nowrap;
+}
+.mm-vars b { color: var(--td-ink); font-weight: 600; }
+.mm-narr {
+  margin-top: 1rem;
+  font-size: .95rem;
+  line-height: 1.6;
+  color: var(--td-ink);
+  background: var(--td-bg2);
+  border: 1px solid var(--td-line);
+  border-left: 3px solid var(--td-cyan);
+  border-radius: 0 8px 8px 0;
+  padding: .9rem 1rem;
+}
+.mm-narr b.green { color: var(--td-green); }
+.mm-narr b.magenta { color: var(--td-magenta); }
+.mm-narr b.red { color: var(--td-red); }
+.mm-narr code {
+  font-family: var(--td-font-mono);
+  background: var(--td-bg);
+  padding: .1rem .3rem; border-radius: 3px;
+}
+
+/* speed control */
+.mm-speed {
+  display: flex; align-items: center; gap: .5rem;
+  font-size: .8rem; color: rgba(232, 238, 247, .6);
+}
+.mm-speed input[type="range"] { width: 80px; min-height: 44px; }
+.mm-speed-val { font-family: var(--td-font-mono); min-width: 3em; }
+
+/* ── annotated code ────────────────────────────────────────── */
+.mm-code {
+  font-family: var(--td-font-mono);
+  font-size: .82rem;
+  line-height: 1.55;
+  background: var(--td-bg);
+  border: 1px solid var(--td-line);
+  border-radius: 10px;
+  padding: 1rem 1.2rem;
+  overflow-x: auto;
+  white-space: pre;
+  margin: 0;
+}
+.mm-code .cmt { color: rgba(232, 238, 247, .35); font-style: italic; }
+.mm-code .two-d-ann {
+  cursor: pointer;
+  border-bottom: 1px dotted rgba(232, 238, 247, .4);
+  transition: background-color .2s ease, color .2s ease;
+  border-radius: 2px;
+}
+.mm-code .two-d-ann:hover { background: rgba(232, 238, 247, .08); }
+.mm-code .two-d-ann.c-mem  { color: var(--td-cyan); }
+.mm-code .two-d-ann.c-bar  { color: var(--td-magenta); }
+.mm-code .two-d-ann.c-fma  { color: var(--td-green); }
+.mm-code .two-d-ann.c-idx  { color: var(--td-ink); }
+.mm-code .two-d-ann.mm-ann-active {
+  background: rgba(232, 238, 247, .12);
+  border-bottom-color: var(--td-ink);
+}
+.mm-code .two-d-ann.mm-ann-live {
+  background: rgba(255, 180, 84, .15);
+  box-shadow: inset 0 0 0 1px rgba(255, 180, 84, .5);
+}
+
+/* .two-d-anno-card inner blocks are emitted by matmul-player.js `show()` */
+.two-d-anno-card {
+  background: var(--td-bg2);
+  border: 1px solid var(--td-line);
+  border-radius: 10px;
+  padding: 1rem;
+  min-height: 120px;
+  align-self: start;
+  position: sticky;
+  top: 4.5rem;
+}
+.two-d-anno-title {
+  font-family: var(--td-font-display);
+  font-size: 1.05rem; font-weight: 800;
+  margin-bottom: .5rem;
+  color: var(--td-amber);
+}
+.two-d-anno-what, .two-d-anno-why, .two-d-anno-hw {
+  font-size: .88rem;
+  line-height: 1.55;
+  margin-bottom: .5rem;
+  color: var(--td-ink);
+}
+.two-d-anno-hw { color: rgba(232, 238, 247, .7); font-size: .82rem; }
+.two-d-anno-card .badge {
+  display: inline-block; font-size: .68rem;
+  padding: .15rem .5rem; border-radius: 999px;
+  border: 1px solid rgba(53, 208, 255, .5);
+  color: var(--td-cyan);
+  margin-right: .35rem;
+}
+
+/* ── flow diagram ──────────────────────────────────────────── */
+.mm-flow-lane text {
+  font-family: var(--td-font-mono);
+  fill: var(--td-ink);
+}
+.mm-flow-label { font-size: 14px; font-weight: 600; }
+.mm-flow-sublabel { font-size: 10px; fill: rgba(232, 238, 247, .55); }
+.mm-flow-line {
+  stroke: var(--td-line);
+  stroke-width: 2;
+  fill: none;
+}
+.mm-flow-dram   { stroke: rgba(255, 93, 93, .4); }
+.mm-flow-shared { stroke: rgba(53, 208, 255, .4); }
+.mm-flow-dot {
+  fill: var(--td-bg2);
+  stroke: var(--td-ink);
+  stroke-width: 1;
+}
+.mm-flow-counts {
+  display: flex; gap: 1rem; flex-wrap: wrap;
+  margin-top: .5rem;
+}
+.mm-flow-count {
+  font-family: var(--td-font-mono);
+  font-size: .8rem;
+  color: var(--td-ink);
+  background: var(--td-bg2);
+  border: 1px solid var(--td-line);
+  border-radius: 6px;
+  padding: .4rem .7rem;
+}
+.mm-flow-count b { color: var(--td-cyan); }
+
+/* flow-diagram boxes */
+.mm-flow-box { fill: var(--td-bg2); stroke: var(--td-line); stroke-width: 1; }
+.mm-flow-box-dram { stroke: rgba(255, 93, 93, .55); }
+.mm-flow-box-smem { stroke: rgba(53, 208, 255, .55); }
+.mm-flow-box-sm   { stroke: rgba(118, 185, 0, .55); }
+
+/* silicon chip row + tips column */
+.mm-silicon-row { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.25rem; }
+.mm-tips { display: flex; flex-direction: column; gap: 1rem; margin-top: 1.5rem; }
+
+/* ── geometry SVG (setup section) ──────────────────────────── */
+.mm-geom-bg { fill: var(--td-bg2); }
+.mm-geom-grid-line { stroke: var(--td-line); stroke-width: 1; fill: none; }
+.mm-geom-block-border { fill: none; stroke: var(--td-cyan); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.mm-geom-block {
+  fill: rgba(53, 208, 255, .3);
+  stroke: var(--td-cyan); stroke-width: 1.5;
+}
+.mm-geom-thread {
+  fill: var(--td-green);
+  stroke: var(--td-ink); stroke-width: .5;
+}
+.mm-geom-label {
+  font-family: var(--td-font-mono);
+  fill: rgba(232, 238, 247, .65);
+  font-size: 11px;
+}
+.mm-geom-label-strong {
+  font-family: var(--td-font-mono);
+  fill: var(--td-ink);
+  font-size: 12px; font-weight: 600;
+}
+.mm-geom-formula {
+  font-family: var(--td-font-mono);
+  fill: var(--td-ink);
+  font-size: 12px;
+}
+.mm-geom-formula tspan { fill: var(--td-green); }
+.mm-geom-arrow {
+  stroke: rgba(232, 238, 247, .5);
+  stroke-width: 1.5;
+  fill: none;
+  marker-end: url(#mm-arrowhead);
+}
+
+/* ── mobile (≤720px) ──────────────────────────────────────── */
+@media (max-width: 720px) {
+  .mm-grid {
+    /* keep 10 columns — override base .two-d-matrix-grid collapse */
+    grid-template-columns: repeat(10, 1fr);
+  }
+  .mm-cell { font-size: 8px; }
+  .mm-layout {
+    grid-template-columns: 1fr;
+  }
+  .mm-side { flex-direction: row; flex-wrap: wrap; }
+  .mm-side .mm-panel { flex: 1; min-width: 160px; }
+  .mm-views { flex-direction: column; }
+  .mm-arrow { transform: rotate(90deg); text-align: center; }
+  .mm-view { min-width: 100%; }
+  .mm-hero-badges { justify-content: flex-start; }
+  .mm-beat-labels { font-size: .65rem; }
+  .mm-scrubber-row { flex-direction: column; align-items: stretch; gap: .5rem; }
+  .mm-cval { font-size: 1.3rem; }
+  .mm-narr { font-size: .88rem; }
+}
