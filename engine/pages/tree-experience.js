@@ -37,6 +37,8 @@ import { TreeNavigator } from '../tree/navigation.js';
 import { createTreeView } from '../tree/view.js';
 import { SCENARIOS, runScenario as runScenarioRaw } from '../tree/scenarios.js';
 import { NARRATIVE, nodeNarrative } from '../data/tree-narrative.js';
+import { createNarrativeAdapter as createNarrativeAdapterImpl } from './narrative-adapter.js';
+export { createNarrativeAdapter } from './narrative-adapter.js';
 
 /* ============================================================================
  * Page CSS (scoped to .txp-* — the explorer chrome the pages don't own)
@@ -146,26 +148,12 @@ function labelFor(nodeId) {
  * Narrative adapter — view.js owns presentation, NARRATIVE owns the prose.
  * Missing/corrupt data is stated explicitly; production never pretends that a
  * placeholder is educational content (and never shows "Narrative in progress").
+ * The implementation lives in engine/pages/narrative-adapter.js (dependency-free,
+ * importable in bare Node tests) and is re-exported above.
  * ========================================================================== */
 
 function createNarrativeAdapter(manifest = MANIFEST, source = NARRATIVE) {
-  const entries = {};
-  const missing = [];
-  for (const [roleId, role] of Object.entries(manifest.roles || {})) {
-    const n = source && source[roleId];
-    if (n && n.what && Array.isArray(n.why) && n.why.length) {
-      entries[roleId] = n;
-    } else {
-      missing.push(roleId);
-      const name = role && role.name ? role.name : roleId;
-      entries[roleId] = {
-        what: `${name}: detailed narrative notes are unavailable.`,
-        why: ['The data file has no usable notes for this role. The manifest hierarchy and live geometry are still shown; no technical explanation has been invented to fill the gap.'],
-        numbers: [], scenarios: [], links: [], sources: [],
-      };
-    }
-  }
-  return { entries, missing };
+  return createNarrativeAdapterImpl(manifest, source);
 }
 
 /* ============================================================================
