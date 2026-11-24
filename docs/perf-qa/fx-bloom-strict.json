@@ -1,0 +1,93 @@
+{
+  "generated": "2026-11-24T07:28:52.566Z",
+  "machine": "Apple M4 Pro / 24GB / headful Chrome (channel chrome)",
+  "method": "governor exposed via route-intercept of engine/quality.js (measurement-only shim), ladder frozen manual, DPR set via deviceScaleFactor at launch",
+  "trials": 3,
+  "dpr1": {
+    "bloomOn": {
+      "meanMs": 8.32,
+      "medianMs": 8.3,
+      "p95Ms": 9.3,
+      "maxMs": 9.4,
+      "fpsMean": 120.1,
+      "drawCalls": 51,
+      "triangles": 16499,
+      "pixelRatio": 1,
+      "bloomEffective": true,
+      "n": 3
+    },
+    "bloomOff": {
+      "meanMs": 8.33,
+      "medianMs": 8.3,
+      "p95Ms": 9.2,
+      "maxMs": 9.4,
+      "fpsMean": 120.1,
+      "drawCalls": 36,
+      "triangles": 16484,
+      "pixelRatio": 1,
+      "bloomEffective": true,
+      "n": 3
+    }
+  },
+  "dpr2": {
+    "bloomOn": {
+      "meanMs": 50.37,
+      "medianMs": 50,
+      "p95Ms": 58.4,
+      "maxMs": 59,
+      "fpsMean": 19.9,
+      "drawCalls": 52,
+      "triangles": 16511,
+      "pixelRatio": 2,
+      "bloomEffective": true,
+      "n": 3
+    },
+    "bloomOff": {
+      "meanMs": 8.33,
+      "medianMs": 8.3,
+      "p95Ms": 9.1,
+      "maxMs": 9.4,
+      "fpsMean": 120,
+      "drawCalls": 37,
+      "triangles": 16496,
+      "pixelRatio": 2,
+      "bloomEffective": true,
+      "n": 3
+    }
+  },
+  "toggleHitch": {
+    "programsDelta": 11,
+    "maxFrameMs": 49.5,
+    "medianFrameMs": 8.3,
+    "drawsAfterOff": 37,
+    "raw": [
+      {
+        "programsBefore": 24,
+        "programsAfter": 35,
+        "programsDelta": 11,
+        "maxFrameMs": 49.5,
+        "medianMs": 8.3,
+        "drawsAfterOff": 37
+      },
+      {
+        "programsBefore": 24,
+        "programsAfter": 35,
+        "programsDelta": 11,
+        "maxFrameMs": 41.8,
+        "medianMs": 8.3,
+        "drawsAfterOff": 37
+      },
+      {
+        "programsBefore": 24,
+        "programsAfter": 35,
+        "programsDelta": 11,
+        "maxFrameMs": 50,
+        "medianMs": 8.3,
+        "drawsAfterOff": 37
+      }
+    ]
+  },
+  "bloomCostDpr1Ms": -0.01,
+  "bloomCostDpr2Ms": 42.04,
+  "dprCostRatio": 6.054
+}
