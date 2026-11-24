@@ -18,22 +18,27 @@ import { readFileSync } from 'node:fs';
 
 const read = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 
-/* ---------- execution.html — the scheduler ---------- */
+/* ---------- execution.html — the scheduler ----------
+   Re-derived by the S-b 2D redesign: the sim logic is no longer
+   inline JS — the page imports the verbatim-port engines, so the
+   sentinels now pin the IMPORTS (the behavior itself is pinned by
+   tests/scheduler|barrier|divergence.test.js). */
 
-test('execution.html still carries the scheduler constants (WARP/LAT/NSM/NSLOT)', () => {
+test('execution.html imports the two-d core + motion primitives', () => {
   const html = read('execution.html');
-  assert.ok(html.includes('var WARP = 32, LAT = 20, NSM = 2, NSLOT = 4;'));
+  assert.ok(html.includes('engine/two-d/core.js'));
+  assert.ok(html.includes('engine/two-d/motion.js'));
 });
 
-test('execution.html still seeds the LCG with 1234 (blocks) and 99 (slots)', () => {
+test('execution.html binds the verbatim-port sim engines instead of inline JS', () => {
   const html = read('execution.html');
-  assert.ok(html.includes('q: lcgPerm(cfg.g * cfg.g, 1234), qi: 0,'));
-  assert.ok(html.includes('var slotOrder = lcgPerm(NSM * NSLOT, 99);'));
-});
-
-test('execution.html still uses the 35% low-utilization threshold', () => {
-  const html = read('execution.html');
-  assert.ok(html.includes("ufill.className = 'ubar-fill' + (tot > 0 && pct < 35 ? ' low' : '');"));
+  assert.ok(html.includes('engine/sim/scheduler-engine.js'));
+  assert.ok(html.includes('engine/sim/barrier-engine.js'));
+  assert.ok(html.includes('engine/sim/divergence-model.js'));
+  // narrations come from the barrel (fmt/NARRATION are absent there by design)
+  assert.ok(html.includes('engine/sim/index.js'));
+  assert.ok(html.includes('BARRIER_NARRATION'));
+  assert.ok(html.includes('DIVERGENCE_NARRATION'));
 });
 
 /* ---------- matmul.html — the matrix walk ---------- */
@@ -81,20 +86,18 @@ test('software.html still carries the default grid and the focused elements C[5]
   assert.ok(html.includes('var FOCUS2D = { r: 2, c: 3 };'));
 });
 
-/* ---------- execution.html — barrier + divergence ---------- */
+/* ---------- execution.html — barrier + divergence (re-derived) ---------- */
 
-test('execution.html still carries the barrier speed tables and the 55% barrier', () => {
+test('execution.html wires the barrier + divergence components to the engines', () => {
   const html = read('execution.html');
-  assert.ok(html.includes('var BAR_PRE = [4.2, 3.2, 2.2, 1.5];'));
-  assert.ok(html.includes('var BAR_POST = [5.5, 4.5, 3.5, 2.8];'));
-  assert.ok(html.includes("if (w.pos >= 55) { w.pos = 55; w.st = 'wait'; arrived = i; }"));
-});
-
-test('execution.html still pins the divergence split, the phase cycle and the ready state', () => {
-  const html = read('execution.html');
-  assert.ok(html.includes('var DIV = { ph: -1, timer: null };'));
-  assert.ok(html.includes('laneA = i < 16;'));
-  assert.ok(html.includes('DIV.ph = (DIV.ph + 1) % 4;'));
+  // the 2D components the page declares
+  assert.ok(html.includes('data-td="barrier-sweep"'));
+  assert.ok(html.includes('data-td="divergence-lanes"'));
+  // engine calls the components make
+  assert.ok(html.includes('createBarrierEngine'));
+  assert.ok(html.includes('createDivergenceDemo'));
+  assert.ok(html.includes('tickIntervalMs'));
+  assert.ok(html.includes('issueSlotsBurned'));
 });
 
 /* ---------- memory.html — bank conflicts ---------- */
