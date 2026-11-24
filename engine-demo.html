@@ -43,6 +43,17 @@
     border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer;backdrop-filter:blur(8px);}
   .deck button:hover{border-color:var(--magenta);color:#fff;}
   .deck button[aria-pressed=true]{border-color:var(--red);color:var(--red);}
+  /* tree + scenario labs menu (points at the real lab pages) */
+  .labs{position:fixed;right:16px;bottom:120px;z-index:26;display:none;flex-direction:column;gap:6px;
+    width:268px;max-height:62vh;overflow:auto;background:rgba(11,16,23,.92);border:1px solid var(--line);
+    border-radius:10px;padding:10px;backdrop-filter:blur(8px);}
+  .labs.open{display:flex;}
+  .labs h3{margin:0 0 6px;font-size:12px;letter-spacing:.06em;color:var(--green);}
+  .labs a{pointer-events:auto;display:block;font:600 12px/1.2 inherit;color:var(--ink);
+    background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:7px;padding:8px 10px;text-decoration:none;}
+  .labs a:hover{border-color:var(--green);color:#fff;}
+  .labs a small{display:block;color:var(--muted);font-weight:500;margin-top:3px;font-size:10.5px;}
+  .labs .sep{height:1px;background:var(--line);margin:4px 0;}
   .orbittip{position:fixed;left:50%;bottom:58px;transform:translateX(-50%);z-index:25;display:none;
     font:600 12px/1 inherit;color:var(--ink);background:rgba(11,16,23,.9);border:1px solid var(--magenta);
     border-radius:999px;padding:9px 16px;cursor:pointer;pointer-events:auto;}
@@ -72,6 +83,9 @@
   <p><b>Demos wired:</b> HBM→L2→SM flows with a live congestion toggle (watch the queue grow and redden),
     warp bars morphing through READY/ISSUING/STALLED/DONE, a barrier sweep-and-release, warp divergence
     (split → serial sides → reconverge), adaptive quality ladder + FPS counter.</p>
+  <p><b>Tree labs:</b> the <b>🧪 Tree labs</b> button opens the real proving grounds — drill the 115-node
+    hierarchy (<code>lab-tree</code>) and run each of the 11 flow scenarios (<code>lab-flows</code>:
+    ldg-miss, coalescing, tiling, divergence…) on the real engine/sim numbers.</p>
   <p class="mono">engine/ modules: machine · camera-director · flow · states · hud · quality · fx · boot · tween · palette
     — public API documented in docs/engine-api.md. This page is the reference integration for the wave-2 page rebuilds.</p>
   <div class="row">
@@ -83,6 +97,16 @@
 <button class="orbittip" id="rejoinBtn">⟲ Rejoin the tour</button>
 
 <div class="deck" id="deck"></div>
+
+<div class="labs" id="labs" aria-label="Tree and scenario labs">
+  <h3>Tree labs · real APIs</h3>
+  <a href="engine/dev/lab-tree.html?selftest=1" target="_blank" rel="noopener">🌳 Drill the hierarchy
+    <small>lab-tree · manifest + stager + nav + view selftest</small></a>
+  <a href="engine/dev/lab-flows.html?selftest=1" target="_blank" rel="noopener">▶ Run all 11 scenario selftests
+    <small>lab-flows · parity + draw-calls + fps gate</small></a>
+  <div class="sep"></div>
+  <div id="labScenarios"></div>
+</div>
 
 <div class="nolfallback" id="fallbackBox" style="display:none">
   <div class="card">
@@ -123,6 +147,7 @@ import { buildMachine, applyMood } from 'engine/machine/index.js';
 import { CameraDirector } from 'engine/camera-director.js';
 import { FlowSystem } from 'engine/flow.js';
 import { WarpBar, Barrier, DivergenceRig } from 'engine/states.js';
+import { SCENARIOS } from 'engine/tree/scenarios.js';
 import * as hud from 'engine/hud.js';
 
 /* ---- gate: WebGL + reduced motion ---------------------------------------- */
@@ -571,6 +596,25 @@ async function main(gate) {
       if (ph === 'fused') narration.say('Reconvergence: the halves <b>re-fuse</b>. (Volta+: independent thread scheduling relaxes this.)', 'control');
     };
   });
+
+  /* ---- tree + scenario labs menu (points at the real lab pages) -------------- */
+  const labs = document.getElementById('labs');
+  const labsBtn = deckBtn('🧪 Tree labs', 'Open the tree + scenario labs menu', () => {
+    const open = labs.classList.toggle('open');
+    labsBtn.setAttribute('aria-pressed', String(open));
+  });
+  labsBtn.id = 'btnLabs';
+  const scenarioRoot = document.getElementById('labScenarios');
+  let sn = 0;
+  for (const [id, meta] of SCENARIOS) {
+    sn++;
+    const a = document.createElement('a');
+    a.href = `engine/dev/lab-flows.html?scenario=${id}`;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.innerHTML = `${String(sn).padStart(2, '0')} ${meta.title}<small>${id} · ${meta.cycleSource}</small>`;
+    scenarioRoot.appendChild(a);
+  }
 
   let barrierTimers = [];
   function runBarrier() {

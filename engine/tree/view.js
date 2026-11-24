@@ -77,6 +77,21 @@ const CSS = `
   font-size: 12.5px;
   line-height: 1.6;
 }
+.tree-detail-why-more { display: none; }
+.tree-detail-why.is-expanded .tree-detail-why-more { display: block; }
+.tree-detail-why-toggle {
+  display: inline-block;
+  margin-top: 2px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: rgba(53, 208, 255, 0.7);
+  font: 500 11px/1.4 "Inter", system-ui, sans-serif;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.tree-detail-why-toggle:hover { color: #35d0ff; }
 .tree-detail-pending {
   display: inline-block;
   padding: 3px 10px;
@@ -270,7 +285,8 @@ export function createTreeView({ parent, stager, manifest = MANIFEST, narr = NAR
       <div class="tree-detail-what">${escapeHTML(what)}</div>
       <div class="tree-detail-why" id="treeDetailWhy">
         ${why.length > 0
-          ? why.map((p) => `<p>${escapeHTML(p)}</p>`).join('')
+          ? why.map((p, i) => `<p${i > 0 ? ' class="tree-detail-why-more"' : ''}>${escapeHTML(p)}</p>`).join('') +
+            (why.length > 1 ? '<button class="tree-detail-why-toggle" type="button" aria-expanded="false">Show more</button>' : '')
           : '<span class="tree-detail-pending">Narrative in progress</span>'}
       </div>
       ${numbers.length > 0 ? `
@@ -318,6 +334,16 @@ export function createTreeView({ parent, stager, manifest = MANIFEST, narr = NAR
         for (const b of el.querySelectorAll('.tree-detail-scen-btn')) b.classList.remove('is-active');
         btn.classList.add('is-active');
         scenHandle = runScenario(id, ctx);
+      });
+    }
+    // progressive WHY fold: first paragraph visible, rest behind a toggle
+    const whyToggle = el.querySelector('.tree-detail-why-toggle');
+    if (whyToggle) {
+      whyToggle.addEventListener('click', () => {
+        const whyEl = el.querySelector('.tree-detail-why');
+        const expanded = whyEl.classList.toggle('is-expanded');
+        whyToggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+        whyToggle.textContent = expanded ? 'Show less' : 'Show more';
       });
     }
     // sibling chips → drill

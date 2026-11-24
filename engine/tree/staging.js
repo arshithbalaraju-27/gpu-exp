@@ -820,11 +820,10 @@ export class TreeStager {
     // SEM values are palette hex strings already (compute: '#76b900'), not
     // palette key names — use them directly.
     const colorHex = SEM[sem] || PALETTE.cyan;
-    const mat = new THREE.MeshBasicMaterial({
+    const mat = new THREE.LineBasicMaterial({
       color: colorHex,
       transparent: true,
       opacity: 0,
-      side: THREE.BackSide,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       depthTest: true,
@@ -840,7 +839,10 @@ export class TreeStager {
       Math.max(_size.y * GHOST_RIM_SCALE, 0.05),
       Math.max(_size.z * GHOST_RIM_SCALE, 0.05),
     );
-    const shell = new THREE.Mesh(geo, mat);
+    // Sparse edges only: a filled additive BackSide shell floods every pixel
+    // with the parent's palette color once the camera is inside its volume.
+    // Twelve world-space edges preserve enclosure without obscuring children.
+    const shell = new THREE.LineSegments(new THREE.EdgesGeometry(geo), mat);
     shell.renderOrder = 5;
     shell.position.copy(_center);
     shell.visible = false;
@@ -983,15 +985,13 @@ export class TreeStager {
   }
 
   _updateRims(ghostIds, dur) {
-    // Only the IMMEDIATE ancestor gets a glowing rim: a die-sized additive
-    // shell floods the whole frame (it is a filled back-side box, not a
-    // silhouette). The nearest parent frames the drill-down without washing
-    // out the level being inspected.
+    // Only the IMMEDIATE ancestor gets an enclosure OUTLINE: die-sized faces
+    // would flood the whole frame, so only the 12 box edges are drawn.
     const rimId = ghostIds.length ? ghostIds[ghostIds.length - 1] : null;
     for (const [nodeId, shell] of this.rimShells) {
       if (nodeId === rimId) {
         shell.visible = true;
-        tweens.to(shell.material, { opacity: 0.12 }, { duration: dur / 1000, ease: 'cubicInOut', tag: TWEEN_TAG + ':rim:' + nodeId });
+        tweens.to(shell.material, { opacity: 0.28 }, { duration: dur / 1000, ease: 'cubicInOut', tag: TWEEN_TAG + ':rim:' + nodeId });
       } else {
         shell.visible = false;
         shell.material.opacity = 0;
@@ -1003,7 +1003,7 @@ export class TreeStager {
         this._buildRimShell(node);
         const shell = this.rimShells.get(rimId);
         shell.visible = true;
-        tweens.to(shell.material, { opacity: 0.12 }, { duration: dur / 1000, ease: 'cubicInOut', tag: TWEEN_TAG + ':rim:' + rimId });
+        tweens.to(shell.material, { opacity: 0.28 }, { duration: dur / 1000, ease: 'cubicInOut', tag: TWEEN_TAG + ':rim:' + rimId });
       }
     }
   }
