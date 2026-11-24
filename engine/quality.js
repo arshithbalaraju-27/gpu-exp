@@ -20,6 +20,8 @@
  *   governor.tier / governor.mode / governor.info() / governor.onTierChange(cb)
  */
 
+import { startTierForDPR, schedulePrewarm } from './perf-bootstrap.js';
+
 const BUDGET = 1 / 58;          // target frame time (~58 fps so the ladder leaves headroom under 60)
 const STEP_COOLDOWN = 1.4;      // seconds between automatic tier changes
 const MEASURE_WARMUP = 0.6;     // ignore the first frames (shader compile jank)
@@ -48,19 +50,25 @@ export const START_TIER = 3; // mid of the ladder ("balanced")
 /**
  * @param {object} stack       a fx.js RenderStack (needs setSize/setBloom/setFXAA/setBloomStrength + renderer)
  * @param {object} [opts]
- *   startTier      index into TIERS (default 3)
+ *   startTier      index into TIERS (default 3; capped to 2 at DPR ≥1.5)
+ *   prewarm        compile render/material variants after the first frame (default true)
+ *   prewarmScheduler  scheduler injection for tests (default: requestIdleCallback)
  *   onApply(tier)  callback whenever a tier is applied — systems scale themselves
  *   onTierChange(tier, mode)  HUD hook (fires on every change, manual or auto)
  *   autoStart      begin in 'auto' mode (default true)
  */
 export function attach(stack, opts = {}) {
-  let tierIndex = opts.startTier ?? START_TIER;
+  const initialDpr = stack.renderer?.getPixelRatio?.() ??
+    (typeof devicePixelRatio !== 'undefined' ? devicePixelRatio : 1);
+  let tierIndex = opts.startTier ?? startTierForDPR(initialDpr, START_TIER);
   let mode = opts.autoStart !== false ? 'auto' : 'manual';
   let goodStreak = 0, badStreak = 0, cooldown = 0, warmup = 0;
   let hidden = false;
   let emaFrame = BUDGET; // exponentially-smoothed frame time
   let cssW = opts.width || 1, cssH = opts.height || 1;
   const changeCbs = [];
+  let prewarmStarted = false;
+  let prewarmCancel = () => {};
 
   // hidden-tab pause (rendering halts entirely; spec requirement)
   let unvis = () => {};
@@ -97,6 +105,17 @@ export function attach(stack, opts = {}) {
      */
     frame(dt) {
       if (hidden || !isFinite(dt) || dt <= 0) return;
+      // First live frame = the scene is built; warm every shader variant once,
+      // in idle time, so drills and bloom toggles stop compiling mid-interaction.
+      if (!prewarmStarted) {
+        prewarmStarted = true;
+        if (opts.prewarm !== false) {
+          prewarmCancel = schedulePrewarm(
+            stack,
+            opts.prewarmScheduler ? { scheduler: opts.prewarmScheduler } : undefined,
+          );
+        }
+      }
       warmup += dt;
       if (warmup < MEASURE_WARMUP) return;
       emaFrame = emaFrame * 0.9 + Math.min(dt, 0.25) * 0.1; // clamp spikes (tab switches)
@@ -149,7 +168,7 @@ export function attach(stack, opts = {}) {
     /** Page calls this on window resize; also used by tier re-applies. */
     resize(w, h) { cssW = w; cssH = h; stack.setSize(w, h, TIERS[tierIndex].renderScale); },
 
-    dispose() { unvis(); },
+    dispose() { prewarmCancel(); unvis(); },
   };
 
   // apply the starting tier
