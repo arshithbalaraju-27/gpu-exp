@@ -640,6 +640,46 @@ Registers ~1 cycle → shared/L1 ~30 → L2 ~200–250 → DRAM ~500–600. Ever
 this ladder consistently. Shared-memory latency is ~30 (not ~20 or ~10×); the shared-vs-DRAM
 ratio is ~16–20×.
 
+### 6.5 Content bloat budgets and concept ownership (BINDING — audit ses_df3844cd3ffem6NUjseBDgtJVM)
+
+See `docs/content-bloat-audit.md`. The site carries ~22k words of page content; 15–20% is
+cuttable cross-page restatement. These budgets are design requirements, not optional polish.
+
+#### 6.5.1 Word budgets (per element)
+
+| Element | Budget |
+|---|---|
+| Hero lead | ≤60 words, on-task (not marketing) |
+| Section lead | ≤50 words |
+| Annotation/card primary body | ≤40 words |
+| Stat caption | ≤15 words |
+| Tooltip | ≤25 words |
+| Click-through secondary (term x-detail, encyclopedia entry) | ≤80 words, sourced verbatim from engine/data |
+| Progressive "go deeper"/"why designed this way" fold | ≤120 words |
+
+Enforce via **per-section-ID word-ceiling guard tests** in `tests/two-d-*.test.js` — measured
+at build/test time, not by eyeballing. Where prose is injected from `engine/data` at runtime,
+the test asserts against the content-module strings the page renders.
+
+#### 6.5.2 Concept ownership (one canonical home; others callback + deep link)
+
+| Concept | Canonical owner | Other pages |
+|---|---|---|
+| **Warp=32 + hardware slicing** | execution.html | chip/label + link (software's forward-pointer is the model; index/memory/glossary reduce to callback) |
+| **Register file / occupancy / latency hiding** | hardware.html (tree side) | execution keeps ONE linking card (not two restatements); matmul keeps only the tiling-residency consequence; memory spills local only |
+| **Host/device two memories + five-beat + PCIe tax** | software.html | index journey + tree narration keep visual/role; matmul's launch setup links back |
+| **2N³→2N³/T derivation** | memory.html | matmul owns payoff TABLE only (callback ≤80w: "Tiling buys a factor of T… derivation: memory page →"); pinned numbers stay verbatim |
+| **Coalescing** | memory.html#coalescing | hardware/matmul/index use chip labels + deep link; keep the simulators |
+| **Grid limits (512 era / 1024 modern)** | software.html configurator | execution/hardware/glossary crosslink rather than restate |
+
+Rules:
+1. Only ONE narrative owns the deep WHY for a concept; elsewhere: one-sentence callback + deep link.
+2. The deep silicon WHY lives in the tree narrative — 2D chapters link to it ("See it on silicon →")
+   rather than retelling silicon tradeoffs.
+3. Source all narrative from `engine/data` verbatim; **DELETE inline prose copies** during the
+   rebuild; do NOT add new wrapper-prose restating panel content.
+4. Do not thin essential teaching blindly — cut restatement, not instruction.
+
 ---
 
 ## 7. Deep-link contract with the tree
