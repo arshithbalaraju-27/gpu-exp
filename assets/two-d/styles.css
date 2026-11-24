@@ -1,0 +1,410 @@
+/**
+ * two-d/styles.css — base stylesheet for the SP2 2D chapter redesign.
+ * Implements docs/2d-architecture.md §3 (global 2D design language).
+ *
+ * Every rule is namespaced `two-d-*` / `td-*` (zero collision with the 3D
+ * chapter styles in ../style.css — that file only gains the `two-d`
+ * custom-property block appended at its end). Palette tokens mirror
+ * engine/palette.js PALETTE exactly (§3.3): JS must never hardcode these
+ * hexes, and CSS reads them only from the --td-* custom properties.
+ *
+ * Page-specific styling lives in per-page CSS files; this sheet carries
+ * only the shared design language: tokens, layout grid, the four motion
+ * primitives, and component base classes (§5).
+ */
+
+/* ---------------- fonts (latin subsets; 2D pages don't link hud.css) ---------------- */
+@font-face {
+  font-family: "Barlow Condensed";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("../fonts/barlow-condensed-latin-600.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6,
+    U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC,
+    U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Barlow Condensed";
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url("../fonts/barlow-condensed-latin-800.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6,
+    U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC,
+    U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* ---------------- tokens (§3.2 fonts / §3.3 palette — mirror PALETTE exactly) ---------------- */
+:root {
+  --td-font-display: 'Barlow Condensed', system-ui, sans-serif;
+  --td-font-prose: system-ui, -apple-system, sans-serif;
+  --td-font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+
+  --td-green: #76b900;   /* compute / CUDA cores   */
+  --td-cyan: #35d0ff;    /* data / memory paths     */
+  --td-amber: #ffb454;    /* special units           */
+  --td-magenta: #ff4d9e; /* control                 */
+  --td-violet: #a78bfa;  /* host / CPU side         */
+  --td-red: #ff5d5d;     /* stalls, hazards         */
+  --td-ink: #e8eef7;     /* primary text            */
+  --td-bg: #07090d;      /* page base               */
+  --td-bg2: #0b1017;     /* panel base              */
+  --td-line: #1b2735;    /* hairline borders        */
+}
+
+/* ---------------- base (opt-in via data-td-page; global style.css already covers body) ---------------- */
+[data-td-page] {
+  background: var(--td-bg);
+  color: var(--td-ink);
+  font-family: var(--td-font-prose);
+  line-height: 1.6;
+}
+
+/* ---------------- layout grid (§3.1) ---------------- */
+.two-d-content { width: min(760px, 100% - 48px); margin-inline: auto; }
+.two-d-wide { width: min(1080px, 100% - 48px); margin-inline: auto; }
+.two-d-hero { width: 100%; min-height: 58vh; display: grid; place-items: center; }
+
+section[data-td-section] {
+  width: min(760px, 100% - 48px);
+  margin-inline: auto;
+}
+/* section rhythm: 4rem between sections */
+section[data-td-section] + section[data-td-section] { margin-top: 4rem; }
+
+h2[data-td-header], .two-d-h2, section[data-td-section] > h2 {
+  font-family: var(--td-font-display);
+  font-weight: 800;
+  font-size: 2.2rem;
+  line-height: 1.15;
+  letter-spacing: 0.01em;
+  margin: 0 0 0.75rem;
+}
+.two-d-lead { font-size: 1.125rem; line-height: 1.7; margin: 0 0 1.5rem; }
+
+.two-d-figure { margin: 1.5rem 0 2rem; }
+.two-d-figure svg,
+svg.two-d-trace, svg.two-d-merge-svg, svg.two-d-barrier-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.two-d-caption {
+  font-size: 0.85rem;
+  color: color-mix(in srgb, var(--td-ink) 70%, transparent);
+  word-wrap: break-word;
+  margin-top: 0.6rem;
+}
+
+/* ---------------- motion primitives (§3.4 — the only four) ---------------- */
+
+/* M1 entry-focus: pre-state hidden; .two-d-in reveals with fade + slide. */
+.two-d-entry-focus {
+  opacity: 0;
+  transform: translateY(14px);
+  transition: opacity 400ms ease, transform 400ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+.two-d-entry-focus.two-d-in { opacity: 1; transform: translateY(0); }
+/* other elements dim while one is in focus (§3.4 M1) */
+.two-d-focus-dim { opacity: 0.35; transition: opacity 400ms ease; }
+
+/* M2 packet: the traveling pulse (SVG circle or absolutely-positioned dot). */
+.two-d-packet { pointer-events: none; filter: drop-shadow(0 0 5px currentColor); }
+div.two-d-packet {
+  position: absolute;
+  width: 10px; height: 10px;
+  margin: -5px 0 0 -5px;
+  border-radius: 50%;
+}
+.two-d-packet-start, .two-d-packet-end { opacity: 0.55; pointer-events: none; }
+div.two-d-packet-start, div.two-d-packet-end {
+  position: absolute;
+  width: 6px; height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+}
+.two-d-packet-arrow {
+  pointer-events: none;
+  opacity: 0.8;
+  font-family: var(--td-font-prose);
+  font-size: 14px;
+  font-weight: 700;
+}
+div.two-d-packet-arrow { position: absolute; }
+
+/* M2 trace dot */
+.two-d-trace-dot { pointer-events: none; filter: drop-shadow(0 0 4px currentColor); }
+
+/* M3 morph: transition machinery; state classes (.two-d-morph--<state>)
+   are defined per component. Duration comes from --td-morph-duration. */
+.two-d-morph {
+  transition:
+    opacity var(--td-morph-duration, 300ms) ease,
+    transform var(--td-morph-duration, 300ms) ease,
+    background-color var(--td-morph-duration, 300ms) ease,
+    color var(--td-morph-duration, 300ms) ease,
+    border-color var(--td-morph-duration, 300ms) ease,
+    box-shadow var(--td-morph-duration, 300ms) ease;
+}
+
+/* M4 layout shift: grid/transform transition machinery. */
+.two-d-layout-shift {
+  transition:
+    transform var(--td-shift-duration, 400ms) ease,
+    opacity var(--td-shift-duration, 400ms) ease,
+    grid-template-rows var(--td-shift-duration, 400ms) ease,
+    grid-template-columns var(--td-shift-duration, 400ms) ease,
+    width var(--td-shift-duration, 400ms) ease,
+    height var(--td-shift-duration, 400ms) ease;
+}
+
+/* ---------------- reduced motion (§3.6) ---------------- */
+/* JS-pinned reduced mode (initPage({reducedMotion:true}) / planners add
+   .two-d-reduced): M1 instant appear, M3/M4 instant swap with a ≤150ms
+   crossfade, M2 static (JS renders start + end + arrow). */
+.two-d-entry-focus.two-d-reduced { opacity: 1; transform: none; transition: opacity 150ms ease; }
+.two-d-morph.two-d-reduced { transition: opacity 150ms ease; }
+.two-d-layout-shift.two-d-reduced { transition: opacity 150ms ease; }
+
+@media (prefers-reduced-motion: reduce) {
+  .two-d-entry-focus {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: opacity 150ms ease !important;
+  }
+  .two-d-morph { transition: opacity 150ms ease !important; }
+  .two-d-layout-shift { transition: opacity 150ms ease !important; }
+  .two-d-packet, .two-d-trace-dot, .two-d-focus-dim, .two-d-progress-fill {
+    transition: none !important;
+  }
+}
+
+/* ---------------- chapter progress bar (§5) ---------------- */
+.two-d-progress-bar {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  height: 3px;
+  background: var(--td-line);
+  z-index: 120;
+  pointer-events: none;
+}
+.two-d-progress-fill {
+  height: 100%;
+  width: 0%; /* width-bound: JS sets style.width */
+  background: linear-gradient(90deg, var(--td-green), var(--td-cyan));
+  transition: width 200ms ease;
+}
+
+/* ---------------- semantic color utilities (SEM aliases, §3.3) ---------------- */
+.two-d-sem-compute { color: var(--td-green); }
+.two-d-sem-data { color: var(--td-cyan); }
+.two-d-sem-special { color: var(--td-amber); }
+.two-d-sem-control { color: var(--td-magenta); }
+.two-d-sem-host { color: var(--td-violet); }
+.two-d-sem-stall { color: var(--td-red); }
+
+/* ---------------- silicon chips (§5) ---------------- */
+.two-d-silicon-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border: 1px solid color-mix(in srgb, currentColor 45%, var(--td-line));
+  border-radius: 999px;
+  color: var(--td-cyan);
+  background: color-mix(in srgb, currentColor 7%, transparent);
+  font-family: var(--td-font-prose);
+  font-size: 13px;
+  text-decoration: none;
+  transition: border-color 200ms ease, box-shadow 200ms ease;
+}
+.two-d-silicon-chip::after { content: '→'; }
+.two-d-silicon-chip:hover,
+.two-d-silicon-chip:focus-visible {
+  border-color: currentColor;
+  box-shadow: 0 0 12px color-mix(in srgb, currentColor 35%, transparent);
+}
+
+/* ---------------- component base classes (§5) ---------------- */
+
+/* annotations */
+.two-d-ann { font-size: 14px; line-height: 1.55; color: var(--td-ink); }
+.two-d-anno-card {
+  background: var(--td-bg2);
+  border: 1px solid var(--td-line);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+
+/* transport controls */
+.two-d-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin: 12px 0;
+}
+.two-d-controls button,
+.two-d-pattern-selector button,
+.two-d-quiz-opt {
+  font: inherit;
+  color: var(--td-ink);
+  background: var(--td-bg2);
+  border: 1px solid var(--td-line);
+  border-radius: 8px;
+  padding: 8px 16px;
+  min-height: 44px;
+  cursor: pointer;
+  transition: border-color 200ms ease, color 200ms ease;
+}
+.two-d-controls button:hover,
+.two-d-pattern-selector button:hover {
+  border-color: color-mix(in srgb, var(--td-green) 60%, var(--td-line));
+  color: var(--td-green);
+}
+.two-d-controls button[disabled] { opacity: 0.45; cursor: default; }
+
+/* cycle readout */
+.two-d-cycle-value {
+  font-family: var(--td-font-mono);
+  font-size: 1.6rem;
+  color: var(--td-green);
+  min-width: 4ch;
+  text-align: right;
+}
+.two-d-cycle-label {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: color-mix(in srgb, var(--td-ink) 65%, transparent);
+}
+
+/* warp lanes / divergence / matrix grids */
+.two-d-warp-lanes { display: grid; gap: 4px; }
+.two-d-warp-state {
+  font-family: var(--td-font-mono);
+  font-size: 12px;
+  padding: 4px 8px;
+  border: 1px solid var(--td-line);
+  border-radius: 6px;
+  background: var(--td-bg2);
+  color: color-mix(in srgb, var(--td-ink) 80%, transparent);
+}
+.two-d-divergence-grid { display: grid; gap: 6px; }
+.two-d-matrix-grid {
+  display: grid;
+  gap: 2px;
+  font-family: var(--td-font-mono);
+  font-size: 12px;
+}
+
+/* stats */
+.two-d-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+.two-d-stat {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--td-line);
+}
+.two-d-stat-card {
+  background: var(--td-bg2);
+  border: 1px solid var(--td-line);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.two-d-stat-label {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: color-mix(in srgb, var(--td-ink) 60%, transparent);
+}
+.two-d-stat-value {
+  font-family: var(--td-font-mono);
+  font-size: 1.35rem;
+  color: var(--td-ink);
+}
+
+/* pattern selector / phase scrubber */
+.two-d-pattern-selector {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+.two-d-phase-scrubber {
+  width: 100%;
+  min-height: 44px;
+  accent-color: var(--td-green);
+}
+.two-d-phase-label {
+  font-family: var(--td-font-mono);
+  font-size: 12px;
+  color: color-mix(in srgb, var(--td-ink) 75%, transparent);
+}
+
+/* memory pyramid */
+.two-d-pyramid-layer {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 8px 14px;
+  margin: 4px 0;
+  border: 1px solid var(--td-line);
+  border-radius: 8px;
+  background: var(--td-bg2);
+}
+
+/* quiz */
+.two-d-quiz-card {
+  background: var(--td-bg2);
+  border: 1px solid var(--td-line);
+  border-radius: 12px;
+  padding: 16px 18px;
+  margin: 16px 0;
+}
+.two-d-quiz-q { font-weight: 600; margin: 0 0 10px; }
+.two-d-quiz-opt { display: block; width: 100%; text-align: left; margin: 6px 0; }
+.two-d-quiz-opt.is-correct { border-color: var(--td-green); color: var(--td-green); }
+.two-d-quiz-opt.is-wrong { border-color: var(--td-red); color: var(--td-red); }
+.two-d-quiz-feedback { min-height: 1.4em; font-size: 13.5px; margin-top: 8px; }
+.two-d-quiz-feedback.is-correct { color: var(--td-green); }
+.two-d-quiz-feedback.is-wrong { color: var(--td-red); }
+
+/* ---------------- mobile (§3.7, verified at 390px) ---------------- */
+@media (max-width: 720px) {
+  .two-d-content,
+  .two-d-wide,
+  section[data-td-section] { width: calc(100% - 32px); }
+
+  .two-d-hero { min-height: 42vh; }
+  h2[data-td-header], .two-d-h2, section[data-td-section] > h2 { font-size: 1.6rem; }
+  section[data-td-section] + section[data-td-section] { margin-top: 2.5rem; }
+  .two-d-lead { font-size: 1rem; }
+
+  /* wide zones collapse to single column */
+  .two-d-warp-lanes,
+  .two-d-divergence-grid,
+  .two-d-matrix-grid { grid-template-columns: 1fr; }
+  .two-d-stats { grid-template-columns: 1fr 1fr; }
+
+  /* larger touch targets (§3.7: transport buttons 48px) */
+  .two-d-controls button,
+  .two-d-pattern-selector button,
+  .two-d-quiz-opt { min-height: 48px; padding: 10px 18px; }
+  .two-d-phase-scrubber { min-height: 48px; }
+
+  .two-d-caption { font-size: 0.8rem; }
+  .two-d-figure svg,
+  svg.two-d-trace, svg.two-d-merge-svg, svg.two-d-barrier-svg {
+    width: 100%;
+    height: auto;
+  }
+}

@@ -44,7 +44,7 @@ const STATE = {
   solid:   { opacity: 1.0,  emissive: 1.0,  depthWrite: true,  colorScale: 1.0 },
   glass:   { opacity: 0.52, emissive: 0.85, depthWrite: false, colorScale: 1.0 }, // live container (units)
   shell:   { opacity: 0.17, emissive: 0.55, depthWrite: false, colorScale: 1.0 }, // spatial grouping (GPC) — halo, not slab
-  ghost:   { opacity: 0.07, emissive: 0.22, depthWrite: false, colorScale: 0.10 },
+  ghost:   { opacity: 0.10, emissive: 0.28, depthWrite: false, colorScale: 0.16 }, // spec ~0.10 presence (was 0.07 → ancestors invisible, "floating in void")
   dim:     { opacity: 0.24, emissive: 0.45, depthWrite: false, colorScale: 0.50 },
   dimShell: { opacity: 0.13, emissive: 0.32, depthWrite: false, colorScale: 0.34 }, // off-path containers: presence, not slab
   hidden:  { opacity: 0.0,  emissive: 0.0,  depthWrite: false, colorScale: 0.0 },
@@ -59,6 +59,11 @@ const CAM_NEAR = [0.5, 0.2, 0.05, 0.02, 0.01, 0.008];
 // Interior part types that are *units inside a partition* (vs SM structure).
 const UNIT_TYPES = new Set(['fp32', 'int32', 'tensor', 'sfu', 'ldst', 'fp64']);
 
+// Fixed 3/4 viewing diagonal for SM-interior levels (~27° elevation): lane
+// rows read as 3D boxes with faces + gaps, and the enclosing SM tile /
+// partition shells stay in frame as spatial context — never top-down slabs.
+const INTERIOR_VIEW_DIR = [0.8, 0.55, 0.75];
+
 const TWEEN_MS = 340;          // 300–380ms cubicInOut
 const TWEEN_TAG = 'st';        // tween supersede tag prefix
 const GHOST_RIM_SCALE = 1.035;
@@ -66,6 +71,11 @@ const MAX_RIMS = 6;
 
 const _v3 = new THREE.Vector3();
 const _v3b = new THREE.Vector3();
+const _v3c = new THREE.Vector3();
+const _v3d = new THREE.Vector3();
+const _v3e = new THREE.Vector3();
+const _center = new THREE.Vector3();
+const _size = new THREE.Vector3();
 const _m4 = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
 const _s = new THREE.Vector3(1, 1, 1);
@@ -163,6 +173,7 @@ export class TreeStager {
     this._emissiveScale = 1.0;
     this._hoverId = null;
     this._hoverPulse = 0;
+    this._frameLock = null; // deep-level drift guard ({target,dir,dist,slack})
     this._originalFog = scene ? scene.fog : null;
     this._originalOnBeforeRender = scene ? scene.onBeforeRender : null;
     this._interiorMeshList = null;
@@ -270,12 +281,55 @@ export class TreeStager {
     return () => this._listeners.get(event)?.delete(cb);
   }
 
-  /** Per-frame update (hover pulse only — the tween clock is advanced by machine.update). */
+  /** Per-frame update (hover pulse + deep-level drift guard; the tween clock is advanced by machine.update). */
   update(dt) {
     if (this._hoverId) {
       this._hoverPulse += dt * 3;
       const pulse = 0.5 + 0.5 * Math.sin(this._hoverPulse);
       this._applyHoverPulse(pulse);
+    }
+    this._applyFrameLock();
+  }
+
+  /**
+   * Deep-level drift guard. CameraDirector's ambient drift (±1.4 world
+   * units, a function of time only) is fine at root/GPC scale but swamps
+   * SM-interior framings (fit distances ~1–3.5). This runs AFTER
+   * director.update in the frame loop: while the framing holds, project the
+   * camera back into a small slack sphere around the commanded pose. The
+   * camera keeps a breath of drift direction but can never wander inside
+   * geometry. Released on free-orbit mode or when another flight (the
+   * navigator's) takes the target elsewhere — no fighting over the camera.
+   */
+  _applyFrameLock() {
+    const lock = this._frameLock;
+    const d = this.director;
+    const cam = this.camera;
+    if (!lock || !d || !cam) return;
+    if (d.mode === 'free') { this._frameLock = null; return; }
+    if (tweens.isActive('director.fly')) return; // any flight in progress
+    const poseT = d.pose && d.pose.target;
+    if (poseT) {
+      const dx = poseT.x - lock.target.x;
+      const dy = poseT.y - lock.target.y;
+      const dz = poseT.z - lock.target.z;
+      const release = 0.35 * lock.dist + 0.1;
+      if (dx * dx + dy * dy + dz * dz > release * release) {
+        this._frameLock = null; // an external flyTo owns the camera now
+        return;
+      }
+    }
+    _v3d.set(
+      lock.target.x + lock.dir.x * lock.dist,
+      lock.target.y + lock.dir.y * lock.dist,
+      lock.target.z + lock.dir.z * lock.dist,
+    );
+    _v3e.set(cam.position.x - _v3d.x, cam.position.y - _v3d.y, cam.position.z - _v3d.z);
+    const len = Math.hypot(_v3e.x, _v3e.y, _v3e.z);
+    if (len > lock.slack) {
+      const k = lock.slack / len;
+      cam.position.set(_v3d.x + _v3e.x * k, _v3d.y + _v3e.y * k, _v3d.z + _v3e.z * k);
+      cam.lookAt(lock.target);
     }
   }
 
@@ -573,8 +627,13 @@ export class TreeStager {
     // density inside glass SMs; at SM depth and below they are the subject.
     // instanceColor multiplies diffuse, NOT emissive — so off-path instances
     // must also lose the material's glow or they neon-wash the frame.
-    const instEmissive = depth <= 1 ? 0.5 : depth === 2 ? 0.55 : 0.30;
-    const dimRGB = depth <= 1 ? 0.48 : depth === 2 ? 0.34 : depth === 3 ? 0.22 : 0.14;
+    // Level contrast: depth ≥3 the shared green emissive of the full-opacity
+    // instance material made dim structural slabs (part/smem/reg) read as
+    // flat green planes filling the frame. Lower the shared glow so dim
+    // structure goes dark gray-green while solid lanes stay bright via their
+    // white instanceColor diffuse.
+    const instEmissive = depth <= 1 ? 0.5 : depth === 2 ? 0.55 : 0.18;
+    const dimRGB = depth <= 1 ? 0.48 : depth === 2 ? 0.34 : depth === 3 ? 0.18 : 0.11;
 
     for (const [typeName, spec] of Object.entries(types)) {
       const mesh = this.liveMeshes.get(typeName);
@@ -770,21 +829,20 @@ export class TreeStager {
       depthWrite: false,
       depthTest: true,
     });
-    // shell geometry from the node's first machine mesh world bounding box
-    const meshes = this._nodeMeshes(node);
-    let geo, center = _v3.copy(this._nodeWorldPos(node, _v3b));
-    if (meshes.length) {
-      const box = new THREE.Box3().setFromObject(meshes[0]);
-      const size = new THREE.Vector3();
-      box.getSize(size);
-      box.getCenter(center);
-      geo = boxGeo(size.x * GHOST_RIM_SCALE, size.y * GHOST_RIM_SCALE, size.z * GHOST_RIM_SCALE);
-    } else {
-      geo = boxGeo(1, 1, 1);
-    }
+    // shell geometry from the node's true world box (mesh nodes union their
+    // meshes; template/interior ancestors get their instance-union box — the
+    // old dieVisible-only gate left partition/SM-interior ancestors rimless)
+    const box = this._nodeWorldBox(node, node.role === 'partition');
+    box.getCenter(_center);
+    box.getSize(_size);
+    const geo = boxGeo(
+      Math.max(_size.x * GHOST_RIM_SCALE, 0.05),
+      Math.max(_size.y * GHOST_RIM_SCALE, 0.05),
+      Math.max(_size.z * GHOST_RIM_SCALE, 0.05),
+    );
     const shell = new THREE.Mesh(geo, mat);
     shell.renderOrder = 5;
-    shell.position.copy(center);
+    shell.position.copy(_center);
     shell.visible = false;
     this.scene.add(shell);
     this.rimShells.set(node.id, shell);
@@ -941,7 +999,7 @@ export class TreeStager {
     }
     if (rimId && !this.rimShells.has(rimId)) {
       const node = nodeById(rimId);
-      if (node && node.meta.dieVisible) {
+      if (node) {
         this._buildRimShell(node);
         const shell = this.rimShells.get(rimId);
         shell.visible = true;
@@ -970,37 +1028,72 @@ export class TreeStager {
 
   _flyToNode(node, instant) {
     if (!this.director || !this.camera) return;
-    const wp = this._nodeWorldPos(node, _v3);
+    const wp = this._nodeWorldPos(node, _v3c);
     if (!wp) return;
     const hint = node.hint || MANIFEST.roles[node.role]?.hint;
     if (!hint) return;
 
-    // Framing distance: hint.dist is the authored per-level framing (that's
-    // what the machine's own flyToAnchor uses). Each level's dist is much
-    // closer than its parent's, so drilling still physically dollies INTO the
-    // child's volume. Clamp only to stay outside the node's own bounding
-    // sphere so we never start inside geometry.
-    const r = this._nodeBoundingRadius(node);
-    const entryDist = Math.max(hint.dist || 12, r * 1.2);
-    const dir = hint.dir || [0.2, 0.5, 1];
-    const dl = Math.hypot(dir[0], dir[1], dir[2]) || 1;
-
-    const position = {
-      x: wp.x + (dir[0] / dl) * entryDist,
-      y: wp.y + (dir[1] / dl) * entryDist,
-      z: wp.z + (dir[2] / dl) * entryDist,
-    };
-    const target = { x: wp.x, y: wp.y, z: wp.z };
     const fov = (hint.fov || 42) - 4;
+    const meshes = this._nodeMeshes(node);
+    // Interior (template) and teaching nodes have no machine meshes — the
+    // authored hint.dist framing is what buried the camera at unit depth.
+    // Mesh nodes (root/GPC/SM) keep their authored framing exactly.
+    const isInterior = !meshes.length && (!!node.anchorPlan?.sm || !!node.meta?.teaching);
+
+    let dist, ux, uy, uz, tx, ty, tz;
+    if (isInterior) {
+      // Fit the focus node's TRUE world box (partition focus includes its
+      // children) so every child is visible as a distinct object with
+      // comfortable margin — never inside a mesh, never grazing flat planes.
+      const includeChildren = node.role === 'partition';
+      const box = this._nodeWorldBox(node, includeChildren);
+      box.getCenter(_center);
+      box.getSize(_size);
+      tx = _center.x; ty = _center.y; tz = _center.z;
+      const r = _size.length() * 0.5 || 0.4; // bounding-sphere radius
+      const vHalf = (fov * Math.PI / 180) * 0.5;
+      const fit = r / Math.max(Math.sin(vHalf), 1e-3);
+      // Leaves get extra margin so the slab + sibling structure stay in
+      // frame as context; the partition frames itself + all six unit rows.
+      const margin = includeChildren ? 1.35
+        : (UNIT_TYPES.has(node.bind?.part) ? 1.6 : 1.35);
+      dist = Math.max(fit * margin, r * 2.2, 0.4);
+      // Mild elevated 3/4 view, fixed diagonal: reads lane rows as 3D boxes
+      // with faces and gaps (never top-down slabs) and keeps the enclosing
+      // SM tile / partition shells visible as spatial context.
+      const dir = INTERIOR_VIEW_DIR;
+      const dl = Math.hypot(dir[0], dir[1], dir[2]) || 1;
+      ux = dir[0] / dl; uy = dir[1] / dl; uz = dir[2] / dl;
+    } else {
+      const r = this._nodeBoundingRadius(node);
+      dist = Math.max(hint.dist || 12, r * 1.2);
+      const dir = hint.dir || [0.2, 0.5, 1];
+      const dl = Math.hypot(dir[0], dir[1], dir[2]) || 1;
+      ux = dir[0] / dl; uy = dir[1] / dl; uz = dir[2] / dl;
+      tx = wp.x; ty = wp.y; tz = wp.z;
+    }
 
     this.director.flyTo({
-      position: [position.x, position.y, position.z],
-      target: [target.x, target.y, target.z],
+      position: [tx + ux * dist, ty + uy * dist, tz + uz * dist],
+      target: [tx, ty, tz],
       fov,
     }, {
       // duration 0 → tween resolves on the next update (instant first pose)
       duration: instant ? 0 : (this.reducedMotion ? 0.3 : 1.2),
     });
+
+    // Drift guard for interior depths only (mesh depths tolerate drift).
+    if (isInterior) {
+      if (!this._frameLock) {
+        this._frameLock = { target: new THREE.Vector3(), dir: new THREE.Vector3(), dist: 0, slack: 0 };
+      }
+      this._frameLock.target.set(tx, ty, tz);
+      this._frameLock.dir.set(ux, uy, uz);
+      this._frameLock.dist = dist;
+      this._frameLock.slack = Math.max(0.10 * dist, 0.06);
+    } else {
+      this._frameLock = null;
+    }
   }
 
   _nodeWorldPos(node, out) {
@@ -1042,6 +1135,76 @@ export class TreeStager {
       return 0.5;
     }
     return 2.0;
+  }
+
+  /**
+   * TRUE world AABB of a node — the framing primitive for interior levels.
+   * Mesh nodes: union of all their machine meshes. Interior (template)
+   * nodes: union of the node's bind-range instance boxes (SM world + place,
+   * ± type size/2). Teaching/other: anchor ± a modest half-extent. With
+   * includeChildren, unions in the non-teaching children's boxes (used to
+   * frame a partition together with its unit rows).
+   */
+  _nodeWorldBox(node, includeChildren = false, out = new THREE.Box3()) {
+    const meshes = this._nodeMeshes(node);
+    if (meshes.length) {
+      for (const m of meshes) out.expandByObject(m);
+    } else if (node.bind?.part && SM_INTERIOR.types[node.bind.part] && node.anchorPlan?.sm) {
+      const spec = SM_INTERIOR.types[node.bind.part];
+      const smWorld = this.machine.anchorWorld(node.anchorPlan.sm, _v3b) || _v3b.set(0, 0, 0);
+      const from = node.bind.from ?? 0;
+      const to = node.bind.to ?? spec.places.length;
+      const hx = spec.size[0] * 0.5, hy = spec.size[1] * 0.5, hz = spec.size[2] * 0.5;
+      for (let i = from; i < to; i++) {
+        const p = spec.places[i];
+        if (!p) continue;
+        const cx = smWorld.x + p[0], cy = smWorld.y + p[1], cz = smWorld.z + p[2];
+        out.expandByPoint(_v3.set(cx - hx, cy - hy, cz - hz));
+        out.expandByPoint(_v3.set(cx + hx, cy + hy, cz + hz));
+      }
+    } else {
+      const wp = this._nodeWorldPos(node, _v3);
+      let hx = 1, hy = 1, hz = 1;
+      let minY = wp.y - hy, maxY = wp.y + hy;
+      if (node.bind?.size) {
+        hx = node.bind.size[0] * 0.5; hy = node.bind.size[1] * 0.5; hz = node.bind.size[2] * 0.5;
+        minY = wp.y - hy; maxY = wp.y + hy;
+      } else if (node.bind?.type === 'teaching') {
+        // Match _buildTeachingScene exactly: the old fixed 1–1.2 unit shots
+        // cropped these world-space strips and drift could look along them.
+        const kind = node.bind.kind;
+        if (kind === 'warp') { hx = 1.265; hy = 0.025; hz = 0.025; }
+        else if (kind === 'banks') { hx = 1.105; hy = 0.02; hz = 0.02; }
+        else if (kind === 'line') { hx = 1.15; hy = 0.075; hz = 0.15; }
+        else if (kind === 'channel' || kind === 'if') { hx = 1.5; hy = 0.06; hz = 0.2; }
+        else if (kind === 'dies') { hx = 1.25; hz = 1.25; }
+        else { hx = 1.5; hy = 0.9; hz = 1.5; }
+        minY = kind === 'dies' ? wp.y - 0.1 : wp.y - hy;
+        maxY = kind === 'dies' ? wp.y + 1.15 : wp.y + hy;
+      } else if (node.meta?.teaching) {
+        hx = 1.5; hy = 0.9; hz = 1.5;
+        minY = wp.y - hy; maxY = wp.y + hy;
+      }
+      // _v3 aliases wp: save scalar center coordinates before either corner
+      // mutates it (otherwise the second X/Z extreme collapses back to wp).
+      const wx = wp.x, wz = wp.z;
+      out.expandByPoint(_v3.set(wx - hx, minY, wz - hz));
+      out.expandByPoint(_v3d.set(wx + hx, maxY, wz + hz));
+    }
+    if (includeChildren) {
+      const kids = childrenOf(node.id);
+      if (kids) {
+        for (const c of kids) {
+          if (c.meta?.teaching) continue; // floating mini-scenes: not framing content
+          this._nodeWorldBox(c, false, out);
+        }
+      }
+    }
+    if (out.isEmpty()) {
+      const wp = this._nodeWorldPos(node, _v3) || _v3.set(0, 0, 0);
+      out.expandByPoint(wp);
+    }
+    return out;
   }
 
   /* ---- internal: hover pulse --------------------------------------------- */

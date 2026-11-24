@@ -13,8 +13,8 @@
  *
  * Public API (see docs/engine-api.md):
  *   createStack({ canvas?, scene, camera, bloom?, fxaa?, maxPixelRatio? })
- *   stack.render(dt) / stack.setSize(w,h) / stack.setBloom(on) / stack.setFXAA(on)
- *   stack.setRenderScale(s) / stack.renderer / stack.composer / stack.info()
+ *   stack.render(dt) / stack.setSize(w,h[,renderScale]) / stack.setBloom(on) / stack.setFXAA(on)
+ *   stack.setPixelRatio(dpr) / stack.renderer / stack.composer / stack.info()
  */
 
 import * as THREE from 'three';
@@ -24,6 +24,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
+import { reconcileBasePixelRatio, resolveStackSizing } from './perf-bootstrap.js';
 
 /**
  * @param {object} opts
@@ -40,7 +41,11 @@ import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
  */
 export function createStack(opts = {}) {
   const canvas = opts.canvas || document.createElement('canvas');
-  const dprCap = Math.min(opts.maxPixelRatio ?? (typeof devicePixelRatio !== 'undefined' ? devicePixelRatio : 1), 2);
+  const maxPixelRatio = Math.min(opts.maxPixelRatio ?? 2, 2);
+  const initialDpr = Math.min(opts.maxPixelRatio ?? (typeof devicePixelRatio !== 'undefined' ? devicePixelRatio : 1), 2);
+  let basePixelRatio = initialDpr;
+  let lastAppliedPixelRatio = initialDpr;
+  let lastWidth = 1, lastHeight = 1, lastRenderScale = 1;
 
   const renderer = new THREE.WebGLRenderer({
     canvas,
@@ -50,7 +55,7 @@ export function createStack(opts = {}) {
     stencil: false,
     logarithmicDepthBuffer: opts.logarithmicDepthBuffer === true,
   });
-  renderer.setPixelRatio(dprCap);
+  renderer.setPixelRatio(initialDpr);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -73,11 +78,16 @@ export function createStack(opts = {}) {
     // Give the composer's internal RT MSAA samples for WebGL2 so the
     // postprocessed path still antialiases geometry edges.
     const size = renderer.getSize(new THREE.Vector2());
-    const rt = new THREE.WebGLRenderTarget(size.x * dprCap, size.y * dprCap, {
+    const initialPostRatio = Math.min(initialDpr, 1);
+    const rt = new THREE.WebGLRenderTarget(size.x * initialPostRatio, size.y * initialPostRatio, {
       type: THREE.HalfFloatType,
       samples: renderer.capabilities.isWebGL2 ? 4 : 0,
     });
     composer = new EffectComposer(renderer, rt);
+    // A custom RT initializes composer._width to DEVICE dimensions. Reset to
+    // CSS dimensions + an explicit internal ratio before adding passes.
+    composer.setPixelRatio(initialPostRatio);
+    composer.setSize(size.x, size.y);
     renderPass = new RenderPass(scene || new THREE.Scene(), camera || new THREE.PerspectiveCamera());
     composer.addPass(renderPass);
     if (bloomWanted) {
@@ -97,6 +107,8 @@ export function createStack(opts = {}) {
     renderer,
     get composer() { return composer; },
     get bloomPass() { return bloomPass; },
+    get scene() { return scene; },
+    get camera() { return camera; },
 
     setScene(s) { scene = s; if (renderPass) renderPass.scene = s; },
     setCamera(c) { camera = c; if (renderPass) renderPass.camera = c; },
@@ -116,16 +128,41 @@ export function createStack(opts = {}) {
       else renderer.render(scene, camera);
     },
 
-    /** Resize (CSS pixels). Applies pixelRatio = min(dpr,2) * renderScale. */
+    /**
+     * Resize (CSS pixels). Renderer output may use up to 2× DPR, while the
+     * composer is capped at 1× internal pixels on high-DPR displays. A direct
+     * renderer.setPixelRatio() between resizes is treated as a live base-DPR
+     * override instead of being silently reset to the construction-time DPR.
+     */
     setSize(w, h, renderScale = 1) {
-      const pr = Math.min(dprCap, 2) * renderScale;
-      renderer.setPixelRatio(pr);
+      basePixelRatio = reconcileBasePixelRatio({
+        basePixelRatio,
+        lastAppliedPixelRatio,
+        observedPixelRatio: renderer.getPixelRatio(),
+        maxPixelRatio,
+      });
+      const size = resolveStackSizing({
+        width: w, height: h, basePixelRatio, renderScale, maxPixelRatio,
+      });
+      lastAppliedPixelRatio = size.pixelRatio;
+      lastWidth = w; lastHeight = h; lastRenderScale = renderScale;
+      renderer.setPixelRatio(size.pixelRatio);
       renderer.setSize(w, h, false);
-      if (composer) composer.setSize(w * pr, h * pr);
-      if (fxaaPass) {
-        // FXAA resolution uniform expects 1/width in device pixels
-        fxaaPass.material.uniforms.resolution.value.set(1 / (w * pr), 1 / (h * pr));
+      if (composer) {
+        // EffectComposer applies its own ratio in setSize: pass CSS pixels.
+        composer.setPixelRatio(size.postPixelRatio);
+        composer.setSize(size.composerWidth, size.composerHeight);
       }
+      if (fxaaPass) {
+        // FXAA runs in the composer's internal target, not the output canvas.
+        fxaaPass.material.uniforms.resolution.value.set(1 / size.postWidth, 1 / size.postHeight);
+      }
+    },
+
+    /** Explicit live base-DPR API (respects the construction hard cap). */
+    setPixelRatio(dpr) {
+      basePixelRatio = Math.max(0.1, Math.min(Number(dpr) || 1, maxPixelRatio));
+      this.setSize(lastWidth, lastHeight, lastRenderScale);
     },
 
     /** Live-toggle bloom without rebuilding anything. */
@@ -152,6 +189,9 @@ export function createStack(opts = {}) {
         programs: renderer.info.programs ? renderer.info.programs.length : -1,
         width: size.x, height: size.y,
         pixelRatio: renderer.getPixelRatio(),
+        postPixelRatio: composer ? composer._pixelRatio : renderer.getPixelRatio(),
+        postWidth: composer ? composer.renderTarget1.width : Math.round(size.x * renderer.getPixelRatio()),
+        postHeight: composer ? composer.renderTarget1.height : Math.round(size.y * renderer.getPixelRatio()),
         bloom: !!(bloomPass && bloomPass.enabled),
         fxaa: !!(fxaaPass && fxaaPass.enabled),
       };

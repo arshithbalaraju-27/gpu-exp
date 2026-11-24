@@ -307,3 +307,27 @@ details.fold[open] summary { border-bottom: 1px solid var(--line-soft); margin-b
   .navlinks { margin-left: 0; }
   .sim-stage { padding: 14px; }
 }
+
+/* ===== two-d namespace (SP2 2D chapters) ===== */
+/* Full 2D chapter styles live in assets/two-d/styles.css, which 2D pages
+   link directly. A trailing @import here would be dropped by the cascade
+   (@import must precede all other rules), so per the fallback the two-d
+   custom properties are inlined instead — additive only, nothing above
+   this line changes. Values mirror engine/palette.js PALETTE exactly.
+   The motion/layout/component classes (all two-d-*) are NOT duplicated
+   here; they load with assets/two-d/styles.css on the 2D pages. */
+:root {
+  --td-font-display: 'Barlow Condensed', system-ui, sans-serif;
+  --td-font-prose: system-ui, -apple-system, sans-serif;
+  --td-font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+  --td-green: #76b900;   /* compute / CUDA cores */
+  --td-cyan: #35d0ff;    /* data / memory paths  */
+  --td-amber: #ffb454;   /* special units        */
+  --td-magenta: #ff4d9e; /* control              */
+  --td-violet: #a78bfa;  /* host / CPU side      */
+  --td-red: #ff5d5d;     /* stalls, hazards      */
+  --td-ink: #e8eef7;     /* primary text         */
+  --td-bg: #07090d;      /* page base            */
+  --td-bg2: #0b1017;     /* panel base           */
+  --td-line: #1b2735;    /* hairline borders     */
+}
