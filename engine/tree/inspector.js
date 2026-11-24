@@ -64,7 +64,7 @@ const DEFAULT_MOBILE_QUERY = '(max-width: 820px), (pointer: coarse)';
 
 /* R2 — composed framing (docs/tree-cards-spec.md §10.2) */
 const MIN_SPAN = 0.35;               // focus must fill ≥ 35% of its larger free-column dim
-const MAX_SPAN = 1.0;                // …and ≤ 100% (fits the column, card clear)
+const MAX_SPAN = 0.82;               // …and ≤ 82%: reserve 18% for post-flight camera drift
 const FIT_ITERATIONS = 3;            // refinement passes for the dist fit
 const MAX_PULLBACK = 3.0;            // never pull back > 3× the authored hint dist
 const ZOOM_IN_FLOOR = 1.35;          // never fly nearer than 1.35× the box's max half-extent
@@ -174,8 +174,27 @@ export function viewportBounds(rect, viewport, margin = SIDE_MARGIN) {
   return { ok: violations.length === 0, violations };
 }
 
-/**
- * Content height → clipped card height. Any content that outgrows the safe column
+/** Absolute viewport bounds plus HUD's top/bottom reserved zones (pure). */
+export function cardSafeAreaBounds(rect, viewport, safeInsets) {
+  const bounds = viewportBounds(rect, viewport, 0);
+  const violations = [];
+  const top = safeInsets?.top ?? SAFE_TOP;
+  const bottom = safeInsets?.bottom ?? SAFE_BOTTOM;
+  if (rect.y < top - 1e-9) violations.push('safeTop');
+  if (rect.y + rect.h > viewport.h - bottom + 1e-9) violations.push('safeBottom');
+  return { ok: violations.length === 0, violations };
+}
+
+/** Absolute viewport bounds plus the live overlays' reserved HUD safe zones. */
+export function cardSafeAreaBounds(rect, viewport, safeInsets) {
+  const bounds = viewportBounds(rect, viewport);
+  const violations = [...bounds.violations];
+  const top = safeInsets?.top ?? SAFE_TOP;
+  const bottom = safeInsets?.bottom ?? SAFE_BOTTOM;
+  if (rect.y < top - 1e-9) violations.push('safeTop');
+  if (rect.y + rect.h > viewport.h - bottom + 1e-9) violations.push('safeBottom');
+  return { ok: violations.length === 0, violations };
+} Any content that outgrows the safe column
  * clamps here (the card scrolls INSIDE bounds — the scrollbar is attainable, the
  * clip area never leaves the viewport).
  */

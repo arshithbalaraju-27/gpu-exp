@@ -39,6 +39,7 @@ const {
   rectsIntersect,
   rectGap,
 } = await import('../engine/tree/inspector.js');
+const inspectorModule = await import('../engine/tree/inspector.js');
 const { MANIFEST } = await import('../engine/tree/manifest.js');
 const { NARRATIVE } = await import('../engine/data/tree-narrative.js');
 const { SCENARIOS } = await import('../engine/tree/scenarios.js');
@@ -401,7 +402,7 @@ describe('focusFrameMetrics (R2: purposeful share — no tiny-in-empty-space, no
     assert.equal(m.insideVp, false);
     assert.ok(m.violations.includes('left'));
   });
-  test('a fitted, centered rect passes: span in [0.35,1], inside viewport, no violations', () => {
+  test('a fitted, centered rect passes: span in [0.35,0.82], inside viewport, no violations', () => {
     const col = focusFreeColumn(V, 340, 'right');
     const w = 0.6 * col.w, h = 0.5 * col.h;
     const m = focusFrameMetrics(
@@ -410,15 +411,25 @@ describe('focusFrameMetrics (R2: purposeful share — no tiny-in-empty-space, no
     );
     assert.equal(m.insideVp, true);
     assert.deepEqual(m.violations, []);
-    assert.ok(m.spanShare >= 0.35 && m.spanShare <= 1.0, `span ${m.spanShare}`);
+    assert.ok(m.spanShare >= 0.35 && m.spanShare <= 0.82, `span ${m.spanShare}`);
     assert.equal(m.tooSmall, false);
     assert.equal(m.tooBig, false);
+  });
+  test('an edge-to-edge predicted box reserves drift room instead of fitting to 100%', () => {
+    // The live CameraDirector adds ambient drift after flyTo. The rejected SM
+    // frame measured span 1.125 and x < 0 even though pairwise overlap was 0%.
+    // Fit against the rail-free column at 82%, leaving an 18% composition reserve.
+    const col = focusFreeColumn(V, 340, 'right');
+    const r = { x: col.x, y: col.y, w: col.w * 0.9, h: col.h * 0.5 };
+    const m = focusFrameMetrics(r, V, 340, 'right');
+    assert.equal(m.tooBig, true, '90% predicted span must trigger one more pullback');
+    assert.ok(Math.abs(fitSpanScale(m.spanShare) - 0.9 / 0.82) < 1e-9);
   });
 });
 
 describe('fitSpanScale (R2: fitting, not just pullback)', () => {
-  test('oversized focus (span 1.17) → pull back by the span ratio', () => {
-    assert.ok(Math.abs(fitSpanScale(1.17) - 1.17) < 1e-9);
+  test('oversized focus (span 1.17) → pull back to the reserved-fit ratio', () => {
+    assert.ok(Math.abs(fitSpanScale(1.17) - 1.17 / 0.82) < 1e-9);
   });
   test('tiny focus (span 0.17, the R1 GPC baseline) → fly closer: scale < 1', () => {
     assert.ok(Math.abs(fitSpanScale(0.17) - 0.17 / 0.35) < 1e-9);
@@ -427,7 +438,7 @@ describe('fitSpanScale (R2: fitting, not just pullback)', () => {
   test('in-range span leaves the authored hint distance untouched (boundaries inclusive)', () => {
     assert.equal(fitSpanScale(0.5), 1);
     assert.equal(fitSpanScale(0.35), 1);
-    assert.equal(fitSpanScale(1.0), 1);
+    assert.equal(fitSpanScale(0.82), 1);
   });
 });
 
@@ -512,6 +523,14 @@ describe('whyFoldFor (R2: audit budgets — disclosure only, never deletion)', (
     assert.ok(f.summary.endsWith('…'), 'cut is marked');
     assert.equal(f.fold, long, 'the fold keeps the complete sentence');
   });
+  test('a single sentence over 120w cannot break the fold budget; full disclosure preserves it verbatim', () => {
+    const long = Array.from({ length: 132 }, (_, i) => `word${i}`).join(' ') + '.';
+    const f = whyFoldFor([long]);
+    assert.ok(f.foldWords <= 120, `fold ${f.foldWords}`);
+    assert.ok(f.fold.endsWith('…'), 'fold truncation is explicit, not silent cropping');
+    assert.equal(f.full, long);
+    assert.equal(f.excerpted, true);
+  });
   test('empty WHY → empty model (renderer shows the pending badge, never blank)', () => {
     const f = whyFoldFor([]);
     assert.equal(f.summary, '');
@@ -532,6 +551,32 @@ describe('whyFoldFor (R2: audit budgets — disclosure only, never deletion)', (
 });
 
 /* ============================================== R2: HUD collision margins */
+
+describe('cardSafeAreaBounds (rendered fixed overlay + inner card safe column)', () => {
+  test('16px viewport bounds alone are insufficient: top 16 violates the 72px HUD-safe area', () => {
+    assert.equal(typeof inspectorModule.cardSafeAreaBounds, 'function');
+    const r = { x: 924, y: 16, w: 340, h: 672 };
+    assert.equal(viewportBounds(r, { w: 1280, h: 800 }).ok, true);
+    const b = inspectorModule.cardSafeAreaBounds(r, { w: 1280, h: 800 });
+    assert.equal(b.ok, false);
+    assert.ok(b.violations.includes('safeTop'));
+  });
+  test('desktop outer bbox satisfies 16px viewport and top 72 / bottom 56 safe areas at both required sizes', () => {
+    for (const r of [
+      { viewport: { w: 1280, h: 800 }, rect: { x: 924, y: 72, w: 340, h: 672 } },
+      { viewport: { w: 1600, h: 1000 }, rect: { x: 1244, y: 72, w: 340, h: 872 } },
+    ]) {
+      assert.equal(inspectorModule.cardSafeAreaBounds(r.rect, r.viewport).ok, true);
+    }
+  });
+  test('bottom content may scroll but the outer clip may not cross the narration reserve', () => {
+    const b = inspectorModule.cardSafeAreaBounds(
+      { x: 924, y: 72, w: 340, h: 690 }, { w: 1280, h: 800 },
+    );
+    assert.equal(b.ok, false);
+    assert.ok(b.violations.includes('safeBottom'));
+  });
+});
 
 describe('HUD collision margins (R2: status chip / narration / fps)', () => {
   test('live-measured 1280x800 card bbox clears all three HUD rects by ≥ 4px', () => {
