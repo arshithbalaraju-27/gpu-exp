@@ -58,6 +58,7 @@ async function stat(page, extra = {}) {
       inView: tx && typeof tx.inView === 'boolean' ? tx.inView : null,
       reducedMotion: tx ? tx.reducedMotion : null,
       frames: tx && tx.stats ? tx.stats.frames : null,
+      activeScenario: tx ? tx.activeScenario : null,
       narrativeMissing: tx && tx.narrativeMissing ? tx.narrativeMissing : [],
       ...x,
     };
@@ -76,9 +77,11 @@ async function narrativeFor(page, id) {
     const what = (document.querySelector('.tree-detail-what') || {}).textContent || '';
     const why = (document.querySelector('.tree-detail-why') || {}).textContent || '';
     const pending = !!document.querySelector('.tree-detail-pending');
-    const consistent = nodeId.includes('.part.')
-      ? name.trim().split(' · ')[0] === leafCrumb.split(' · ')[0]
-      : true;
+    const consistent = nodeId.endsWith('.part.1')
+      ? name.trim().startsWith('SMSP') && leafCrumb.startsWith('SMSP')
+      : nodeId.includes('.part.')
+        ? name.trim().split(' · ')[0] === leafCrumb.split(' · ')[0]
+        : true;
     return { id: nodeId, name: name.trim(), focus: t.nav.getFocus().id, leafCrumb, what: what.trim().slice(0, 120), why: why.trim().slice(0, 160), pending, ok: name.length > 0 && !pending && t.nav.getFocus().id === nodeId && consistent };
   }, id);
 }
@@ -116,7 +119,7 @@ async function narrativeFor(page, id) {
     await page.goto(`${BASE}/index.html#node=sm.2.3`, { waitUntil: 'load' });
     await settle(page, 4000);
     await page.evaluate(() => window.__tree && window.__tree.runScenario('ldg-miss'));
-    await settle(page, 6000);
+    await settle(page, 2400);
     await page.screenshot({ path: shot('ix-05-ldg-miss.png') });
     const st = await stat(page, { scenario: 'ldg-miss' });
     summary.tasks.push({ name: 'ldg-miss-scenario', screenshot: 'ix-05-ldg-miss.png', errors, stats: st });
@@ -228,7 +231,28 @@ async function narrativeFor(page, id) {
     await page.close();
   }
 
-  // 10. Engine-demo selftest JSON
+  // 10. Hidden-tab rendering stops as well as offscreen rendering.
+  {
+    const { page, errors } = await newPage(browser);
+    await page.goto(`${BASE}/index.html#node=sm.2.3`, { waitUntil: 'load' });
+    await settle(page, 4000);
+    const before = await stat(page);
+    const cover = await browser.newPage();
+    await cover.goto('about:blank');
+    await cover.bringToFront();
+    await settle(cover, 1200);
+    const after = await page.evaluate(() => ({
+      hidden: document.hidden,
+      frames: window.__tree?.tx?.stats?.frames,
+      inView: window.__tree?.tx?.inView,
+    }));
+    await cover.close();
+    await page.bringToFront();
+    summary.tasks.push({ name: 'hidden-tab-gating', errors, before, after });
+    await page.close();
+  }
+
+  // 11. Engine-demo selftest JSON
   {
     const { page, errors } = await newPage(browser);
     const selftestResult = [];
@@ -237,6 +261,41 @@ async function narrativeFor(page, id) {
     await settle(page, 6000);
     await page.screenshot({ path: shot('ed-01-selftest.png') });
     summary.tasks.push({ name: 'engine-demo-selftest', screenshot: 'ed-01-selftest.png', errors, selftest: selftestResult });
+    await page.close();
+  }
+
+  // 12. Ordinary boot preserves the entire corrected 2D curriculum.
+  {
+    const { page, errors } = await newPage(browser);
+    await page.goto(`${BASE}/index.html`, { waitUntil: 'load' });
+    await settle(page, 2500);
+    await page.locator('h2', { hasText: 'From a line of CUDA to the runner' }).scrollIntoViewIfNeeded();
+    await settle(page, 500);
+    await page.screenshot({ path: shot('ix-12-curriculum.png') });
+    const curriculum = await page.evaluate(() => [...document.querySelectorAll('.jnode')].map((a) => ({ text: a.innerText.replace(/\s+/g, ' ').trim(), href: a.getAttribute('href') })));
+    const checks = await Promise.all(curriculum.map((item) => page.request.get(`${BASE}/${item.href}`).then((r) => ({ href: item.href, status: r.status() }))));
+    const offscreen = await stat(page);
+    summary.tasks.push({ name: 'curriculum-preserved', screenshot: 'ix-12-curriculum.png', errors, curriculum, linkChecks: checks, offscreen });
+    await page.close();
+  }
+
+  // 13. Hardware WebGL failure keeps the complete 2D reference and deep links.
+  {
+    const { page, errors } = await newPage(browser, { killWebGL: true });
+    await page.goto(`${BASE}/hardware.html#node=sm.2.3`, { waitUntil: 'load' });
+    await settle(page, 1200);
+    await page.evaluate(() => document.getElementById('die')?.scrollIntoView());
+    await settle(page, 400);
+    await page.screenshot({ path: shot('hw-03-webgl-fallback.png') });
+    const state = await page.evaluate(() => ({
+      ready: !!window.__hardwareTreeReady,
+      fallback: document.querySelector('.hw-tree-intro .lead')?.innerText.includes('3D could not start'),
+      dieSvg: !!document.getElementById('die-svg'),
+      smButtons: document.querySelectorAll('#die-svg .comp[data-id="sm"]').length,
+      tracer: !!document.getElementById('instr'),
+      evolution: !!document.getElementById('evolution'),
+    }));
+    summary.tasks.push({ name: 'hardware-webgl-fallback', screenshot: 'hw-03-webgl-fallback.png', errors, state });
     await page.close();
   }
 

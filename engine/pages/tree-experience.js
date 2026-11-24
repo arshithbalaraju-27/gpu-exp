@@ -69,7 +69,7 @@ const PAGE_CSS = `
   .txp .gpu-nav-rail{display:none;}
   .txp .tree-detail{top:auto;left:12px;right:12px;bottom:84px;width:auto;max-width:none;
     max-height:38%;padding:13px 14px 11px;}
-  .txp .tree-detail-why p:not(:first-child),.txp .tree-detail-siblings{display:none;}
+  .txp .tree-detail-siblings{display:none;}
   .txp .gpu-hud-narration{bottom:64px;max-width:calc(100% - 24px);font-size:12px;padding:8px 12px;}
   .txp .gpu-hud-controls{left:12px;bottom:12px;max-width:calc(100% - 24px);}
   .txp .gpu-hud-fps{right:12px;bottom:64px;}

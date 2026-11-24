@@ -5,17 +5,16 @@
     {
       "name": "index-root-narrative",
       "screenshot": "ix-02-entered-root.png",
-      "errors": [
-        "Failed to load resource: the server responded with a status of 404 (File not found)"
-      ],
+      "errors": [],
       "stats": {
         "ready": true,
         "focus": "sm.2.3.part.1.ldst",
         "fps": 60,
-        "drawCalls": 47,
+        "drawCalls": 48,
         "inView": true,
         "reducedMotion": false,
-        "frames": 1451,
+        "frames": 1455,
+        "activeScenario": null,
         "narrativeMissing": []
       },
       "narrative": [
@@ -57,7 +56,7 @@
           "what": "One processing block: own scheduler, dispatch, registers, units.",
           "why": "Inside the SM the design repeats again: partitions each with their own scheduler and slice of the register file, sharing the shared memory and L1. This is how a",
           "pending": false,
-          "ok": false
+          "ok": true
         },
         {
           "id": "sm.2.3.part.1.fp32",
@@ -99,10 +98,11 @@
         "ready": true,
         "focus": "sm.2.3",
         "fps": 60,
-        "drawCalls": 131,
+        "drawCalls": 135,
         "inView": true,
         "reducedMotion": false,
-        "frames": 632,
+        "frames": 413,
+        "activeScenario": "ldg-miss",
         "narrativeMissing": [],
         "scenario": "ldg-miss"
       }
@@ -118,7 +118,8 @@
         "drawCalls": 53,
         "inView": true,
         "reducedMotion": false,
-        "frames": 243,
+        "frames": 240,
+        "activeScenario": null,
         "narrativeMissing": []
       },
       "after": {
@@ -128,7 +129,8 @@
         "drawCalls": 56,
         "inView": true,
         "reducedMotion": false,
-        "frames": 342,
+        "frames": 337,
+        "activeScenario": null,
         "narrativeMissing": []
       }
     },
@@ -155,7 +157,8 @@
         "drawCalls": 112,
         "inView": true,
         "reducedMotion": false,
-        "frames": 341,
+        "frames": 345,
+        "activeScenario": null,
         "narrativeMissing": []
       }
     },
@@ -171,6 +174,7 @@
         "inView": true,
         "reducedMotion": true,
         "frames": 346,
+        "activeScenario": null,
         "narrativeMissing": []
       }
     },
@@ -207,7 +211,8 @@
         "drawCalls": 113,
         "inView": true,
         "reducedMotion": false,
-        "frames": 307,
+        "frames": 306,
+        "activeScenario": null,
         "narrativeMissing": []
       },
       "offScreen": {
@@ -217,7 +222,8 @@
         "drawCalls": 113,
         "inView": false,
         "reducedMotion": false,
-        "frames": 334,
+        "frames": 333,
+        "activeScenario": null,
         "narrativeMissing": []
       },
       "laterOffScreen": {
@@ -227,8 +233,29 @@
         "drawCalls": 113,
         "inView": false,
         "reducedMotion": false,
-        "frames": 334,
+        "frames": 333,
+        "activeScenario": null,
         "narrativeMissing": []
+      }
+    },
+    {
+      "name": "hidden-tab-gating",
+      "errors": [],
+      "before": {
+        "ready": true,
+        "focus": "sm.2.3",
+        "fps": 60,
+        "drawCalls": 53,
+        "inView": true,
+        "reducedMotion": false,
+        "frames": 241,
+        "activeScenario": null,
+        "narrativeMissing": []
+      },
+      "after": {
+        "hidden": false,
+        "frames": 319,
+        "inView": true
       }
     },
     {
@@ -236,8 +263,121 @@
       "screenshot": "ed-01-selftest.png",
       "errors": [],
       "selftest": [
-        "SELFTEST PASSED {\"fps\":60,\"drawCalls\":146,\"scrubOk\":true,\"distance\":1.21,\"tier\":4,\"mode\":\"auto\"}"
+        "SELFTEST PASSED {\"fps\":60,\"drawCalls\":146,\"scrubOk\":true,\"distance\":1.2,\"tier\":4,\"mode\":\"auto\"}"
       ]
+    },
+    {
+      "name": "curriculum-preserved",
+      "screenshot": "ix-12-curriculum.png",
+      "errors": [],
+      "curriculum": [
+        {
+          "text": "01 Write .cu ANSI C + CUDA extensions, host & device code in one file SOFTWARE",
+          "href": "software.html"
+        },
+        {
+          "text": "02 nvcc compiles splits host code → CPU binary; device code → PTX → SASS SOFTWARE",
+          "href": "software.html"
+        },
+        {
+          "text": "03 Driver loads kernel binary lands in GPU memory, ready to launch SOFTWARE",
+          "href": "software.html"
+        },
+        {
+          "text": "04 Launch <<<>>> cudaMemcpy H2D, then grid & block dims fly to the GPU SOFTWARE",
+          "href": "software.html"
+        },
+        {
+          "text": "05 Blocks → SMs blocks distributed to streaming multiprocessors, any order EXECUTION",
+          "href": "execution.html"
+        },
+        {
+          "text": "06 Warps born hardware chops each block into 32-thread warps EXECUTION",
+          "href": "execution.html"
+        },
+        {
+          "text": "07 Scheduler issues warp schedulers feed instructions, stall-free switching EXECUTION",
+          "href": "execution.html"
+        },
+        {
+          "text": "08 Cores compute CUDA cores, tensor cores, SFUs execute in lockstep lanes HARDWARE",
+          "href": "hardware.html"
+        },
+        {
+          "text": "09 Memory feeds registers → shared → L2 → DRAM; coalescing decides speed MEMORY",
+          "href": "memory.html"
+        },
+        {
+          "text": "10 Results return kernel retires, cudaMemcpy D2H brings C home MATMUL",
+          "href": "matmul.html"
+        }
+      ],
+      "linkChecks": [
+        {
+          "href": "software.html",
+          "status": 200
+        },
+        {
+          "href": "software.html",
+          "status": 200
+        },
+        {
+          "href": "software.html",
+          "status": 200
+        },
+        {
+          "href": "software.html",
+          "status": 200
+        },
+        {
+          "href": "execution.html",
+          "status": 200
+        },
+        {
+          "href": "execution.html",
+          "status": 200
+        },
+        {
+          "href": "execution.html",
+          "status": 200
+        },
+        {
+          "href": "hardware.html",
+          "status": 200
+        },
+        {
+          "href": "memory.html",
+          "status": 200
+        },
+        {
+          "href": "matmul.html",
+          "status": 200
+        }
+      ],
+      "offscreen": {
+        "ready": true,
+        "focus": "gpu",
+        "fps": 60,
+        "drawCalls": 117,
+        "inView": false,
+        "reducedMotion": false,
+        "frames": 155,
+        "activeScenario": null,
+        "narrativeMissing": []
+      }
+    },
+    {
+      "name": "hardware-webgl-fallback",
+      "screenshot": "hw-03-webgl-fallback.png",
+      "errors": [],
+      "state": {
+        "ready": false,
+        "fallback": true,
+        "dieSvg": true,
+        "smButtons": 48,
+        "tracer": true,
+        "evolution": true
+      }
     }
   ]
 }

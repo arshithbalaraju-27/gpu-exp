@@ -382,6 +382,29 @@ describe('TreeStager: drill reversibility', () => {
   });
 });
 
+describe('TreeStager: ancestor enclosure readability', () => {
+  it('shows the immediate parent through sparse edges, never an additive filled box', () => {
+    const scene = new THREE.Scene();
+    const machine = buildMachine(scene, { mood: 'boot' });
+    const stager = new TreeStager({ machine, scene, director: null, camera: null, reducedMotion: true });
+    stager.build();
+    stager.setFocusPath(['gpu']);
+    stager.drillIn('gpc.2');
+    stager.drillIn('sm.2.3');
+
+    const rim = stager.rimShells.get('gpc.2');
+    assert(rim, 'nearest parent gets an enclosure');
+    assert(rim.visible, 'enclosure appears at SM depth');
+    // The old additive BackSide box painted every interior pixel green from
+    // inside its parent volume. Keep only 12 world-space silhouette edges.
+    assert(rim.isLineSegments, 'enclosure uses outlines, not a viewport-filling shell');
+    assert(!rim.isMesh, 'enclosure must not include filled triangle surfaces');
+    assert(rim.material.isLineBasicMaterial, 'outline uses a cheap line material');
+    assert.equal(rim.material.depthWrite, false, 'outline never occludes children');
+    assert.equal(rim.geometry.attributes.position.count, 24, '12 box edges, nothing filled');
+  });
+});
+
 function snapshotStates(stager) {
   const s = stager.states;
   return {
