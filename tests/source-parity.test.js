@@ -36,18 +36,25 @@ test('execution.html still uses the 35% low-utilization threshold', () => {
   assert.ok(html.includes("ufill.className = 'ubar-fill' + (tot > 0 && pct < 35 ? ' low' : '');"));
 });
 
-/* ---------- matmul.html — the matrix walk ---------- */
+/* ---------- matmul.html — the matrix walk ----------
+   Re-derived by S-d (two-d-matmul): the page no longer carries an
+   inline engine — it boots engine/two-d/matmul-player.js, which
+   imports the verbatim port in engine/sim/matmul-engine.js. The
+   sentinels now pin the module source + the page's binding to it. */
 
-test('matmul.html still carries TILE_WIDTH=10, N=100 and the 14-sub-step walk', () => {
+test('matmul.html binds the engine module carrying TILE_WIDTH=10, N=100, the 14-sub-step walk', () => {
+  const eng = read('engine/sim/matmul-engine.js');
+  assert.ok(eng.includes('export const T = 10, N = 100, PH = N / T;'));
+  assert.ok(eng.includes('export const TOTAL_STEPS = PH * 14 + 1;'));
   const html = read('matmul.html');
-  assert.ok(html.includes('var T = 10, N = 100, PH = N / T;'));
-  assert.ok(html.includes('var TOTAL_STEPS = PH * 14 + 1;'));
+  assert.ok(html.includes("import { bootMatmulPage } from './engine/two-d/matmul-player.js';"),
+    'matmul.html must boot the player module (which imports the sim engine)');
 });
 
-test('matmul.html still defines A[i][j] = i+j and B[i][j] = 2i−j', () => {
-  const html = read('matmul.html');
-  assert.ok(html.includes('function aVal(r, c) { return r + c; }'));
-  assert.ok(html.includes('function bVal(r, c) { return 2 * r - c; }'));
+test('matmul.html binds the engine module defining A[i][j] = i+j and B[i][j] = 2i−j', () => {
+  const eng = read('engine/sim/matmul-engine.js');
+  assert.ok(eng.includes('export function aVal(r, c) { return r + c; }'));
+  assert.ok(eng.includes('export function bVal(r, c) { return 2 * r - c; }'));
 });
 
 /* ---------- memory.html — journey / coalescing / traffic ---------- */
