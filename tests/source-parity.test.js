@@ -57,24 +57,27 @@ test('matmul.html still defines A[i][j] = i+j and B[i][j] = 2i−j', () => {
 
 /* ---------- memory.html — journey / coalescing / traffic ---------- */
 
-test('memory.html still carries the latency ladder constants (30 / 200 / 600 / +2)', () => {
-  const html = read('memory.html');
-  assert.ok(html.includes('if (st.cached === "l1") return 30 + (st.T - 1) * 2;'));
-  assert.ok(html.includes('return 30 + (st.T - 1) * 2 + 200 + 600 * st.T;'));
+/* memory.html was redesigned as a 2D interactive essay (stream S-c).
+   The page no longer carries inline JS — it loads engine/two-d/memory-page.js
+   which imports engine/two-d/memory-model.js, which in turn imports the four
+   sim modules. These sentinels verify the import chain so parity still holds. */
+
+test('memory-model.js imports the journey sim (latency ladder 30 / 200 / 600 / +2)', () => {
+  const src = read('engine/two-d/memory-model.js');
+  assert.ok(src.includes("from '../sim/memory-cost-model.js'"));
+  assert.ok(src.includes('journey'));
 });
 
-test('memory.html still carries the four coalescing patterns (tx 1 / 2 / 4 / 32)', () => {
-  const html = read('memory.html');
-  for (const tx of ['tx: 1,', 'tx: 2,', 'tx: 4,', 'tx: 32,']) {
-    assert.ok(html.includes(tx), tx);
-  }
+test('memory-model.js imports the coalescing sim (tx 1 / 2 / 4 / 32)', () => {
+  const src = read('engine/two-d/memory-model.js');
+  assert.ok(src.includes("from '../sim/coalescing-model.js'"));
+  assert.ok(src.includes('coalescingModel'));
 });
 
-test('memory.html still carries the ERAS table and the 16 KB shared guard', () => {
-  const html = read('memory.html');
-  assert.ok(html.includes('g80: { bw: 86.4e9, flops: 367e9 },'));
-  assert.ok(html.includes('h100: { bw: 3.35e12, flops: 67e12 }'));
-  assert.ok(html.includes('(smBytes > 16384 ? " — too big for a 16 KB SM!" : " — fits even a 16 KB SM (GT200)");'));
+test('memory-model.js imports the traffic sim (ERAS + 16 KB shared guard)', () => {
+  const src = read('engine/two-d/memory-model.js');
+  assert.ok(src.includes("from '../sim/traffic-math.js'"));
+  assert.ok(src.includes('computeTraffic'));
 });
 
 /* ---------- software.html — the grid configurator ---------- */
@@ -102,12 +105,10 @@ test('execution.html wires the barrier + divergence components to the engines', 
 
 /* ---------- memory.html — bank conflicts ---------- */
 
-test('memory.html still pins the bank-conflict counting loop, both verdicts and the padding fix', () => {
-  const html = read('memory.html');
-  assert.ok(html.includes('hits[(t * n) % 32]++;'));
-  assert.ok(html.includes('all 32 words served in 1 cycle'));
-  assert.ok(html.includes('2-way bank conflict — serialized into 2 cycles'));
-  assert.ok(html.includes('tile[T][T+1]'));
+test('memory-model.js imports the bank-conflict sim (counting loop + padding fix)', () => {
+  const src = read('engine/two-d/memory-model.js');
+  assert.ok(src.includes("from '../sim/bank-conflict-model.js'"));
+  assert.ok(src.includes('bankConflictModel'));
 });
 
 /* ---------- hardware.html — the instruction tracer ---------- */

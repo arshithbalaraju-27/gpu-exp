@@ -1,0 +1,1140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Execution — GPU Explorer</title>
+<meta name="description" content="From kernel launch to retired blocks: block assignment, warp scheduling, latency hiding, __syncthreads and divergence — live, step by step.">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+/* ================= page-local styles ================= */
+
+/* hero pipeline dots */
+.flow-node .fn-t { display: flex; align-items: center; gap: 8px; }
+.flow-node .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; display: inline-block; }
+
+/* ---- warp scheduler playground ---- */
+.gq-wrap { margin-bottom: 18px; }
+.gq-lbl { font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 8px; }
+.gq { display: flex; flex-wrap: wrap; gap: 6px; }
+.gq-chip {
+  font-family: var(--mono); font-size: 11px; font-weight: 700;
+  border: 1px solid var(--line); border-radius: 7px; padding: 4px 8px;
+  color: var(--muted); background: var(--panel); transition: 0.2s;
+}
+.gq-chip.qres { border-color: var(--magenta); color: var(--ink); background: rgba(255, 77, 158, 0.08); }
+.gq-chip.qdone { border-color: rgba(118, 185, 0, 0.45); color: var(--green); background: rgba(118, 185, 0, 0.06); }
+.gq-chip .qsm { color: var(--magenta); font-weight: 600; margin-left: 5px; font-size: 10px; }
+.gq-chip.qdone .qsm { color: var(--green); }
+
+.wsim-sms { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 880px) { .wsim-sms { grid-template-columns: 1fr; } }
+.smcol { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); padding: 12px 14px; min-width: 0; }
+.sm-head2 { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+.sm-name { font-weight: 800; font-size: 13.5px; }
+.sm-res { font-size: 11px; color: var(--muted); }
+.ubar { flex: 1; min-width: 70px; height: 8px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 99px; overflow: hidden; }
+.ubar-fill { display: block; height: 100%; width: 0%; background: var(--green); transition: width 0.2s; }
+.ubar-fill.low { background: var(--red); }
+.util-pct { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 36px; text-align: right; }
+.sm-slots { display: grid; gap: 8px; }
+.slot { border: 1px dashed var(--line); border-radius: 10px; padding: 8px 10px; min-height: 40px; }
+.slot.filled { border-style: solid; border-color: #2c3c52; background: rgba(255, 255, 255, 0.02); }
+.slot-empty { color: var(--faint); font-size: 11px; text-align: center; padding: 6px 0; }
+.blk-t { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12px; font-weight: 750; margin-bottom: 4px; }
+.blk-sub { color: var(--faint); font-weight: 500; font-size: 10.5px; white-space: nowrap; }
+.warp-row { display: flex; align-items: center; gap: 7px; padding: 2px 5px; margin: 3px -5px; border-radius: 6px; border-left: 3px solid transparent; }
+.warp-row.cursor { border-left-color: var(--magenta); background: rgba(255, 77, 158, 0.05); }
+.warp-row.run { background: rgba(118, 185, 0, 0.09); }
+.wtag { font-family: var(--mono); font-size: 10px; color: var(--muted); width: 24px; flex: none; }
+.wstripe { display: flex; gap: 1px; flex: 1; min-width: 0; }
+.wcell { flex: 1; height: 10px; border-radius: 2px; }
+.wcol0 { background: var(--green); } .wcol1 { background: var(--cyan); }
+.wcol2 { background: var(--amber); } .wcol3 { background: var(--violet); }
+.warp-row .wcell { opacity: 0.42; }
+.warp-row.run .wcell { opacity: 1; filter: brightness(1.15); }
+.warp-row.stall .wcell { opacity: 0.15; }
+.warp-row.done .wcell { opacity: 0.07; }
+.wchip {
+  font-family: var(--mono); font-size: 9.5px; font-weight: 700; white-space: nowrap;
+  border: 1px solid var(--line); border-radius: 99px; padding: 2px 7px; color: var(--muted); flex: none;
+}
+.wchip.st-ready { color: var(--green); border-color: rgba(118, 185, 0, 0.45); }
+.wchip.st-run { color: #0b1002; background: var(--green); border-color: var(--green); }
+.wchip.st-stall { color: var(--red); border-color: rgba(255, 93, 93, 0.5); }
+.wchip.st-done { color: var(--faint); }
+.sm-lanes { margin-top: 12px; }
+.lanes-lbl { font-size: 11px; color: var(--muted); margin-bottom: 6px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.simt-tag { font-size: 9.5px; font-weight: 800; letter-spacing: 0.06em; color: var(--green); border: 1px solid rgba(118, 185, 0, 0.4); border-radius: 99px; padding: 1px 7px; }
+.lanes { display: flex; gap: 3px; }
+.lane { flex: 1; height: 20px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel-2); transition: background 0.12s, box-shadow 0.12s, border-color 0.12s; }
+.lane.alu { background: rgba(118, 185, 0, 0.8); border-color: var(--green); box-shadow: var(--glow-green); }
+.lane.load { background: rgba(53, 208, 255, 0.8); border-color: var(--cyan); box-shadow: var(--glow-cyan); }
+.issue-lbl { font-family: var(--mono); font-size: 10.5px; color: var(--muted); margin-top: 6px; min-height: 15px; }
+
+/* static slice demo (block → warps) */
+.sd { margin-top: 20px; }
+.sd-t { font-size: 12.5px; color: var(--muted); margin-bottom: 8px; }
+.sd .wcell { height: 18px; border-radius: 3px; opacity: 0.55; }
+.sd-lbls { display: flex; margin-top: 6px; }
+.sd-lbls div { flex: 1; font-family: var(--mono); font-size: 11px; text-align: center; }
+.sd-lbls .l0 { color: var(--green); }
+.sd-lbls .l1 { color: var(--cyan); }
+
+/* ---- barrier simulator ---- */
+.bcap { margin-bottom: 2px; }
+.bcap-track { position: relative; flex: 1; height: 16px; }
+.bcap-lbl { position: absolute; left: 55%; transform: translateX(-50%); font-family: var(--mono); font-size: 10.5px; color: var(--magenta); white-space: nowrap; }
+.brow { display: flex; align-items: center; gap: 8px; margin: 9px 0; }
+.btag { font-family: var(--mono); font-size: 11px; color: var(--muted); width: 26px; flex: none; }
+.btrack { position: relative; flex: 1; min-width: 0; height: 26px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+.bfill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; transition: width 0.12s linear; opacity: 0.8; }
+.brow.wait .bfill { opacity: 0.18; }
+.brow.done .bfill { opacity: 0.35; }
+.bline { position: absolute; top: 0; bottom: 0; left: 55%; border-left: 2px dashed var(--magenta); opacity: 0.85; }
+.bline.hot { border-color: var(--green); box-shadow: 0 0 10px rgba(118, 185, 0, 0.35); }
+.bwp { position: absolute; top: 50%; left: 55%; transform: translate(-50%, -50%); display: none; z-index: 3;
+  font-size: 8.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--amber); background: var(--bg-2); border: 1px solid rgba(255, 180, 84, 0.45); border-radius: 99px; padding: 1px 7px; }
+.brow.wait .bwp { display: inline-block; }
+.c-ln { display: inline-block; width: 100%; }
+.c-ln.hot { background: rgba(255, 77, 158, 0.14); }
+
+/* ---- divergence demo ---- */
+.ph-pills { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+.ph-pill { font-size: 11px; font-weight: 700; color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 3px 10px; }
+.ph-pill.on { color: var(--green); border-color: var(--green); background: rgba(118, 185, 0, 0.08); }
+.dlanes { display: grid; grid-template-columns: repeat(32, 1fr); gap: 2px; }
+.dl { position: relative; height: 38px; border: 1px solid var(--line); border-radius: 3px; background: var(--panel-2); transition: background 0.2s, opacity 0.2s, border-color 0.2s; }
+.dl span { position: absolute; left: 0; right: 0; bottom: 2px; font-size: 7.5px; font-family: var(--mono); color: var(--muted); text-align: center; line-height: 1; }
+.dl.a { background: rgba(118, 185, 0, 0.75); border-color: var(--green); }
+.dl.b { background: rgba(255, 180, 84, 0.75); border-color: var(--amber); }
+.dl.a-soft { background: rgba(118, 185, 0, 0.18); border-color: rgba(118, 185, 0, 0.45); }
+.dl.b-soft { background: rgba(255, 180, 84, 0.18); border-color: rgba(255, 180, 84, 0.45); }
+.dl.masked { opacity: 0.12; }
+.dl.conv { background: rgba(118, 185, 0, 0.35); border-color: rgba(118, 185, 0, 0.5); }
+.islots { display: grid; gap: 8px; margin-top: 14px; }
+.islot { border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; font-size: 12.5px; color: var(--muted); background: var(--panel); }
+.islot b { color: var(--ink); }
+.islot .who { font-family: var(--mono); font-size: 10.5px; color: var(--muted); display: block; margin-top: 2px; }
+.islot.on-a { border-color: var(--green); background: rgba(118, 185, 0, 0.07); color: var(--ink); }
+.islot.on-b { border-color: var(--amber); background: rgba(255, 180, 84, 0.07); color: var(--ink); }
+
+@media (max-width: 560px) {
+  .dl span { display: none; }
+  .dl { height: 26px; }
+  .dlanes { gap: 1px; }
+}
+</style>
+</head>
+<body>
+<main class="wrap">
+
+  <!-- ==================== HERO ==================== -->
+  <header class="hero">
+    <p class="eyebrow">Execution</p>
+    <h1>What happens when you press Enter on &lt;&lt;&lt;&gt;&gt;&gt;</h1>
+    <p class="lead">
+      A kernel launch is just the <strong>start</strong>. Your <code>kernel&lt;&lt;&lt;grid, block&gt;&gt;&gt;()</code>
+      call (<a href="software.html">born on the Software page</a>) hands the GPU a work order &mdash; and the CPU walks away. From that moment, pure hardware must turn your
+      grid of blocks into scheduled work: <span class="magenta">assign</span>, <span class="magenta">slice</span>,
+      <span class="magenta">schedule</span>, <span class="green">execute</span>, <span class="green">retire</span>.
+      This page watches it happen, cycle by cycle.
+    </p>
+    <div class="flow">
+      <div class="flow-node"><div class="fn-t"><span class="dot" style="background:var(--violet)"></span>kernel launch</div><div class="fn-d">host queues the launch; the CPU does not wait</div></div>
+      <div class="flow-arrow">&rarr;</div>
+      <div class="flow-node"><div class="fn-t"><span class="dot" style="background:var(--magenta)"></span>blocks &rarr; SMs</div><div class="fn-d">whole blocks assigned &mdash; any SM, any order</div></div>
+      <div class="flow-arrow">&rarr;</div>
+      <div class="flow-node"><div class="fn-t"><span class="dot" style="background:var(--magenta)"></span>blocks &rarr; warps</div><div class="fn-d">hardware slices 32 consecutive threads</div></div>
+      <div class="flow-arrow">&rarr;</div>
+      <div class="flow-node"><div class="fn-t"><span class="dot" style="background:var(--magenta)"></span>warp scheduler</div><div class="fn-d">each dispatch window: pick a READY warp and walk it through the execution units &mdash; 4 clock cycles per warp instruction on the GT200 this page models (one pass per SP pair), 1 per clock per scheduler on Fermi-class and later SMs</div></div>
+      <div class="flow-arrow">&rarr;</div>
+      <div class="flow-node"><div class="fn-t"><span class="dot" style="background:var(--green)"></span>cores execute</div><div class="fn-d">32 lanes, one instruction &mdash; SIMT</div></div>
+      <div class="flow-arrow">&rarr;</div>
+      <div class="flow-node"><div class="fn-t"><span class="dot" style="background:var(--green)"></span>block retires</div><div class="fn-d">slot frees &rarr; next block flows in; repeat until the grid is done</div></div>
+    </div>
+  </header>
+
+  <hr class="sep">
+
+  <!-- ==================== 1. THE TWO SILENT HANDOFFS ==================== -->
+  <section id="launch">
+    <h2>The two silent handoffs</h2>
+    <p>
+      The <span class="violet">host side</span> is boring: the runtime packages your kernel, its arguments and the
+      launch dimensions into a work descriptor and pushes it onto the device queue. Kernel launch is
+      <span class="term" data-tip="Asynchronous execution: the launch call returns immediately; the CPU keeps running your program while the GPU works. cudaDeviceSynchronize() is how you make the CPU wait.">asynchronous</span>
+      &mdash; after that, your program never touches the hardware again.
+    </p>
+    <p>
+      The <span class="magenta">device side</span> is where the magic lives, and it happens in two steps nobody&rsquo;s code asks for:
+    </p>
+    <p>
+      <strong>1 &mdash; Blocks are assigned to SMs.</strong> The runtime maintains a list of blocks and hands whole
+      <span class="term" data-tip="A thread block: the 2nd launch parameter. All its threads live together on ONE SM, share shared memory, and can synchronize with __syncthreads().">blocks</span>
+      to <span class="term" data-tip="Streaming multiprocessor: the GPU's repeating core unit — schedulers, execution units, registers, shared memory and L1. A GPU is an array of SMs.">streaming multiprocessors (SMs)</span>
+      (<a href="hardware.html">tour one here</a>),
+      <em>any block to any SM, in any order</em>. As resident blocks finish, the runtime feeds new ones in
+      (the GT200 design could hold up to <strong>8 blocks</strong> and <strong>1024 threads</strong> per SM).
+      No block ever waits for another &mdash; that&rsquo;s the whole point.
+    </p>
+    <p>
+      <strong>2 &mdash; Blocks are sliced into warps.</strong> The instant a block lands on an SM, the SM&rsquo;s hardware cuts it into
+      <span class="term" data-tip="32 consecutive threads of a block — the unit of scheduling AND execution. Threads 0–31 form warp 0, threads 32–63 warp 1, and so on.">warps</span>:
+      groups of <strong>32 consecutive threads</strong>. Threads 0&ndash;31 form warp 0, threads 32&ndash;63 form warp 1, and so on.
+      From this moment the warp &mdash; not the thread &mdash; is the atom of GPU life: in each dispatch
+      window the SM&rsquo;s <span class="magenta">warp scheduler</span> picks a READY warp and walks it through the
+      execution units &mdash; <em>4 clock cycles per warp instruction</em> on the GT200 this page models (one pass per
+      SP pair), <em>1 per clock per scheduler</em> on Fermi-class and later SMs &mdash; and all 32 threads execute it together.
+    </p>
+
+    <div class="float-note note-key">
+      <span class="ico">&#9881;&#65039;</span>
+      <p><strong>You never declare warps. The hardware does.</strong>
+      Your CUDA code creates threads, blocks and grids &mdash; warps appear silently when a block is assigned to an SM.
+      The book is blunt about it: <em>&ldquo;warps are not part of the CUDA specification&hellip; The warp is the unit of
+      thread scheduling in SMs&rdquo;</em> (Ch.&nbsp;4.5). You can write correct CUDA without knowing warps exist.
+      You cannot write <em>fast</em> CUDA without them.</p>
+    </div>
+
+    <div class="card sd">
+      <div class="sd-t">A block of 64 threads (<code>blockDim.x = 64</code>) is sliced by hardware into two warps:</div>
+      <div class="wstripe" id="sd-stripe"></div>
+      <div class="sd-lbls"><div class="l0">warp 0 &middot; threads t0&ndash;t31</div><div class="l1">warp 1 &middot; threads t32&ndash;t63</div></div>
+    </div>
+  </section>
+
+  <!-- ==================== 2. MAIN SIMULATOR ==================== -->
+  <section id="scheduler">
+    <h2 id="the-engine-room">The engine room, live</h2>
+    <p class="lead">
+      Two SMs side by side, four resident block slots each, eight core lanes behind every issue port.
+      Press <strong>LAUNCH</strong> and watch the hardware work your queue: blocks land in arbitrary slots,
+      warps flash green on the lanes, turn red when memory makes them wait &mdash; and the magenta scheduler
+      cursor keeps finding someone else to keep the lanes fed.
+    </p>
+
+    <div class="sim" id="wsim">
+      <div class="sim-head">
+        <span class="t">Warp scheduler playground</span>
+        <span class="badge magenta">live simulator</span>
+        <span style="flex:1"></span>
+        <span class="badge" id="wsim-cycle">cycle 0</span>
+        <span class="badge green" id="wsim-done">blocks 0/16</span>
+      </div>
+      <div class="sim-controls">
+        <button class="btn primary" id="wsim-launch">&#9654; LAUNCH kernel</button>
+        <button class="btn" id="wsim-play" disabled>&#9654; Play</button>
+        <button class="btn" id="wsim-step" disabled>Step &middot; 1 cycle</button>
+        <button class="btn ghost" id="wsim-reset">Reset</button>
+        <label class="inline">speed <input type="range" id="wsim-speed" min="1" max="10" value="6"></label>
+        <span class="spacer"></span>
+        <label class="inline">grid
+          <select id="wsim-grid">
+            <option value="3">3&times;3 &middot; 9 blocks</option>
+            <option value="4" selected>4&times;4 &middot; 16 blocks</option>
+            <option value="5">5&times;5 &middot; 25 blocks</option>
+          </select>
+        </label>
+        <span class="tag-row" id="wpb-chips" style="margin:0">
+          <span class="inline" style="font-size:13px;color:var(--muted)">warps/block:</span>
+          <button class="chip" data-wpb="1" type="button">1 <span class="faint">(32 th)</span></button>
+          <button class="chip on" data-wpb="2" type="button">2 <span class="faint">(64 th)</span></button>
+          <button class="chip" data-wpb="4" type="button">4 <span class="faint">(128 th)</span></button>
+        </span>
+      </div>
+      <div class="sim-stage" id="wsim-stage"></div>
+      <div class="sim-legend">
+        <span><span class="swatch wcol0"></span>warp 0</span>
+        <span><span class="swatch wcol1"></span>warp 1</span>
+        <span><span class="swatch wcol2"></span>warp 2</span>
+        <span><span class="swatch wcol3"></span>warp 3</span>
+        <span><span class="swatch" style="background:var(--green)"></span>ALU issue</span>
+        <span><span class="swatch" style="background:var(--cyan)"></span>global LOAD issue</span>
+        <span><span class="swatch" style="background:var(--red)"></span>stalled @mem</span>
+        <span><span class="swatch" style="background:var(--magenta)"></span>scheduler cursor</span>
+        <span class="faint">each stripe = one warp = 32 consecutive threads &middot; chip states: READY / &#9654; RUNNING / @mem countdown / &#10003; done &middot; 8 lanes &asymp; one execution unit (a GT200 SM walked one warp in 4 passes; modern SMs do it in 1)</span>
+      </div>
+      <div class="sim-narration" id="wsim-narr"><b>Ready.</b> Press LAUNCH — the hardware will grab blocks for both SMs in arbitrary order.</div>
+    </div>
+
+    <p class="small faint">Model: the 20-cycle memory wait is an animation scale &mdash; real book-era global loads stall for hundreds of cycles: the book&rsquo;s worked example uses 200 (Ch.&nbsp;6.4), and this site&rsquo;s memory page models DRAM at ~600 &mdash; so the scheduler must hide far more than 20 cycles.</p>
+
+    <details class="fold">
+      <summary>Experiments to run</summary>
+      <ul>
+        <li><strong>Collapse the occupancy.</strong> Set <em>warps/block = 1</em> and relaunch: each SM now holds only 4 resident warps, they all stall on memory at roughly the same time, and the utilization gauge sinks (red). More resident warps = more ways to hide a 20-cycle memory wait.</li>
+        <li><strong>Watch a LOAD become a stall.</strong> Step slowly. A cyan <code>LD.GLOBAL</code> lights the lanes for one cycle — then that warp&rsquo;s chip turns red and counts down from 20 while the scheduler instantly moves on.</li>
+        <li><strong>Watch the queue.</strong> When a block retires, the next queued block takes the freed slot — often on the other SM. Blocks flow in any order because no block ever depends on another.</li>
+      </ul>
+    </details>
+
+    <div class="float-note note-tip">
+      <span class="ico">&#128161;</span>
+      <p><strong>Why switching warps costs nothing here.</strong>
+      Every resident warp owns a <em>pre-partitioned, permanent slice of the SM&rsquo;s register file</em>.
+      &ldquo;Switching&rdquo; is just the scheduler pointing at a different warp &mdash; there is no state to save,
+      no context to restore, no pipeline to flush. The book calls this
+      <span class="term" data-tip="Zero-overhead thread scheduling: selecting a new warp introduces no idle time into the execution timeline (Ch. 4.5).">zero-overhead thread scheduling</span>.</p>
+    </div>
+  </section>
+
+  <hr class="sep">
+
+  <!-- ==================== 3. BARRIER ==================== -->
+  <section id="barrier">
+    <h2><code>__syncthreads()</code>: herding one block</h2>
+    <p>
+      Warps inside a block run at different speeds &mdash; the scheduler picks them at will, and memory answers
+      some warps faster than others. But many kernels need a rendezvous: <em>warp 3 must not read shared memory
+      that warp 0 hasn&rsquo;t written yet.</em> That&rsquo;s what the block-wide barrier is for. The book&rsquo;s
+      analogy: four friends drive to a mall, shop separately (parallel!), but <strong>nobody leaves until all
+      four are back at the car</strong>.
+    </p>
+
+    <div class="sim" id="barsim">
+      <div class="sim-head">
+        <span class="t">Barrier simulator — one block, four warps</span>
+        <span class="badge amber">block scope only</span>
+      </div>
+      <div class="sim-controls">
+        <button class="btn primary" id="bar-start">&#9654; Start</button>
+        <button class="btn ghost" id="bar-reset">Reset</button>
+        <label class="inline">speed <input type="range" id="bar-speed" min="1" max="10" value="7"></label>
+      </div>
+      <div class="sim-stage">
+        <div class="grid2">
+          <div id="bar-tracks">
+            <div class="brow bcap"><span class="btag"></span><div class="bcap-track"><span class="bcap-lbl">__syncthreads() — all warps wait here</span></div></div>
+            <div class="brow" id="bar-row-0"><span class="btag">W0</span><div class="btrack"><div class="bfill wcol0" id="bfill-0"></div><span class="bwp">wait</span><span class="bline"></span></div></div>
+            <div class="brow" id="bar-row-1"><span class="btag">W1</span><div class="btrack"><div class="bfill wcol1" id="bfill-1"></div><span class="bwp">wait</span><span class="bline"></span></div></div>
+            <div class="brow" id="bar-row-2"><span class="btag">W2</span><div class="btrack"><div class="bfill wcol2" id="bfill-2"></div><span class="bwp">wait</span><span class="bline"></span></div></div>
+            <div class="brow" id="bar-row-3"><span class="btag">W3</span><div class="btrack"><div class="bfill wcol3" id="bfill-3"></div><span class="bwp">wait</span><span class="bline"></span></div></div>
+          </div>
+          <pre><code>__shared__ float tile[16][16];
+
+// phase 1 — each warp loads its
+// own slice into shared memory
+tile[ty][tx] = A[row*N + col];
+
+<span class="c-ln" id="bl1">__syncthreads();  // the barrier</span>
+
+// phase 2 — read data written
+// by OTHER threads of the block
+out[row*N + col] = tile[tx][ty];</code></pre>
+        </div>
+      </div>
+      <div class="sim-narration" id="bar-narr"><b>Ready.</b> Press Start — four warps of ONE block race toward the barrier.</div>
+    </div>
+
+    <div class="float-note note-warn">
+      <span class="ico">&#9888;&#65039;</span>
+      <p><strong>A barrier inside divergent code is a deadlock.</strong>
+      Every thread of the block must reach the <em>same</em> <code>__syncthreads()</code>. Put one in each branch of
+      an <code>if/else</code> and the two camps wait at <em>different</em> barrier points &mdash; each camp waits for
+      the other forever. The hardware cannot rescue you: this is a hang, not a slowdown.</p>
+    </div>
+
+    <div class="float-note note-key">
+      <span class="ico">&#128274;</span>
+      <p><strong>The barrier ends at the block&rsquo;s edge.</strong>
+      The hardware <em>never</em> synchronizes across blocks &mdash; that&rsquo;s exactly what lets it run blocks in
+      any order on any number of SMs. If you need grid-wide sync, the classic answer is a kernel boundary
+      (finish the kernel, launch the next); on modern GPUs, a
+      <span class="term" data-tip="cudaLaunchCooperativeKernel with cooperative_groups::grid_group::sync() — a modern, opt-in way to synchronize an entire grid while it is resident.">cooperative launch</span>
+      can do it in one kernel.</p>
+    </div>
+  </section>
+
+  <hr class="sep">
+
+  <!-- ==================== 4. DIVERGENCE ==================== -->
+  <section id="divergence">
+    <h2>When 32 lanes disagree: warp divergence</h2>
+    <p>
+      A warp has <strong>one instruction stream</strong> for 32 threads. So what happens when
+      <code>if (threadIdx.x % 32 &lt; 16)</code> sends half the warp one way and half the other?
+      The warp executes <strong>both paths, serially</strong>: first <code>A()</code> with the B-lanes
+      <span class="term" data-tip="Masked / predicated off: the lane carries the instruction through the pipeline but writes nothing and computes nothing — it can't skip ahead, because the warp has a single program counter.">masked off</span>,
+      then <code>B()</code> with the A-lanes masked off. Throughput on that stretch is halved &mdash; and it&rsquo;s why
+      <span class="red">divergence</span> is colored red site-wide.
+    </p>
+
+    <div class="sim" id="divsim">
+      <div class="sim-head">
+        <span class="t">One warp meets an if/else</span>
+        <span class="badge green">SIMT</span>
+      </div>
+      <div class="sim-controls">
+        <button class="btn" id="div-step">Step</button>
+        <button class="btn primary" id="div-play">&#9654; Play</button>
+        <button class="btn ghost" id="div-reset">Reset</button>
+      </div>
+      <div class="sim-stage">
+        <div class="ph-pills">
+          <span class="ph-pill" id="dp-0">1 &middot; evaluate condition</span>
+          <span class="ph-pill" id="dp-1">2 &middot; execute A()</span>
+          <span class="ph-pill" id="dp-2">3 &middot; execute B()</span>
+          <span class="ph-pill" id="dp-3">4 &middot; reconverge</span>
+        </div>
+        <div class="dlanes" id="div-lanes"></div>
+        <div class="grid2" style="margin-top:16px">
+          <div class="islots">
+            <div class="islot" id="is-0"><b>issue slot #1 — A()</b><span class="who">active lanes t0&ndash;t15 &middot; t16&ndash;t31 masked (grey)</span></div>
+            <div class="islot" id="is-1"><b>issue slot #2 — B()</b><span class="who">active lanes t16&ndash;t31 &middot; t0&ndash;t15 masked (grey)</span></div>
+            <p class="small faint" style="margin:4px 0 0">Same warp, two passes. A warp where every thread took the same path would have needed <strong>one</strong> slot.</p>
+          </div>
+          <pre><code>__global__ void split(float* x) {
+  int t = threadIdx.x;
+  if (t % 32 &lt; 16)
+    A(t);   // lanes t0..t15
+  else
+    B(t);   // lanes t16..t31
+  // the WARP runs A() then B(),
+  // serially — both paths paid
+}</code></pre>
+        </div>
+      </div>
+      <div class="sim-legend">
+        <span><span class="swatch" style="background:var(--green)"></span>path A active</span>
+        <span><span class="swatch" style="background:var(--amber)"></span>path B active</span>
+        <span><span class="swatch" style="background:var(--panel-2);border:1px solid var(--line)"></span>masked lane (idle)</span>
+        <span class="faint">one cell = one thread of the warp (t0&hellip;t31)</span>
+      </div>
+      <div class="sim-narration" id="div-narr"><b>Ready.</b> Step through the warp&rsquo;s execution one scheduler decision at a time.</div>
+    </div>
+
+    <div class="float-note note-tip">
+      <span class="ico">&#127793;</span>
+      <p><strong>Modern nuance — Volta&rsquo;s independent thread scheduling (2017).</strong>
+      Since Volta, every thread in a warp has its own program counter and can be scheduled independently, so
+      diverged threads interleave more finely and things like producer&ndash;consumer patterns inside one warp
+      became possible. But the cost didn&rsquo;t vanish: <em>one warp still can&rsquo;t do two things at once</em>
+      &mdash; divergence still trades throughput, and reconvergence is no longer guaranteed at a fixed point
+      (use <code>__syncwarp()</code> where you relied on it).</p>
+    </div>
+  </section>
+
+  <hr class="sep">
+
+  <!-- ==================== 5. RECAP ==================== -->
+  <section id="recap">
+    <h2>Why it&rsquo;s built this way</h2>
+    <div class="grid2">
+      <div class="card">
+        <h3><span class="badge magenta">transparent scalability</span></h3>
+        <p>Blocks never depend on each other, so the hardware runs them in <strong>any order, on any number of SMs</strong>.
+        The same binary executes correctly on a 2-SM laptop chip or a 132-SM H100 &mdash; just faster. The price of that
+        freedom: blocks cannot synchronize with each other. (Ch.&nbsp;4.3)</p>
+      </div>
+      <div class="card">
+        <h3><span class="badge green">latency hiding, not caches</span></h3>
+        <p>A CPU hides a slow memory system with huge caches and branch prediction. A GPU simply
+        <strong>finds another warp</strong> whose data is already in registers. That&rsquo;s why GPUs spend their silicon
+        on arithmetic instead of cache &mdash; and why <em>occupancy</em> (enough resident warps) is a performance
+        lever a CPU programmer never thinks about. (Ch.&nbsp;4.5)</p>
+      </div>
+      <div class="card">
+        <h3><span class="badge magenta">zero-overhead switching</span></h3>
+        <p>Registers are <strong>statically partitioned</strong> among all resident warps the moment blocks are assigned.
+        A warp switch repoints the scheduler &mdash; nothing is saved, restored or flushed. The flip side: a launch
+        gets fewer resident blocks per SM if its blocks together ask for more registers than the SM can
+        partition &mdash; and is rejected outright only when even a single block cannot fit.</p>
+      </div>
+      <div class="card">
+        <h3><span class="badge green">SIMT &mdash; one instruction, 32 lanes</span></h3>
+        <p>You write <strong>scalar</strong> per-thread code; hardware executes it warp-wide on parallel lanes.
+        <span class="term" data-tip="Single Instruction, Multiple Threads — NVIDIA's term for executing one instruction for a whole warp of threads, each with its own registers and data.">SIMT</span>
+        is what makes GPU code feel like scalar C while running like SIMD. Its tax is divergence: when threads disagree,
+        the warp pays for every path.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 6. TABLE ==================== -->
+  <section id="levels">
+    <h2>Thread &middot; warp &middot; block &middot; grid — who owns what</h2>
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr><th>Entity</th><th>Who creates it</th><th>Size</th><th>Can synchronize with</th><th>Where it lives</th><th>Role</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Thread</strong></td>
+            <td>you &mdash; one per element of your data, indexed by <code>threadIdx</code></td>
+            <td>1 scalar worker</td>
+            <td>all other threads of its block (barrier, shared memory, atomics)</td>
+            <td>inside one warp, on one SM</td>
+            <td>does your math</td>
+          </tr>
+          <tr>
+            <td><strong>Warp</strong></td>
+            <td class="magenta"><strong>the HARDWARE</strong> &mdash; sliced from a block</td>
+            <td>32 consecutive threads <span class="faint">(implementation detail)</span></td>
+            <td>nothing &mdash; it <em>is</em> the execution unit</td>
+            <td>in the warp scheduler of one SM</td>
+            <td>unit of scheduling and execution: one instruction, 32 lanes</td>
+          </tr>
+          <tr>
+            <td><strong>Block</strong></td>
+            <td>you &mdash; 2nd launch parameter of <code>&lt;&lt;&lt;grid, block&gt;&gt;&gt;</code></td>
+            <td>up to 512 threads <span class="faint">(1st-ed era) — the 1024-thread limit arrived with Fermi (compute 2.0, 2010)</span></td>
+            <td><strong>only threads inside the block</strong> &mdash; nobody else, ever</td>
+            <td>entirely on ONE SM (resources allocated as a unit)</td>
+            <td>unit of assignment and cooperation</td>
+          </tr>
+          <tr>
+            <td><strong>Grid</strong></td>
+            <td>you &mdash; 1st launch parameter</td>
+            <td>all blocks of one launch</td>
+            <td>nothing &mdash; no grid-wide barrier; sync = kernel boundary</td>
+            <td>spread across all SMs of the device</td>
+            <td>one kernel launch</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="float-note note-key">
+      <span class="ico">&#128269;</span>
+      <p><strong>Look at the warp row again &mdash; it&rsquo;s the only one you never write.</strong>
+      Threads, blocks and grids appear in your code and your brain. Warps exist only in the hardware&rsquo;s:
+      &ldquo;warps are not part of the CUDA specification&rdquo;, but they <em>are</em> the unit the SM schedules
+      (Ch.&nbsp;4.5). Every performance question on this page &mdash; latency hiding, occupancy, divergence &mdash;
+      is really a question about warps.</p>
+    </div>
+
+    <p class="small faint">
+      Real numbers for scale (GT200, 2008): 30 SMs &times; up to 8 blocks each = 240 blocks resident at once;
+      1024 threads per SM = 32 warps per SM. An H100 SM holds 64 warps. The ratios grew &mdash; the machinery didn&rsquo;t.
+    </p>
+  </section>
+
+</main>
+
+<footer class="site-footer"><div class="wrap">Built for learning &middot; grounded in Kirk &amp; Hwu, PPMP 1st ed. Ch4 &middot; next: <a href="memory.html">why memory is the real boss &rarr;</a></div></footer>
+
+<script src="assets/nav.js"></script>
+<script>
+/* ============================================================
+   execution.html — page logic (vanilla JS, offline, no deps)
+   Engine for the warp-scheduler playground (makeState, doLaunch,
+   step) is deliberately DOM-free so it can be tested headlessly.
+   ============================================================ */
+
+/* ---------------- engine: warp scheduler playground ---------------- */
+var WARP = 32, LAT = 20, NSM = 2, NSLOT = 4;
+
+function lcgPerm(n, seed) {
+  var a = [], i, s = (seed >>> 0) || 1, j, t;
+  for (i = 0; i < n; i++) a.push(i);
+  for (i = n - 1; i > 0; i--) {
+    s = (s * 48271) % 2147483647;
+    if (s === 0) s = 1;
+    j = s % (i + 1);
+    t = a[i]; a[i] = a[j]; a[j] = t;
+  }
+  return a;
+}
+
+/* deterministic per-warp program: 4 gaps of ALUs, each followed by a
+   global LOAD, plus 2 trailing ALUs. Warp index shifts the gap pattern
+   so different warps stall at different points. */
+function makeProg(w) {
+  var prog = [], k, g, alu = 0;
+  var names = ['FADD', 'FMUL', 'FMAD'];
+  for (k = 0; k < 4; k++) {
+    var gap = 2 + ((w + 2 * k) % 4);
+    for (g = 0; g < gap; g++) prog.push({ t: 'A', n: names[alu++ % 3] });
+    prog.push({ t: 'L', n: 'LD.GLOBAL' });
+  }
+  prog.push({ t: 'A', n: names[alu++ % 3] });
+  prog.push({ t: 'A', n: names[alu++ % 3] });
+  return prog;
+}
+
+function makeState(cfg) {
+  var blocks = [], sms = [], i, w, si, slots;
+  for (si = 0; si < NSM; si++) {
+    slots = [];
+    for (i = 0; i < NSLOT; i++) slots.push(null);
+    sms.push({ slots: slots, cursor: 0, cursorKey: '', issued: 0, idle: 0, cur: null });
+  }
+  for (i = 0; i < cfg.g * cfg.g; i++) {
+    var warps = [];
+    for (w = 0; w < cfg.wpb; w++) {
+      warps.push({ w: w, st: 'ready', pc: 0, cd: 0, prog: makeProg(w) });
+    }
+    blocks.push({ id: i, st: 'queued', sm: -1, slot: -1, warps: warps });
+  }
+  return {
+    cfg: cfg, blocks: blocks, sms: sms,
+    q: lcgPerm(cfg.g * cfg.g, 1234), qi: 0,
+    launched: false, finished: false, cycle: 0, events: []
+  };
+}
+
+function allDone(b) {
+  var i;
+  for (i = 0; i < b.warps.length; i++) if (b.warps[i].st !== 'done') return false;
+  return true;
+}
+
+function residentWarps(S, si) {
+  var out = [], sl, i, b, sm = S.sms[si];
+  for (sl = 0; sl < NSLOT; sl++) {
+    b = sm.slots[sl];
+    if (b) for (i = 0; i < b.warps.length; i++) out.push({ b: b, w: b.warps[i] });
+  }
+  return out;
+}
+
+function doLaunch(S) {
+  var n = Math.min(S.q.length, NSM * NSLOT), i, b, p;
+  var slotOrder = lcgPerm(NSM * NSLOT, 99);
+  for (i = 0; i < n; i++) {
+    b = S.blocks[S.q[S.qi++]];
+    p = slotOrder[i];
+    b.st = 'resident';
+    b.sm = Math.floor(p / NSLOT);
+    b.slot = p % NSLOT;
+    S.sms[b.sm].slots[b.slot] = b;
+  }
+  S.launched = true;
+  S.events = [{ p: 0, m: 'kernel launched — ' + S.blocks.length + ' blocks queued; the hardware grabs ' + n +
+    ' for ' + NSM + ' SMs in arbitrary order (blocks are independent: any block fits any SM).' }];
+}
+
+function step(S) {
+  if (!S.launched || S.finished) return;
+  S.cycle++;
+  var evs = [], si, sl, i, w, b, k;
+  for (si = 0; si < NSM; si++) {
+    var sm = S.sms[si];
+    /* (a) memory countdown for already-stalled warps */
+    for (sl = 0; sl < NSLOT; sl++) {
+      b = sm.slots[sl];
+      if (!b) continue;
+      for (i = 0; i < b.warps.length; i++) {
+        w = b.warps[i];
+        if (w.st === 'stalled') {
+          w.cd--;
+          if (w.cd <= 0) {
+            w.st = 'ready';
+            evs.push({ p: 2, m: 'SM' + si + ': load data arrived for B' + b.id + '/W' + w.w + ' — READY again' });
+          }
+        }
+      }
+    }
+    /* (b) resolve the instruction issued last cycle */
+    if (sm.cur) {
+      w = sm.cur.w;
+      var ins = sm.cur.ins;
+      if (w.st === 'running') {
+        w.pc++;
+        if (w.pc >= w.prog.length) {
+          w.st = 'done';
+          evs.push({ p: 3, m: 'SM' + si + ': B' + sm.cur.b + '/W' + w.w + ' finished its last instruction — warp DONE' });
+        } else if (ins.t === 'L') {
+          w.st = 'stalled';
+          w.cd = LAT;
+          evs.push({ p: 1, m: 'SM' + si + ': B' + sm.cur.b + '/W' + w.w + ' waits on GLOBAL memory — STALLED for ' + LAT + ' cycles (red)' });
+        } else {
+          w.st = 'ready';
+        }
+      }
+      sm.cur = null;
+    }
+    /* (c) retire finished blocks, refill from queue */
+    for (sl = 0; sl < NSLOT; sl++) {
+      b = sm.slots[sl];
+      if (b && allDone(b)) {
+        b.st = 'done';
+        sm.slots[sl] = null;
+        evs.push({ p: 0, m: 'SM' + si + ': block B' + b.id + ' retires — slot freed' });
+        if (S.qi < S.q.length) {
+          var nb = S.blocks[S.q[S.qi++]];
+          nb.st = 'resident'; nb.sm = si; nb.slot = sl;
+          sm.slots[sl] = nb;
+          evs.push({ p: 0, m: 'SM' + si + ': queued block B' + nb.id + ' takes the slot — any SM, any order (transparent scalability)' });
+        }
+      }
+    }
+    /* (d) schedule: pick one ready warp, round-robin */
+    var res = residentWarps(S, si);
+    if (res.length === 0) {
+      sm.idle++;
+      sm.cursorKey = '';
+      continue;
+    }
+    var pick = -1, idx;
+    for (k = 0; k < res.length; k++) {
+      idx = (sm.cursor + k) % res.length;
+      if (res[idx].w.st === 'ready') { pick = idx; break; }
+    }
+    if (pick < 0) {
+      sm.idle++;
+      evs.push({ p: 4, m: 'SM' + si + ': ALL ' + res.length + ' resident warps are stalled — lanes IDLE; more resident warps would hide this' });
+    } else {
+      var e = res[pick];
+      var instr = e.w.prog[e.w.pc];
+      e.w.st = 'running';
+      sm.cur = { w: e.w, b: e.b.id, ins: instr };
+      sm.issued++;
+      sm.cursor = (pick + 1) % res.length;
+      var nk = res[sm.cursor];
+      sm.cursorKey = nk ? (nk.b.id + '/' + nk.w.w) : '';
+      evs.push({ p: 3, m: 'SM' + si + ': scheduler picks B' + e.b.id + '/W' + e.w.w + ' — issues ' + instr.n + ' ×32 lanes (SIMT)' });
+    }
+  }
+  /* (e) kernel finished? */
+  var alldone = true;
+  for (i = 0; i < S.blocks.length; i++) {
+    if (S.blocks[i].st !== 'done') { alldone = false; break; }
+  }
+  if (alldone) {
+    S.finished = true;
+    evs.push({ p: 0, m: 'kernel complete — all ' + S.blocks.length + ' blocks retired at cycle ' + S.cycle });
+  }
+  evs.sort(function (a, b) { return a.p - b.p; });
+  S.events = evs.slice(0, 3);
+}
+
+/* ---------------- UI: warp scheduler playground ---------------- */
+var WS = { cfg: { g: 4, wpb: 2 }, S: null, timer: null, playing: false, speed: 6, slotLast: [] };
+
+function wsBuild() {
+  var stage = document.getElementById('wsim-stage');
+  if (!stage) return;
+  var St = WS.S, i, si, sl, l, html = '';
+  html += '<div class="gq-wrap"><div class="gq-lbl">grid queue — ' + St.blocks.length +
+    ' blocks (' + St.cfg.g + '×' + St.cfg.g + ') · blockDim ' + (WARP * St.cfg.wpb) + '</div><div class="gq">';
+  for (i = 0; i < St.blocks.length; i++) {
+    html += '<span class="gq-chip" id="gq-' + i + '">B' + i + '<span class="qsm" id="gqs-' + i + '"></span></span>';
+  }
+  html += '</div></div><div class="wsim-sms">';
+  for (si = 0; si < NSM; si++) {
+    html += '<div class="smcol"><div class="sm-head2"><span class="sm-name">SM ' + si +
+      '</span><span class="sm-res" id="smres-' + si + '">0 resident warps</span><span class="ubar"><span class="ubar-fill" id="ubar-' + si +
+      '"></span></span><span class="util-pct" id="upct-' + si + '">—</span></div><div class="sm-slots">';
+    for (sl = 0; sl < NSLOT; sl++) {
+      html += '<div class="slot" id="slot-' + si + '-' + sl + '"><div class="slot-empty">empty slot</div></div>';
+    }
+    html += '</div><div class="sm-lanes"><div class="lanes-lbl">issue port <span class="simt-tag">SIMT · ×32</span></div><div class="lanes" id="lanes-' + si + '">';
+    for (l = 0; l < 8; l++) html += '<span class="lane" id="lane-' + si + '-' + l + '"></span>';
+    html += '</div><div class="issue-lbl" id="issue-' + si + '">idle</div></div></div>';
+  }
+  html += '</div>';
+  stage.innerHTML = html;
+  WS.slotLast = [];
+  for (i = 0; i < NSM * NSLOT; i++) WS.slotLast.push(-1);
+  wsRender();
+}
+
+function wsRender() {
+  var St = WS.S;
+  if (!St) return;
+  var i, si, sl, w, b, k;
+  var doneN = 0;
+  for (i = 0; i < St.blocks.length; i++) if (St.blocks[i].st === 'done') doneN++;
+  document.getElementById('wsim-cycle').textContent = 'cycle ' + St.cycle;
+  document.getElementById('wsim-done').textContent = 'blocks ' + doneN + '/' + St.blocks.length;
+  for (i = 0; i < St.blocks.length; i++) {
+    b = St.blocks[i];
+    document.getElementById('gq-' + i).className = 'gq-chip' +
+      (b.st === 'done' ? ' qdone' : (b.st === 'resident' ? ' qres' : ''));
+    document.getElementById('gqs-' + i).textContent =
+      b.st === 'resident' ? '·SM' + b.sm : (b.st === 'done' ? '✓' : '');
+  }
+  for (si = 0; si < NSM; si++) {
+    var sm = St.sms[si];
+    var resN = 0;
+    for (sl = 0; sl < NSLOT; sl++) if (sm.slots[sl]) resN += sm.slots[sl].warps.length;
+    document.getElementById('smres-' + si).textContent = resN + ' resident warps';
+    var tot = sm.issued + sm.idle;
+    var pct = tot > 0 ? Math.round(100 * sm.issued / tot) : 0;
+    var ufill = document.getElementById('ubar-' + si);
+    ufill.style.width = (tot > 0 ? pct : 0) + '%';
+    ufill.className = 'ubar-fill' + (tot > 0 && pct < 35 ? ' low' : '');
+    document.getElementById('upct-' + si).textContent = tot > 0 ? pct + '%' : '—';
+    for (sl = 0; sl < NSLOT; sl++) {
+      var key = si * NSLOT + sl;
+      b = sm.slots[sl];
+      var bid = b ? b.id : -1;
+      if (WS.slotLast[key] !== bid) {
+        WS.slotLast[key] = bid;
+        var slotEl = document.getElementById('slot-' + si + '-' + sl);
+        if (!b) {
+          slotEl.className = 'slot';
+          slotEl.innerHTML = '<div class="slot-empty">empty slot</div>';
+        } else {
+          var hh = '<div class="blk-t"><span>Block ' + b.id + '</span><span class="blk-sub">' +
+            (WARP * St.cfg.wpb) + ' threads · ' + b.warps.length + (b.warps.length > 1 ? ' warps' : ' warp') +
+            '</span></div>';
+          for (w = 0; w < b.warps.length; w++) {
+            var lo = w * WARP, hi = lo + WARP - 1;
+            hh += '<div class="warp-row" id="wr-' + b.id + '-' + w + '"><span class="wtag">W' + w +
+              '</span><span class="wstripe" title="threads t' + lo + '–t' + hi + '">';
+            for (k = 0; k < WARP; k++) hh += '<span class="wcell wcol' + w + '"></span>';
+            hh += '</span><span class="wchip st-ready" id="wc-' + b.id + '-' + w + '">READY</span></div>';
+          }
+          slotEl.className = 'slot filled';
+          slotEl.innerHTML = hh;
+        }
+      }
+      if (b) {
+        for (w = 0; w < b.warps.length; w++) {
+          var warp = b.warps[w];
+          var row = document.getElementById('wr-' + b.id + '-' + w);
+          var chip = document.getElementById('wc-' + b.id + '-' + w);
+          if (!row || !chip) continue;
+          var cls = 'warp-row', txt = '';
+          if (warp.st === 'ready') { cls += ' ready'; txt = 'READY'; }
+          else if (warp.st === 'running') { cls += ' run'; txt = '▶ ' + warp.prog[warp.pc].n; }
+          else if (warp.st === 'stalled') { cls += ' stall'; txt = '@mem ' + warp.cd; }
+          else { cls += ' done'; txt = '✓ done'; }
+          if (sm.cursorKey === b.id + '/' + w) cls += ' cursor';
+          row.className = cls;
+          chip.className = 'wchip ' + (warp.st === 'ready' ? 'st-ready' :
+            warp.st === 'running' ? 'st-run' : warp.st === 'stalled' ? 'st-stall' : 'st-done');
+          chip.textContent = txt;
+        }
+      }
+    }
+    var laneCls, note;
+    if (sm.cur) {
+      if (sm.cur.ins.t === 'L') {
+        laneCls = 'lane load';
+        note = 'issue: ' + sm.cur.ins.n + ' ×32 · B' + sm.cur.b + '/W' + sm.cur.w.w + ' → off to memory (cyan)';
+      } else {
+        laneCls = 'lane alu';
+        note = 'issue: ' + sm.cur.ins.n + ' ×32 · B' + sm.cur.b + '/W' + sm.cur.w.w + ' (green)';
+      }
+    } else {
+      laneCls = 'lane';
+      note = St.launched && !St.finished ? 'idle — no ready warp this cycle' : 'idle';
+    }
+    var lanesEl = document.getElementById('lanes-' + si);
+    for (i = 0; i < lanesEl.children.length; i++) lanesEl.children[i].className = laneCls;
+    document.getElementById('issue-' + si).textContent = note;
+  }
+  var nar = document.getElementById('wsim-narr');
+  if (St.events.length > 0) {
+    var parts = [];
+    for (i = 0; i < St.events.length; i++) parts.push(St.events[i].m);
+    nar.innerHTML = '<b>cycle ' + St.cycle + ':</b> ' + parts.join(' · ');
+  } else if (!St.launched) {
+    nar.innerHTML = '<b>Ready.</b> Press LAUNCH — the hardware will grab blocks for both SMs in arbitrary order.';
+  }
+}
+
+function wsSetBtns() {
+  var launched = !!(WS.S && WS.S.launched);
+  var live = launched && !WS.S.finished;
+  document.getElementById('wsim-launch').disabled = launched;
+  document.getElementById('wsim-play').disabled = !live;
+  document.getElementById('wsim-step').disabled = !live;
+}
+
+function wsStopPlay() {
+  if (WS.timer) { clearInterval(WS.timer); WS.timer = null; }
+  WS.playing = false;
+  var pb = document.getElementById('wsim-play');
+  if (pb) pb.textContent = '▶ Play';
+  wsSetBtns();
+}
+
+function wsTogglePlay() {
+  if (!WS.S || !WS.S.launched || WS.S.finished) return;
+  if (WS.playing) { wsStopPlay(); wsRender(); return; }
+  WS.playing = true;
+  document.getElementById('wsim-play').textContent = '⏸ Pause';
+  wsSetBtns();
+  WS.timer = setInterval(function () {
+    if (!WS.S || !WS.S.launched || WS.S.finished) { wsStopPlay(); wsRender(); return; }
+    step(WS.S);
+    if (WS.S.finished) wsStopPlay();
+    wsRender();
+  }, 1050 - WS.speed * 100);
+}
+
+function wsLaunch() {
+  if (!WS.S || WS.S.launched) return;
+  doLaunch(WS.S);
+  wsSetBtns();
+  wsRender();
+}
+
+function wsStep() {
+  if (!WS.S || !WS.S.launched || WS.S.finished) return;
+  step(WS.S);
+  if (WS.S.finished) wsStopPlay();
+  wsRender();
+}
+
+function wsReset(msg) {
+  wsStopPlay();
+  WS.S = makeState({ g: WS.cfg.g, wpb: WS.cfg.wpb });
+  wsBuild();
+  wsSetBtns();
+  if (msg) document.getElementById('wsim-narr').innerHTML = msg;
+}
+
+function wsWire() {
+  document.getElementById('wsim-launch').addEventListener('click', wsLaunch);
+  document.getElementById('wsim-step').addEventListener('click', wsStep);
+  document.getElementById('wsim-play').addEventListener('click', wsTogglePlay);
+  document.getElementById('wsim-reset').addEventListener('click', function () { wsReset(); });
+  document.getElementById('wsim-speed').addEventListener('input', function (e) {
+    WS.speed = +e.target.value;
+    if (WS.playing) { wsStopPlay(); wsTogglePlay(); }
+  });
+  document.getElementById('wsim-grid').addEventListener('change', function (e) {
+    WS.cfg.g = +e.target.value;
+    wsReset('<b>Config changed:</b> grid ' + WS.cfg.g + '×' + WS.cfg.g + ' = ' + (WS.cfg.g * WS.cfg.g) +
+      ' blocks · blockDim ' + (WARP * WS.cfg.wpb) + '. Press LAUNCH.');
+  });
+  var chips = document.querySelectorAll('#wpb-chips .chip');
+  var ci;
+  var pickChip = function () {
+    var j;
+    for (j = 0; j < chips.length; j++) chips[j].classList.remove('on');
+    this.classList.add('on');
+    WS.cfg.wpb = +this.getAttribute('data-wpb');
+    wsReset('<b>Config changed:</b> blockDim ' + (WARP * WS.cfg.wpb) + ' = ' + WS.cfg.wpb +
+      (WS.cfg.wpb > 1 ? ' warps' : ' warp') + ' per block → up to ' + (NSLOT * WS.cfg.wpb) +
+      ' resident warps per SM. Launch and watch the utilization gauges — this is occupancy in action.');
+  };
+  for (ci = 0; ci < chips.length; ci++) chips[ci].addEventListener('click', pickChip);
+}
+
+/* ---------------- UI: barrier simulator ---------------- */
+var BAR = { w: [], t: 0, phase: 'idle', timer: null, speed: 7, sawWait: false };
+var BAR_PRE = [4.2, 3.2, 2.2, 1.5];
+var BAR_POST = [5.5, 4.5, 3.5, 2.8];
+
+function barNarr(html) { document.getElementById('bar-narr').innerHTML = html; }
+
+function barStopTimer() {
+  if (BAR.timer) { clearInterval(BAR.timer); BAR.timer = null; }
+  var sb = document.getElementById('bar-start');
+  if (sb) sb.textContent = '▶ Start';
+}
+
+function barInit() {
+  var i;
+  BAR.w = [];
+  for (i = 0; i < 4; i++) BAR.w.push({ pos: 0, st: 'run' });
+  BAR.t = 0; BAR.phase = 'idle'; BAR.sawWait = false;
+  barStopTimer();
+  var bl = document.getElementById('bl1');
+  if (bl) bl.className = 'c-ln';
+  barRender();
+  barNarr('<b>Ready.</b> Press Start — four warps of ONE block race toward <code>__syncthreads()</code>. ' +
+    'They arrive at different times; the barrier makes them leave together.');
+}
+
+function barRender() {
+  var i, w, row, fill;
+  for (i = 0; i < 4; i++) {
+    w = BAR.w[i];
+    row = document.getElementById('bar-row-' + i);
+    fill = document.getElementById('bfill-' + i);
+    if (!row || !fill) continue;
+    row.className = 'brow' + (w.st === 'wait' ? ' wait' : (w.st === 'done' ? ' done' : ''));
+    fill.style.width = w.pos + '%';
+  }
+  var lines = document.querySelectorAll('#bar-tracks .bline');
+  for (i = 0; i < lines.length; i++) {
+    lines[i].className = 'bline' + (BAR.phase === 'release' ? ' hot' : '');
+  }
+}
+
+function barTick() {
+  var i, w, nw, nd, arrived;
+  BAR.t++;
+  if (BAR.phase === 'run') {
+    arrived = -1;
+    for (i = 0; i < 4; i++) {
+      w = BAR.w[i];
+      if (w.st === 'run') {
+        w.pos += BAR_PRE[i] * (0.75 + 0.25 * Math.sin(BAR.t / 6 + i * 1.7));
+        if (w.pos >= 55) { w.pos = 55; w.st = 'wait'; arrived = i; }
+      }
+    }
+    nw = 0;
+    for (i = 0; i < 4; i++) if (BAR.w[i].st === 'wait') nw++;
+    if (arrived >= 0 && !BAR.sawWait) {
+      BAR.sawWait = true;
+      barNarr('<b>W' + arrived + ' arrived first — and is HELD.</b> A barrier is a rendezvous: it cannot pass ' +
+        'until every warp of the block arrives. Early warps simply wait (dimmed).');
+      var bl = document.getElementById('bl1');
+      if (bl) bl.className = 'c-ln hot';
+    } else if (arrived >= 0) {
+      barNarr('<b>W' + arrived + ' arrives — ' + nw + '/4 warps now at the barrier.</b> The early birds stay held; ' +
+        'the barrier has not released.');
+    }
+    if (nw === 4) {
+      BAR.phase = 'release';
+      for (i = 0; i < 4; i++) BAR.w[i].st = 'go';
+      barNarr('<b>Barrier released!</b> All 4 warps arrived, so they all leave together — every warp’s ' +
+        'shared-memory writes are now visible to the whole block. Phase 2 begins.');
+    }
+  } else if (BAR.phase === 'release') {
+    for (i = 0; i < 4; i++) {
+      w = BAR.w[i];
+      if (w.st === 'go') {
+        w.pos += BAR_POST[i] * (0.8 + 0.2 * Math.sin(BAR.t / 6 + i));
+        if (w.pos >= 100) { w.pos = 100; w.st = 'done'; }
+      }
+    }
+    nd = 0;
+    for (i = 0; i < 4; i++) if (BAR.w[i].st === 'done') nd++;
+    if (nd === 4) {
+      BAR.phase = 'done';
+      barStopTimer();
+      barNarr('<b>Done — and notice what never happened:</b> no OTHER block was involved. ' +
+        '<code>__syncthreads()</code> is block-scope ONLY. The hardware never synchronizes across blocks; ' +
+        'grid-wide ordering comes from kernel boundaries (or cooperative launches).');
+    }
+  }
+  barRender();
+}
+
+function barToggle() {
+  if (BAR.phase === 'done') barInit();
+  if (BAR.timer) { barStopTimer(); barNarr('<b>Paused.</b> Press Start to resume.'); return; }
+  if (BAR.phase === 'idle') {
+    BAR.phase = 'run';
+    barNarr('<b>Phase 1.</b> Each warp loads its slice of the tile into shared memory — warps hit memory ' +
+      'differently, so they arrive at the barrier at different times.');
+  }
+  document.getElementById('bar-start').textContent = '⏸ Pause';
+  BAR.timer = setInterval(function () {
+    barTick();
+    if (BAR.phase === 'done') barStopTimer();
+  }, 1050 - BAR.speed * 100);
+}
+
+function barWire() {
+  document.getElementById('bar-start').addEventListener('click', barToggle);
+  document.getElementById('bar-reset').addEventListener('click', function () { barInit(); });
+  document.getElementById('bar-speed').addEventListener('input', function (e) {
+    BAR.speed = +e.target.value;
+    if (BAR.timer) { barStopTimer(); barToggle(); }
+  });
+}
+
+/* ---------------- UI: divergence demo ---------------- */
+var DIV = { ph: -1, timer: null };
+
+function divBuildLanes() {
+  var host = document.getElementById('div-lanes');
+  if (!host) return;
+  var html = '', i;
+  for (i = 0; i < 32; i++) html += '<span class="dl"><span>' + i + '</span></span>';
+  host.innerHTML = html;
+}
+
+function divRender() {
+  var lanes = document.querySelectorAll('#div-lanes .dl');
+  var i, p, el, laneA, cls;
+  var ph = DIV.ph;
+  for (i = 0; i < lanes.length; i++) {
+    el = lanes[i];
+    laneA = i < 16;
+    cls = 'dl';
+    if (ph === 0) cls += laneA ? ' a-soft' : ' b-soft';
+    else if (ph === 1) cls += laneA ? ' a' : ' masked';
+    else if (ph === 2) cls += laneA ? ' masked' : ' b';
+    else if (ph === 3) cls += ' conv';
+    el.className = cls;
+  }
+  document.getElementById('is-0').className = 'islot' + (ph === 1 ? ' on-a' : '');
+  document.getElementById('is-1').className = 'islot' + (ph === 2 ? ' on-b' : '');
+  for (p = 0; p < 4; p++) {
+    document.getElementById('dp-' + p).className = 'ph-pill' + (p === ph ? ' on' : '');
+  }
+  var narr;
+  if (ph === 0) {
+    narr = '<b>evaluate:</b> every lane runs the condition on its own thread ID. t0–t15 take the A path (green), ' +
+      't16–t31 take B (amber). One warp, two camps — but only ONE instruction stream.';
+  } else if (ph === 1) {
+    narr = '<b>path A:</b> the scheduler issues A() for the whole warp. Lanes 16–31 are masked off (grey) — they ' +
+      'idle through the issue slot. In SIMT, inactive lanes cannot skip ahead.';
+  } else if (ph === 2) {
+    narr = '<b>path B:</b> now the else path executes, lanes 0–15 masked. The warp walked BOTH branches serially — ' +
+      'divergence means paying for both.';
+  } else if (ph === 3) {
+    narr = '<b>reconverge:</b> all 32 lanes together again. Score: 2 issue slots burned for one if/else. Had every ' +
+      'thread chosen the same path, it would have been 1 — that is the throughput cost of divergence.';
+  } else {
+    narr = '<b>Ready.</b> Step through the warp’s execution one scheduler decision at a time.';
+  }
+  document.getElementById('div-narr').innerHTML = narr;
+}
+
+function divStopPlay() {
+  if (DIV.timer) { clearInterval(DIV.timer); DIV.timer = null; }
+  var pb = document.getElementById('div-play');
+  if (pb) pb.textContent = '▶ Play';
+}
+
+function divGo() {
+  DIV.ph = (DIV.ph + 1) % 4;
+  divRender();
+}
+
+function divTogglePlay() {
+  if (DIV.timer) { divStopPlay(); divRender(); return; }
+  if (DIV.ph < 0 || DIV.ph >= 3) DIV.ph = -1;
+  document.getElementById('div-play').textContent = '⏸ Pause';
+  DIV.timer = setInterval(function () {
+    if (DIV.ph >= 3) { divStopPlay(); divRender(); return; }
+    DIV.ph++;
+    divRender();
+  }, 1500);
+}
+
+function divWire() {
+  document.getElementById('div-step').addEventListener('click', divGo);
+  document.getElementById('div-play').addEventListener('click', divTogglePlay);
+  document.getElementById('div-reset').addEventListener('click', function () {
+    divStopPlay();
+    DIV.ph = -1;
+    divRender();
+  });
+}
+
+/* ---------------- static slice demo ---------------- */
+function sdBuild() {
+  var host = document.getElementById('sd-stripe');
+  if (!host) return;
+  var html = '', i;
+  for (i = 0; i < 64; i++) html += '<span class="wcell wcol' + Math.floor(i / 32) + '"></span>';
+  host.innerHTML = html;
+}
+
+/* ---------------- boot ---------------- */
+function boot() {
+  WS.S = makeState({ g: WS.cfg.g, wpb: WS.cfg.wpb });
+  wsBuild();
+  wsSetBtns();
+  wsWire();
+  barInit();
+  barWire();
+  divBuildLanes();
+  divRender();
+  divWire();
+  sdBuild();
+}
+
+if (typeof document !== 'undefined' && typeof document.getElementById === 'function') {
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+}
+</script>
+</body>
+</html>
