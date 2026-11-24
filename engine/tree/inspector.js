@@ -428,6 +428,7 @@ export function createTreeInspector(opts = {}) {
   const camera = opts.camera || null;
   const canvas = opts.canvas || null;
   const director = opts.director || null;
+  const controls = opts.controls || (director && director.controls) || null;
   const reducedMotion = !!opts.reducedMotion;
   const framingBiasOwner = !!opts.framingBiasOwner; // S7 landed → no local bias
   const scenarioCtx = opts.scenarioCtx || opts.ctx || {};
@@ -456,7 +457,7 @@ export function createTreeInspector(opts = {}) {
 
   // connector: one SVG, reused endpoints (no per-frame DOM churn)
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.className = 'iv2-connector';
+  svg.setAttribute('class', 'iv2-connector'); // SVGElement.className is read-only
   svg.setAttribute('aria-hidden', 'true');
   const connPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
   connPath.setAttribute('fill', 'none');
@@ -493,6 +494,7 @@ export function createTreeInspector(opts = {}) {
   let lastRect = { x: 0, y: 0, w: 0, h: 0 };       // card rect (metrics)
   let focusRect = { x: 0, y: 0, w: 0, h: 0 };      // live focus rect (metrics)
   let predictedOverlap = 0;
+  let lastBiasAt = 0;                               // cooldown for reactive bias
   let sheetMode = false;
   let snapFrac = SHEET_SNAPS[0];
   let scenHandle = null;
@@ -650,11 +652,36 @@ export function createTreeInspector(opts = {}) {
     };
   }
 
-  /** Predicted settled focus rect + pose (drill decisions use THIS — spec §4.2). */
+  /** Predicted settled focus rect + pose (drill decisions use THIS — spec §4.2).
+   *  When the projected focus is wider than the space left after reserving
+   *  the card rail, pull the camera back proportionally so the die fits —
+   *  lateral bias alone cannot prevent overlap of a full-width root die.
+   */
   function predictSettled(n) {
     const meta = entryPoseFor(n, _posePos, _poseTgt);
     if (!meta) return null;
-    const rect = rectThroughPose(n, _posePos, _poseTgt, meta.fov);
+    let rect = rectThroughPose(n, _posePos, _poseTgt, meta.fov);
+
+    // If the focus extends wider than the available column (viewport minus
+    // card rail), pull the camera back to make room. This is the framing
+    // fallback from spec §1.1 — until S7 lands, the keeper owns this nudge.
+    const vp = viewport();
+    const availW = vp.w - cardW - 2 * SIDE_MARGIN;
+    if (rect.w > availW) {
+      const factor = Math.min(3.0, rect.w / availW); // cap at 3× pullback
+      const newDist = meta.dist * factor;
+      const dir = (n.hint || (manifest.roles[n.role] && manifest.roles[n.role].hint) || {}).dir || [0.2, 0.5, 1];
+      const dl = Math.hypot(dir[0], dir[1], dir[2]) || 1;
+      const world = nodeWorldPos(n, _v);
+      _posePos.set(
+        world.x + (dir[0] / dl) * newDist,
+        world.y + (dir[1] / dl) * newDist,
+        world.z + (dir[2] / dl) * newDist,
+      );
+      _poseTgt.copy(world);
+      meta.dist = newDist;
+      rect = rectThroughPose(n, _posePos, _poseTgt, meta.fov);
+    }
     return { rect, pos: _posePos.clone(), tgt: _poseTgt.clone(), fov: meta.fov, dist: meta.dist };
   }
 
@@ -680,11 +707,35 @@ export function createTreeInspector(opts = {}) {
   }
   const rail = { w: CARD_W + SIDE_MARGIN, h: 0 };
 
-  function applyBias(pose, dockSide) {
+  function applyBias(settled, dockSide) {
     if (framingBiasOwner || !director || !camera) return;
     if (director.mode === 'free') return; // never fight the user's orbit
+    const pose = settled;
     const vp = viewport();
-    const shift = lateralWorldShiftForRail(vp.w, rail.w, pose.fov, vp.w / vp.h, pose.dist);
+
+    // Compute the card dock rect at the (unbiased) predicted focus rect,
+    // then measure the screen-space overlap that needs correcting.
+    const cardR = dockRect(dockSide, vp, pose.rect, { w: cardW, h: cardH });
+    let excessPx;
+    if (dockSide === 'right') {
+      // focus right edge extends past card left edge → shift focus further left
+      excessPx = pose.rect.x + pose.rect.w - cardR.x + SIDE_MARGIN;
+    } else {
+      // focus left edge extends past card right edge → shift focus further right
+      excessPx = cardR.x + cardR.w - pose.rect.x + SIDE_MARGIN;
+    }
+    // Clamp: never shift by more than half the viewport (prevents degenerate poses)
+    excessPx = Math.min(vp.w * 0.5, excessPx);
+    if (excessPx <= 0) return; // already fits — no bias needed
+
+    // Convert the required SCREEN-space shift to world-space. The
+    // lens formula is (2*screenPx/vpW) · tan(fov/2) · aspect · dist
+    // because visibleWidth = 2·tan·aspect·dist, so worldShift / visibleWidth
+    // · vpW = screenPx requires the 2×.
+    const t = Math.tan(((pose.fov / 2) * Math.PI) / 180);
+    const aspect = vp.w / vp.h;
+    const shift = (2 * excessPx / vp.w) * t * aspect * pose.dist;
+
     // camera right vector at the predicted pose
     predCam.position.copy(pose.pos);
     predCam.up.set(0, 1, 0);
@@ -695,18 +746,59 @@ export function createTreeInspector(opts = {}) {
     // the same screen offset (rotation untouched). Right rail → focus must
     // move left → +right; left rail → −right.
     const sign = dockSide === 'right' ? 1 : -1;
-    _v.copy(pose.pos).addScaledVector(_right, sign * shift);   // position…
-    _v2.copy(pose.tgt).addScaledVector(_right, sign * shift); // …and target shift
-    // together: the projection of the focus translates by railW/2 px, rotation
-    // untouched. Mid-flight (a stager drill) this supersedes the stager's
-    // flight within its first frame — ONE seamless flight to the biased pose;
-    // from rest (setFocusPath clicks) it reads as a gentle 450 ms settle nudge.
+    _v.copy(pose.pos).addScaledVector(_right, sign * shift);
+    _v2.copy(pose.tgt).addScaledVector(_right, sign * shift);
+    // ONE seamless flight to the adaptively-biased pose. Mid-flight (a stager
+    // drill) this supersedes the stager's flight within its first frame;
+    // from rest (setFocusPath clicks) it reads as a gentle settle nudge.
     const duration = reducedMotion ? 0 : (camSpeed > SPEED_THRESHOLD ? DRILL_FLIGHT_MS : 450);
     director.flyTo({
       position: [_v.x, _v.y, _v.z],
       target: [_v2.x, _v2.y, _v2.z],
       fov: pose.fov,
     }, { duration: duration / 1000 });
+  }
+
+  /**
+   * Reactive overlap correction (rule 2 fallback tier 2): when the camera is
+   * already at rest and the focus still overlaps the card > MAX_OVERLAP,
+   * apply a small corrective lateral nudge. This uses the CURRENT camera
+   * position, not a predicted pose, so it is immune to framing-math drift.
+   * Cooldown prevents feedback loops.
+   */
+  function applyReactiveBias(f, dockSide) {
+    if (framingBiasOwner || !director || !camera || !controls) return;
+    if (director.mode === 'free') return;
+    const curTgt = controls.target;
+    if (!curTgt) return;
+    const vp = viewport();
+    const cardR = dockRect(dockSide, vp, f, { w: cardW, h: cardH });
+    let excessPx;
+    if (dockSide === 'right') {
+      excessPx = f.x + f.w - cardR.x + SIDE_MARGIN;
+    } else {
+      excessPx = cardR.x + cardR.w - f.x + SIDE_MARGIN;
+    }
+    if (excessPx <= 0) return;
+    excessPx = Math.min(vp.w * 0.4, excessPx); // cap nudge size
+    const dist = camera.position.distanceTo(curTgt);
+    const fov = camera.fov;
+    const t = Math.tan(((fov / 2) * Math.PI) / 180);
+    const aspect = vp.w / Math.max(1, vp.h);
+    // 2·screenPx/vpW · tan · aspect · dist (worldShift → screenPx exact)
+    const shift = (2 * excessPx / vp.w) * t * aspect * dist;
+    _right.setFromMatrixColumn(camera.matrixWorld, 0);
+    const sign = dockSide === 'right' ? 1 : -1;
+    _v.copy(camera.position).addScaledVector(_right, sign * shift);
+    _v2.copy(curTgt).addScaledVector(_right, sign * shift);
+    const duration = reducedMotion ? 0 : 450;
+    try {
+      director.flyTo({
+        position: [_v.x, _v.y, _v.z],
+        target: [_v2.x, _v2.y, _v2.z],
+        fov,
+      }, { duration: duration / 1000 });
+    } catch (_) { /* non-fatal */ }
   }
 
   /* ---- card render (DOM writes only on content change) ------------------- */
@@ -1097,6 +1189,17 @@ export function createTreeInspector(opts = {}) {
           const target = dockRect(side, vp, f, { w: cardW, h: cardH });
           if (Math.abs(target.x - lastRect.x) + Math.abs(target.y - lastRect.y) > 0.5) {
             placeCard(target, false);
+          }
+        }
+
+        // Tier-2 reactive correction: if residual overlap survives the
+        // predicted drill bias, apply a small nudge from the CURRENT pose.
+        // Cooldown (3s) prevents feedback loops with the stager's own flight.
+        if (now - lastBiasAt > 3000 && !sheetMode && camSpeed <= SPEED_THRESHOLD) {
+          const ovNow = overlapFraction(lastRect, f);
+          if (ovNow > MAX_OVERLAP) {
+            applyReactiveBias(f, side);
+            lastBiasAt = now;
           }
         }
       } else if (!sheetMode) {

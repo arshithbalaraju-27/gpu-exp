@@ -145,7 +145,7 @@ async function main(gate) {
   const inspector = createTreeInspector({
     parent: hudroot,
     stager, manifest: MANIFEST,
-    camera, canvas: stack.canvas, director, machine,
+    camera, canvas: stack.canvas, director, controls, machine,
     reducedMotion,
     scenarioCtx: {
       machine, flows, states, director,
@@ -317,7 +317,7 @@ async function main(gate) {
 
   /* ---- selftest (?selftest=1) ---------------------------------------------------- */
   if (params.has('selftest')) {
-    setTimeout(() => { runCardsSelftest().catch((e) => { console.log('CARDS SELFTEST ERROR ' + e.message); window.__selftestDone = true; }); }, 1200);
+    setTimeout(() => { runCardsSelftest().catch((e) => { console.log('CARDS SELFTEST ERROR ' + e.message); window.__selftestDone = true; }); }, 3000);
   }
 
   async function runCardsSelftest() {
@@ -329,14 +329,19 @@ async function main(gate) {
     ];
     const results = [];
     for (const [id, d] of depths) {
-      window.__jump(id);
-      await sleep(1900); // choreography (arrival 840ms + bias settle) then rest
+      // use the stager's own drill choreography (same path as a user click)
+      // rather than __jump's instant+kick approach, to avoid timing races
+      const node = MANIFEST.nodeById(id);
+      if (!node) { console.log('CARDS STEP ' + id + ' MISSING'); continue; }
+      stager.setFocusPath(MANIFEST.pathTo(id).map(n => n.id));
+      await sleep(5000); // stager 1.2s flight + applyBias 450ms + damp settle + reactive-bias 3s cooldown
       const m = inspector.metrics();
+      console.log('CARDS STEP ' + id + ' ' + JSON.stringify({ overlapPct: m.overlapPct, camSpeed: m.cameraSpeed, side: m.side, focusR: m.focusRect.x + m.focusRect.w, cardX: m.cardRect.x }));
       results.push({ id, depth: d, side: m.side, overlapPct: m.overlapPct, cardH: m.cardRect.h });
     }
     // fps probe at SM depth with a live scenario (warp-issue)
-    window.__jump('sm.2.3');
-    await sleep(1900);
+    stager.setFocusPath(MANIFEST.pathTo('sm.2.3').map(n => n.id));
+    await sleep(4000);
     inspector.runScenario('warp-issue');
     await sleep(600);
     st.frames = 0; st.seconds = 0;
