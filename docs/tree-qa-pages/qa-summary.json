@@ -1,0 +1,243 @@
+{
+  "base": "http://localhost:8135",
+  "headful": false,
+  "tasks": [
+    {
+      "name": "index-root-narrative",
+      "screenshot": "ix-02-entered-root.png",
+      "errors": [
+        "Failed to load resource: the server responded with a status of 404 (File not found)"
+      ],
+      "stats": {
+        "ready": true,
+        "focus": "sm.2.3.part.1.ldst",
+        "fps": 60,
+        "drawCalls": 47,
+        "inView": true,
+        "reducedMotion": false,
+        "frames": 1451,
+        "narrativeMissing": []
+      },
+      "narrative": [
+        {
+          "id": "gpu",
+          "name": "GPU",
+          "focus": "gpu",
+          "leafCrumb": "GPU",
+          "what": "The GPU package: interposer + silicon die + stacked memory, one part.",
+          "why": "The decision at the heart of the package: put the memory ON the package, millimetres from the die, instead of on the circuit board. The book's GT200 got ~150 GB",
+          "pending": false,
+          "ok": true
+        },
+        {
+          "id": "gpc.2",
+          "name": "GPC 2",
+          "focus": "gpc.2",
+          "leafCrumb": "GPC 2",
+          "what": "General Processing Cluster: a repeatable tile of SMs + a raster engine.",
+          "why": "A 132-SM chip cannot be one flat bag of schedulers and memories — wires that span the whole die get slow and hot. The GPC is the decision to cluster SMs around ",
+          "pending": false,
+          "ok": true
+        },
+        {
+          "id": "sm.2.3",
+          "name": "SM 2.3",
+          "focus": "sm.2.3",
+          "leafCrumb": "SM 2.3",
+          "what": "Streaming Multiprocessor: the latency-hiding machine at the heart of CUDA.",
+          "why": "The single most important design decision on this whole die: the SM hides latency with occupancy, not with caches and speculation. A CPU spends its transistors ",
+          "pending": false,
+          "ok": true
+        },
+        {
+          "id": "sm.2.3.part.1",
+          "name": "SMSP · SM 2.3 · P1",
+          "focus": "sm.2.3.part.1",
+          "leafCrumb": "SMSP 1 · SM 2.3",
+          "what": "One processing block: own scheduler, dispatch, registers, units.",
+          "why": "Inside the SM the design repeats again: partitions each with their own scheduler and slice of the register file, sharing the shared memory and L1. This is how a",
+          "pending": false,
+          "ok": false
+        },
+        {
+          "id": "sm.2.3.part.1.fp32",
+          "name": "FP32 · SM 2.3 · P1",
+          "focus": "sm.2.3.part.1.fp32",
+          "leafCrumb": "FP32 · SM 2.3",
+          "what": "The partition's FP32 CUDA-core lane row.",
+          "why": "These 16 lanes (32 per 32-lane partition pair on the site's H100-class diagram) are the point of the entire machine: single-precision multiply-add, one per lane",
+          "pending": false,
+          "ok": true
+        },
+        {
+          "id": "sm.2.3.sched.0",
+          "name": "Sched 0 · SM 2.3",
+          "focus": "sm.2.3.sched.0",
+          "leafCrumb": "Sched 0 · SM 2.3",
+          "what": "Picks one ready warp, issues one instruction per cycle to its 32 lanes.",
+          "why": "The unit of scheduling is the warp because the unit of issue is one instruction to 32 lanes: in one scheduler decision, one instruction covers an entire lane ro",
+          "pending": false,
+          "ok": true
+        },
+        {
+          "id": "sm.2.3.part.1.ldst",
+          "name": "LD/ST · SM 2.3 · P1",
+          "focus": "sm.2.3.part.1.ldst",
+          "leafCrumb": "LD/ST · SM 2.3",
+          "what": "Load/store units: decouple memory ops from compute.",
+          "why": "Memory is hundreds of cycles away; if loads occupied the ALU pipes, the FMAs would starve. Dedicated LD/ST units let a warp fire its load and move on — the unit",
+          "pending": false,
+          "ok": true
+        }
+      ]
+    },
+    {
+      "name": "ldg-miss-scenario",
+      "screenshot": "ix-05-ldg-miss.png",
+      "errors": [],
+      "stats": {
+        "ready": true,
+        "focus": "sm.2.3",
+        "fps": 60,
+        "drawCalls": 131,
+        "inView": true,
+        "reducedMotion": false,
+        "frames": 632,
+        "narrativeMissing": [],
+        "scenario": "ldg-miss"
+      }
+    },
+    {
+      "name": "keyboard-sibling",
+      "screenshot": "ix-06-keyboard-sibling.png",
+      "errors": [],
+      "before": {
+        "ready": true,
+        "focus": "sm.2.3",
+        "fps": 60,
+        "drawCalls": 53,
+        "inView": true,
+        "reducedMotion": false,
+        "frames": 243,
+        "narrativeMissing": []
+      },
+      "after": {
+        "ready": true,
+        "focus": "sm.2.4",
+        "fps": 60,
+        "drawCalls": 56,
+        "inView": true,
+        "reducedMotion": false,
+        "frames": 342,
+        "narrativeMissing": []
+      }
+    },
+    {
+      "name": "hardware-deeplink",
+      "screenshot": "hw-01-deeplink-sm.png",
+      "errors": [],
+      "stats": {
+        "ready": true,
+        "focus": "sm.2.3",
+        "drawCalls": 53,
+        "legacySm": 15,
+        "hash": "#node=sm.2.3"
+      }
+    },
+    {
+      "name": "mobile-layout",
+      "screenshot": "ix-07-mobile.png",
+      "errors": [],
+      "stats": {
+        "ready": true,
+        "focus": "gpu",
+        "fps": 60,
+        "drawCalls": 112,
+        "inView": true,
+        "reducedMotion": false,
+        "frames": 341,
+        "narrativeMissing": []
+      }
+    },
+    {
+      "name": "reduced-motion",
+      "screenshot": "ix-08-reduced-motion.png",
+      "errors": [],
+      "stats": {
+        "ready": true,
+        "focus": "gpu",
+        "fps": 60,
+        "drawCalls": 113,
+        "inView": true,
+        "reducedMotion": true,
+        "frames": 346,
+        "narrativeMissing": []
+      }
+    },
+    {
+      "name": "webgl-fallback",
+      "screenshot": "ix-09-webgl-fallback.png",
+      "errors": [],
+      "stats": {
+        "ready": false,
+        "skeletonVisible": true,
+        "fallbackText": "\n    \n      WebGL unavailable — don't feel lost.\n      This browser could not start a 3D context, so you are seeing the 2D edition of GPU Explorer. Every chapter, simulator, and number is still here.\n      \n        Start the tourInside the die\n      \n    "
+      }
+    },
+    {
+      "name": "module-fetch-fallback",
+      "screenshot": "ix-10-module-fallback.png",
+      "errors": [
+        "Failed to load resource: net::ERR_FAILED"
+      ],
+      "stats": {
+        "ready": false,
+        "skeletonVisible": true,
+        "bodyClass": "",
+        "fallbackText": "3D tour unavailable — the full 2D edition is below. The tree modules or WebGL could not start. All chapters, diagrams, simulators, and curriculum links still work."
+      }
+    },
+    {
+      "name": "offscreen-gating",
+      "errors": [],
+      "onScreen": {
+        "ready": true,
+        "focus": "gpu",
+        "fps": 60,
+        "drawCalls": 113,
+        "inView": true,
+        "reducedMotion": false,
+        "frames": 307,
+        "narrativeMissing": []
+      },
+      "offScreen": {
+        "ready": true,
+        "focus": "gpu",
+        "fps": 60,
+        "drawCalls": 113,
+        "inView": false,
+        "reducedMotion": false,
+        "frames": 334,
+        "narrativeMissing": []
+      },
+      "laterOffScreen": {
+        "ready": true,
+        "focus": "gpu",
+        "fps": 60,
+        "drawCalls": 113,
+        "inView": false,
+        "reducedMotion": false,
+        "frames": 334,
+        "narrativeMissing": []
+      }
+    },
+    {
+      "name": "engine-demo-selftest",
+      "screenshot": "ed-01-selftest.png",
+      "errors": [],
+      "selftest": [
+        "SELFTEST PASSED {\"fps\":60,\"drawCalls\":146,\"scrubOk\":true,\"distance\":1.21,\"tier\":4,\"mode\":\"auto\"}"
+      ]
+    }
+  ]
+}

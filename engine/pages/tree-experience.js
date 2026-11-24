@@ -74,7 +74,10 @@ const PAGE_CSS = `
   .txp .gpu-hud-controls{left:12px;bottom:12px;max-width:calc(100% - 24px);}
   .txp .gpu-hud-fps{right:12px;bottom:64px;}
   .txp .gpu-hud-legend{display:none;}
-  .txp .gpu-hud-qsel button{min-height:44px;}
+  .txp .gpu-hud-qsel{max-width:calc(100% - 126px);padding:4px;gap:3px;}
+  .txp .gpu-hud-qsel .gpu-hud-tier{display:none;}
+  .txp .gpu-hud-qsel button{padding:7px 8px;font-size:10px;letter-spacing:0;}
+  .txp .gpu-hud-qsel button{min-height:40px;}
 }
 @media (prefers-reduced-motion:reduce){
   .txp .tree-detail{transition:none;}
@@ -127,7 +130,7 @@ function shortLabel(node, role) {
     const smTag = `SM ${p[1]}.${p[2]}`;
     if (p.length === 3) return smTag;
     const tail = p.slice(3);
-    if (tail[0] === 'part') return `SMSP ${tail[1]} · ${smTag}`;
+    if (tail[0] === 'part' && tail.length === 2) return `SMSP ${tail[1]} · ${smTag}`;
     if (tail.length === 1) return `${token} · ${smTag}`;
     if (/^\d+$/.test(tail[tail.length - 1])) return `${token} ${tail[tail.length - 1]} · ${smTag}`;
     return `${token} · ${smTag}`;
@@ -162,8 +165,17 @@ function createNarrativeAdapter(manifest = MANIFEST, source = NARRATIVE) {
  * (anchorPlan nodes: hostIF bits, NoC ports, HBM internals, SM interiors).
  * ========================================================================== */
 
-function buildAnchorProxies(machine) {
+function buildAnchorProxies(machine, camera) {
   const proxies = new Map();
+  const framedHint = (source) => {
+    const h = source || { dir: [0.35, 0.5, 1], dist: 26, fov: 40 };
+    // Authored shots are composed for landscape. Preserve their usable width
+    // on portrait screens instead of cropping the focused physical part.
+    // The getter follows live aspect changes (including device rotation).
+    return { ...h, get dist() {
+      return (h.dist || 26) * Math.max(1, 1.15 / Math.max(0.35, camera.aspect || 1.6));
+    } };
+  };
 
   function proxyFor(node) {
     if (proxies.has(node.id)) return proxies.get(node.id);
@@ -184,7 +196,7 @@ function buildAnchorProxies(machine) {
         target.add(proxy);
       }
     }
-    if (proxy) proxy.userData.hint = node.hint || { dir: [0.35, 0.5, 1], dist: 26, fov: 40 };
+    if (proxy) proxy.userData.hint = framedHint(node.hint);
     proxies.set(node.id, proxy);
     return proxy;
   }
@@ -270,11 +282,15 @@ export function mountTreeExperience({ mount, pageMood = 'hardware', startNode = 
   /* ---- 6. flows ------------------------------------------------------------ */
   const flows = new FlowSystem(scene, { timeScale: 1.0, qualityScale: 1 });
 
-  /* ---- 7. stager + navigator ------------------------------------------------ */
-  const stager = new TreeStager({ machine, scene, director, camera, reducedMotion });
+  /* ---- 7. stager + navigator (ONE camera authority) ----------------------------- */
+  // TreeStager also works headless with no page director. TreeNavigator owns
+  // page flights via the authored anchor hints below; giving both systems the
+  // same live director makes TreeStager.setFocusPath() overwrite Navigator's
+  // flyToAnchor() and produces mismatched breadcrumb/detail camera states.
+  const stager = new TreeStager({ machine, scene, director: null, camera, reducedMotion });
   stager.build();
 
-  const proxies = buildAnchorProxies(machine);
+  const proxies = buildAnchorProxies(machine, camera);
 
   // machine facade for the navigator: anchor(nodeId) resolves through the
   // proxy registry so anchorPlan nodes fly correctly.
