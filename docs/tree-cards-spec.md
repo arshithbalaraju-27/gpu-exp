@@ -297,3 +297,92 @@ the boot gate **and** `matchMedia` (live toggle).
   - honest failures kept alongside successes, plain names.
 - **Selftest:** `lab-cards.html?selftest=1` drills 0→4 and back, printing per-depth overlap %,
   side, draw calls, fps — `CARDS SELFTEST PASSED/FAILED …` in console.
+
+---
+
+## 10. Review round R2 — absolute viewport bounds & composed framing (Nov 24 2026)
+
+Manager image-review rejected the first evidence round: *a relative-overlap test cannot
+certify camera/HUD frame quality without an absolute viewport-bounds invariant.* This
+section is the binding addendum — where it overlaps older text, R2 wins.
+
+### 10.1 Absolute viewport-bounds invariants (mandatory, tested)
+
+The card's **outer bbox** (`getBoundingClientRect` — border-box) must satisfy, at depths 0–4,
+at **both 1280×800 and 1600×1000**:
+
+- `left ≥ 16`, `right ≤ viewportW − 16`, `top ≥ 16`, `bottom ≤ viewportH − 16`
+- when content needs scroll, the clip area is the card itself (inside the bounds above) and
+  the scrollbar is attainable (`overflow-y: auto`; the card is focusable/scrollable)
+- **no horizontal content overflow**: `scrollWidth ≤ clientWidth + 1` — long chips must wrap,
+  never crop (the R1 rejection showed a 555 px nowrap chip inside a 338 px card → `scrollWidth 571`)
+- `.inspector-v2` declares `box-sizing: border-box` explicitly in its own namespace: the
+  modeled px rect IS the rendered border box regardless of global rules.
+
+Pure guarantees live in `inspector.js` (`viewportBounds`, `clampCardHeight`,
+`focusFreeColumn`); the selftest asserts the live outer rect per depth and prints every
+absolute pixel. Overflow is never disguised by cropping tests.
+
+### 10.2 Composed framing (purposeful share, not tiny-in-empty-space)
+
+R2 baselines measured live (pre-fix): depth 1 GPC span **17 %** of the free column, depth 3
+partition **21 %** (focus floats tiny in a large empty safe area); depths 0/2 spill off the
+left viewport edge (`x = −12.6 / −3.4`) because the bias only cleared the card edge instead
+of composing. At 1600×1000 an **unclipped corner projection** produced garbage focus rects
+(up to 97× the column) once the camera flew close — corners behind the near plane explode in
+NDC and the bias consumers compound the garbage.
+
+The adapter composes the pose itself (S7's authored hint stays the base):
+
+- **Free column** (per dock side, pure `focusFreeColumn`): right dock x ∈ [16, cardLeft − 16],
+  left dock x ∈ [cardRight + 16, vw − 16]; y ∈ [SAFE_TOP, vh − SAFE_BOTTOM].
+- **Fit (fitting/padding)**: `spanShare = max(w/freeW, h/freeH)` must land in
+  **[MIN_SPAN 0.35, 1.0]**. Too big → pull back (≤ 3×); too small → fly closer (floor: never
+  nearer than 1.35× the box's max half-extent). Two refinement iterations.
+- **Center**: the composed focus centroid lands at the free-column centroid
+  (`centroidBiasPx`; dead-zone 24 px applies only when the focus already sits fully inside
+  the column) — never at the column's card-adjacent edge.
+- **One flight, no tug-of-war**: the composed-pose flight fires **after** the stager's own
+  flight (drill 1.2 s + 60 ms, generation-guarded); the stager is never fought mid-air.
+  Reduced motion → instant.
+- **Frustum-safe projection**: box corners project with near-plane clipping; frames where a
+  corner crosses the near plane are flagged `degenerate`, and bias consumers (steady-state
+  side swap, tier-2 nudge) refuse to act on them.
+- **focusRect semantics** (documented for reviewers): `focusRect` is the screen-space
+  silhouette (projected AABB) of the focused node itself — never ancestors, never the parent
+  wash. It may visually coexist with other HUD panes; the ≤ 5 % rule governs only the card.
+- **HUD collision margins** (asserted in selftest): card bbox vs live-status chip (top),
+  narration strip and fps meter (bottom) — no intersection, ≥ 4 px gap. Measured R2 margins:
+  25.6 px (status), 7.5 px (fps), 117 px (narration, horizontal) at 1280×800.
+
+### 10.3 WHY text budget (docs/content-bloat-audit.md integration)
+
+`whyFoldFor(paragraphs)` (pure) enforces the audit's progressive-disclosure budgets without
+touching S4's data files:
+
+- default body: **≤ 40-word summary** — greedy whole sentences; a word-boundary cut + `…`
+  only when a single sentence itself exceeds 40 w (two roles: warp-scheduler 42 w, fp64 46 w)
+- optional fold “Why it's built this way”: **≤ 120 words of whole sentences** (greedy,
+  original order)
+- when the fold excerpts, a nested “full design story” disclosure inside the fold carries the
+  **complete original text** — disclosure only, nothing lost, data files untouched
+- short WHYs (≤ 120 w): fold == full text, no nested level
+- no WHY → pending badge (unchanged); numbers / tradeoffs / facts / links unchanged.
+
+### 10.4 P1 log (for other streams — S8 does NOT fix these)
+
+- **P1 → S7 (staging/materials)**: at depth ≥ 2 the parent GPC's green emissive wash floods
+  the frame around the focused SM, reads as “empty bbox” around the focus and muddies the
+  composed shot (see rejected `03-depth2-sm23.png`). Materials / emissive scale are
+  S7-owned; S8 only logs it.
+- **P1 → S4 (narrative)**: roles whose WHY exceeds the audit's 120 w fold budget
+  (sm = 230 w, warp-scheduler = 216 w, …) are carried verbatim behind the nested full-story
+  disclosure; S8 flags them here rather than editing data.
+
+### 10.5 R2 evidence contract
+
+- Captures `r2-*` in `docs/tree-qa-cards/`: depths 0–4 at **both** 1280×800 and 1600×1000,
+  mobile 390×844 snaps, reduced motion — each judged visually, not only asserted.
+- Selftest prints per depth: absolute card bbox px, bounds-violation count, spanShare,
+  HUD collision gaps, overlap %, live value — plus fps (reported separately: ≥ 50 fps needs
+  a real GPU; headless SwiftShader ≈ 30 is recorded, never hidden).

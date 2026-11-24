@@ -62,6 +62,20 @@ const FLING_VELOCITY = 500;          // px/s — drag velocity that picks next s
 const CARD_W = 340;                  // desktop rail width — fixed at every depth
 const DEFAULT_MOBILE_QUERY = '(max-width: 820px), (pointer: coarse)';
 
+/* R2 — composed framing (docs/tree-cards-spec.md §10.2) */
+const MIN_SPAN = 0.35;               // focus must fill ≥ 35% of its larger free-column dim
+const MAX_SPAN = 1.0;                // …and ≤ 100% (fits the column, card clear)
+const FIT_ITERATIONS = 3;            // refinement passes for the dist fit
+const MAX_PULLBACK = 3.0;            // never pull back > 3× the authored hint dist
+const ZOOM_IN_FLOOR = 1.35;          // never fly nearer than 1.35× the box's max half-extent
+const CENTROID_TOLERANCE = 24;        // px — dead-zone when already composed in-column
+const NEAR_FLOOR = 0.1;              // world units — view-space z clamp (frustum-safe rects)
+const HUD_GAP_MIN = 4;               // px — card vs status/narration/fps (selftest asserts)
+
+/* R2 — WHY text budgets (docs/content-bloat-audit.md; spec §10.3) */
+const WHY_SUMMARY_WORDS = 40;        // default body: ≤ 40w sentence-boundary summary
+const WHY_FOLD_WORDS = 120;          // optional fold: ≤ 120w whole-sentence excerpt
+
 /** Scenarios whose cycleSink value counts transactions, not cycles
  *  (their defs accumulate transaction totals into cycle() — scenarios.js). */
 const LIVE_LABEL = { 'coalesce-32': 'TX', 'tiling-traffic': 'TX' };
@@ -142,6 +156,117 @@ export function dockRect(side, viewport, focus, cardSize, safeInsets) {
   const maxY = Math.max(top, viewport.h - cardSize.h - bottom);
   const y = Math.min(Math.max(top, cy - cardSize.h / 2), maxY);
   return { x, y, w: cardSize.w, h: cardSize.h };
+}
+
+/* ---- R2: absolute viewport bounds (docs/tree-cards-spec.md §10.1) ------------- */
+
+/**
+ * The reviewer's absolute invariant: the card's outer bbox stays ≥ margin px inside
+ * the viewport on every edge. Returns each violation BY NAME — nothing is averaged
+ * away; the selftest prints these numbers verbatim.
+ */
+export function viewportBounds(rect, viewport, margin = SIDE_MARGIN) {
+  const violations = [];
+  if (rect.x < margin - 1e-9) violations.push('left');
+  if (rect.x + rect.w > viewport.w - margin + 1e-9) violations.push('right');
+  if (rect.y < margin - 1e-9) violations.push('top');
+  if (rect.y + rect.h > viewport.h - margin + 1e-9) violations.push('bottom');
+  return { ok: violations.length === 0, violations };
+}
+
+/**
+ * Content height → clipped card height. Any content that outgrows the safe column
+ * clamps here (the card scrolls INSIDE bounds — the scrollbar is attainable, the
+ * clip area never leaves the viewport).
+ */
+export function clampCardHeight(contentH, viewport, safeInsets) {
+  const top = safeInsets?.top ?? SAFE_TOP;
+  const bottom = safeInsets?.bottom ?? SAFE_BOTTOM;
+  return Math.max(0, Math.min(contentH, viewport.h - top - bottom));
+}
+
+/** The rail-free safe column the composed focus lives in (per dock side, pure). */
+export function focusFreeColumn(viewport, cardW, side, safeInsets) {
+  const top = safeInsets?.top ?? SAFE_TOP;
+  const bottom = safeInsets?.bottom ?? SAFE_BOTTOM;
+  const cardLeft = viewport.w - cardW - SIDE_MARGIN;
+  const cardRight = SIDE_MARGIN + cardW;
+  const x = side === 'left' ? cardRight + SIDE_MARGIN : SIDE_MARGIN;
+  const right = side === 'left' ? viewport.w - SIDE_MARGIN : cardLeft - SIDE_MARGIN;
+  return { x, y: top, w: Math.max(0, right - x), h: Math.max(0, viewport.h - top - bottom) };
+}
+
+/** Axis-aligned intersection test (HUD collision assertions). */
+export function rectsIntersect(a, b) {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+/** Separation between two rects (0 when intersecting; else the disjoint-axis gap). */
+export function rectGap(a, b) {
+  if (rectsIntersect(a, b)) return 0;
+  const gx = Math.max(b.x - (a.x + a.w), a.x - (b.x + b.w));
+  const gy = Math.max(b.y - (a.y + a.h), a.y - (b.y + b.h));
+  if (gx > 0 && gy > 0) return Math.min(gx, gy); // diagonal separation
+  return Math.max(gx, gy);
+}
+
+/**
+ * R2 composed-framing metric: does the focused node occupy a PURPOSEFUL share of
+ * the rail-free column (not tiny-in-empty-space), and is it fully on-screen?
+ * spanShare measures the focus against its larger free-column dimension — flat
+ * slabs (fp32 rows) pass on width, tall units on height.
+ */
+export function focusFrameMetrics(focus, viewport, cardW, side, safeInsets) {
+  const freeCol = focusFreeColumn(viewport, cardW, side, safeInsets);
+  const spanShare = Math.max(focus.w / freeCol.w, focus.h / freeCol.h);
+  const vpB = viewportBounds(focus, viewport, 0); // focus must be fully on-screen
+  return {
+    freeCol,
+    spanShare,
+    tooSmall: spanShare < MIN_SPAN,
+    tooBig: spanShare > MAX_SPAN,
+    insideVp: vpB.ok,
+    violations: vpB.violations,
+  };
+}
+
+/**
+ * Fitting adapter (spec §10.2): dist multiplier that brings spanShare into
+ * [MIN_SPAN, MAX_SPAN]. > MAX → pull back by the span ratio; < MIN → fly closer
+ * by the deficit ratio; in-range → 1 (authored hint distance untouched).
+ */
+export function fitSpanScale(spanShare, minSpan = MIN_SPAN, maxSpan = MAX_SPAN) {
+  if (spanShare > maxSpan) return Math.min(MAX_PULLBACK, spanShare / maxSpan);
+  if (spanShare < minSpan) return spanShare / minSpan;
+  return 1;
+}
+
+/**
+ * Lateral px shift that lands the focus centroid at the free-column centroid
+ * (spec §10.2 — never at the card-adjacent edge). The dead-zone applies ONLY
+ * when the focus already sits fully inside the column: an out-of-column focus
+ * is composed no matter how small the correction is (R1 depth-0/2 spilled
+ * off-screen by ~13px precisely because the old bias only cleared the card).
+ */
+export function centroidBiasPx(focus, freeCol, tolerance = CENTROID_TOLERANCE) {
+  const insideCol = focus.x >= freeCol.x && focus.x + focus.w <= freeCol.x + freeCol.w
+    && focus.y >= freeCol.y && focus.y + focus.h <= freeCol.y + freeCol.h;
+  const d = (freeCol.x + freeCol.w / 2) - (focus.x + focus.w / 2);
+  if (insideCol && Math.abs(d) <= tolerance) return 0;
+  return d;
+}
+
+/**
+ * R2 vertical compose: the same centroid rule on Y. The authored pose can
+ * place a node low on screen (the R1 depth-1 GPC projected at cy 543 in a
+ * [72,744] column — bottom spilled 26px past the viewport). A vertical pan
+ * along world-up preserves the authored look angle exactly.
+ */
+export function centroidBiasYPx(focus, freeCol, tolerance = CENTROID_TOLERANCE) {
+  const insideColY = focus.y >= freeCol.y && focus.y + focus.h <= freeCol.y + freeCol.h;
+  const d = (freeCol.y + freeCol.h / 2) - (focus.y + focus.h / 2);
+  if (insideColY && Math.abs(d) <= tolerance) return 0;
+  return d;
 }
 
 /**
@@ -410,6 +535,75 @@ export function cardModelFor(node, opts = {}) {
   };
 }
 
+/* ---- R2: WHY text budget (docs/content-bloat-audit.md; spec §10.3) ------------- */
+
+function countWords(s) {
+  return String(s || '').trim().split(/\s+/).filter(Boolean).length;
+}
+
+function splitSentences(text) {
+  return String(text || '').split(/(?<=[.!?])\s+/).filter(Boolean);
+}
+
+/**
+ * Progressive disclosure for a node's design-decision WHY — disclosure ONLY,
+ * never deletion (the narrative data is S4-owned and untouched):
+ *   • summary  ≤ 40 words — leading whole sentences, shown by default. A single
+ *     sentence longer than the budget is cut at a word boundary and marked with
+ *     an ellipsis (two roles have 42w/46w openers; the fold keeps them whole).
+ *   • fold     ≤ 120 words — whole-sentence excerpt behind the optional fold.
+ *   • full      the COMPLETE original text, byte-identical. When the fold
+ *     excerpts, the renderer nests a "full design story" disclosure inside the
+ *     fold — a user decision's WHY is never lost, only progressively disclosed.
+ */
+export function whyFoldFor(paragraphs) {
+  const paras = Array.isArray(paragraphs) ? paragraphs : [];
+  const full = paras.join(' ').trim();
+  const fullWords = countWords(full);
+  if (fullWords === 0) {
+    return { summary: '', fold: '', full: '', excerpted: false, summaryWords: 0, foldWords: 0, fullWords: 0 };
+  }
+  const sentences = splitSentences(full);
+
+  // summary: greedy whole sentences ≤ WHY_SUMMARY_WORDS
+  let summary = '';
+  let summaryWords = 0;
+  for (const s of sentences) {
+    const w = countWords(s);
+    if (summary && summaryWords + w > WHY_SUMMARY_WORDS) break;
+    if (!summary && w > WHY_SUMMARY_WORDS) {
+      // single opener longer than the budget: word-boundary cut, marked, never silent
+      const words = s.split(/\s+/).slice(0, WHY_SUMMARY_WORDS).join(' ');
+      summary = words + '…';
+      summaryWords = WHY_SUMMARY_WORDS;
+      break;
+    }
+    summary = summary ? summary + ' ' + s : s;
+    summaryWords += w;
+  }
+
+  // fold: greedy whole sentences ≤ WHY_FOLD_WORDS (short WHYs fold == full)
+  let fold = '';
+  let foldWords = 0;
+  for (const s of sentences) {
+    const w = countWords(s);
+    if (fold && foldWords + w > WHY_FOLD_WORDS) break;
+    fold = fold ? fold + ' ' + s : s;
+    foldWords += w;
+  }
+  if (!fold) { fold = sentences[0]; foldWords = countWords(sentences[0]); }
+
+  return {
+    summary,
+    fold,
+    full,
+    excerpted: foldWords < fullWords,
+    summaryWords,
+    foldWords,
+    fullWords,
+  };
+}
+
 /* ============================================================================
  * 4. Browser controller
  * ========================================================================== */
@@ -475,6 +669,7 @@ export function createTreeInspector(opts = {}) {
   const _v = new THREE.Vector3();
   const _v2 = new THREE.Vector3();
   const _right = new THREE.Vector3();
+  const _up = new THREE.Vector3();
   const _prevCamPos = new THREE.Vector3();
   const _box3 = new THREE.Box3();
   const _sz = new THREE.Vector3();
@@ -500,12 +695,14 @@ export function createTreeInspector(opts = {}) {
   let scenHandle = null;
   let live = { value: -1, label: 'CY', title: '', playing: false, speed: 2 };
   let liveQueued = -1;
+  let lastWhy = { summaryWords: 0, foldWords: 0, fullWords: 0, excerpted: false };
   let unsub = null;
   let disposed = false;
   let raf = 0;
   let lastT = 0;
   let debugOn = false;
   const dbg = { focus: null, card: null, overlap: null };
+  let focusDegenerate = false; // R2: a corner crossed the near plane — skip bias consumers
   let mobileMq = null;
 
   /* ---- world geometry (mirrors stager._nodeWorldPos read-only, cached) ---- */
@@ -612,19 +809,20 @@ export function createTreeInspector(opts = {}) {
   const _posePos = new THREE.Vector3();
   const _poseTgt = new THREE.Vector3();
 
-  /** Project the node's world AABB through a pose (no camera mutation). */
-  function rectThroughPose(n, pos, tgt, fov) {
-    const box = worldBoxFor(n);
-    predCam.position.copy(pos);
-    predCam.up.set(0, 1, 0);
-    predCam.lookAt(tgt);
-    predCam.fov = fov;
-    predCam.aspect = viewport().w / Math.max(1, viewport().h);
-    predCam.near = 0.01;
-    predCam.far = 4000;
-    predCam.updateProjectionMatrix();
-    predCam.updateMatrixWorld();
+  /**
+   * R2 (spec §10.2): project a world AABB through a camera with near-plane
+   * clamping. A corner crossing the near plane explodes in NDC — the R1
+   * 1600×1000 run measured garbage focus rects up to 97× the free column, and
+   * every bias consumer (side swap, tier-2 nudge) compounded it. Corners are
+   * clamped to view-space z ≤ −NEAR_FLOOR and the frame is flagged degenerate;
+   * bias consumers refuse to act on degenerate frames.
+   */
+  const _vc = new THREE.Vector3();
+  function projectBoxRect(box, cam, vw, vh) {
+    const tan = Math.tan(((cam.fov / 2) * Math.PI) / 180);
+    const aspect = cam.aspect || (vw / Math.max(1, vh));
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    let degenerate = false;
     let i = 0;
     for (let sx = -1; sx <= 1; sx += 2) {
       for (let sy = -1; sy <= 1; sy += 2) {
@@ -635,54 +833,91 @@ export function createTreeInspector(opts = {}) {
             box.center.y + sy * box.half.y,
             box.center.z + sz * box.half.z,
           );
-          c.project(predCam);
-          if (c.x < minX) minX = c.x;
-          if (c.x > maxX) maxX = c.x;
-          if (c.y < minY) minY = c.y;
-          if (c.y > maxY) maxY = c.y;
+          _vc.copy(c).applyMatrix4(cam.matrixWorldInverse);
+          if (_vc.z > -NEAR_FLOOR) degenerate = true;
+          const z = Math.min(_vc.z, -NEAR_FLOOR);
+          const ndcX = (_vc.x / -z) / (tan * aspect);
+          const ndcY = (_vc.y / -z) / tan;
+          const px = (ndcX * 0.5 + 0.5) * vw;
+          const py = (-ndcY * 0.5 + 0.5) * vh;
+          if (px < minX) minX = px;
+          if (px > maxX) maxX = px;
+          if (py < minY) minY = py;
+          if (py > maxY) maxY = py;
         }
       }
     }
-    const vw = viewport().w, vh = viewport().h;
     return {
-      x: (minX * 0.5 + 0.5) * vw,
-      y: (-maxY * 0.5 + 0.5) * vh,
-      w: (maxX - minX) * 0.5 * vw,
-      h: (maxY - minY) * 0.5 * vh,
+      rect: { x: minX, y: minY, w: maxX - minX, h: maxY - minY },
+      degenerate,
     };
   }
 
-  /** Predicted settled focus rect + pose (drill decisions use THIS — spec §4.2).
-   *  When the projected focus is wider than the space left after reserving
-   *  the card rail, pull the camera back proportionally so the die fits —
-   *  lateral bias alone cannot prevent overlap of a full-width root die.
+  /** Project the node's world AABB through a pose (no camera mutation). */
+  function rectThroughPose(n, pos, tgt, fov) {
+    const box = worldBoxFor(n);
+    predCam.position.copy(pos);
+    predCam.up.set(0, 1, 0);
+    predCam.lookAt(tgt);
+    predCam.fov = fov;
+    predCam.aspect = viewport().w / Math.max(1, viewport().h);
+    predCam.updateProjectionMatrix();
+    predCam.updateMatrixWorld();
+    const vp = viewport();
+    return projectBoxRect(box, predCam, vp.w, vp.h);
+  }
+
+  /**
+   * Predicted settled focus rect + pose (drill decisions use THIS — spec §4.2/§10.2).
+   *
+   * R2 composed fit: spanShare (focus vs the rail-free column) must land in
+   * [MIN_SPAN, MAX_SPAN] — too big pulls back, too small flies closer (never
+   * nearer than 1.35× the box's max half-extent). This is the "purposeful
+   * share" fix for the R1 depth-1/3 "floats tiny in large empty space" defect
+   * (spans were 17% / 21%). The authored hint distance is the base; two
+   * refinement iterations converge (perspective makes screen size mildly
+   * non-linear with dist for large boxes).
    */
   function predictSettled(n) {
     const meta = entryPoseFor(n, _posePos, _poseTgt);
     if (!meta) return null;
-    let rect = rectThroughPose(n, _posePos, _poseTgt, meta.fov);
-
-    // If the focus extends wider than the available column (viewport minus
-    // card rail), pull the camera back to make room. This is the framing
-    // fallback from spec §1.1 — until S7 lands, the keeper owns this nudge.
     const vp = viewport();
-    const availW = vp.w - cardW - 2 * SIDE_MARGIN;
-    if (rect.w > availW) {
-      const factor = Math.min(3.0, rect.w / availW); // cap at 3× pullback
-      const newDist = meta.dist * factor;
-      const dir = (n.hint || (manifest.roles[n.role] && manifest.roles[n.role].hint) || {}).dir || [0.2, 0.5, 1];
-      const dl = Math.hypot(dir[0], dir[1], dir[2]) || 1;
-      const world = nodeWorldPos(n, _v);
+    const sideGuess = sheetMode ? 'sheet' : (side || 'right');
+    let out = rectThroughPose(n, _posePos, _poseTgt, meta.fov);
+    let rect = out.rect;
+    if (sheetMode) {
+      return { rect, pos: _posePos.clone(), tgt: _poseTgt.clone(), fov: meta.fov, dist: meta.dist, degenerate: out.degenerate };
+    }
+
+    const box = worldBoxFor(n);
+    const r = Math.max(box.half.x, box.half.y, box.half.z) || 1;
+    const hint = n.hint || (manifest.roles[n.role] && manifest.roles[n.role].hint) || {};
+    const dir = hint.dir || [0.2, 0.5, 1];
+    const dl = Math.hypot(dir[0], dir[1], dir[2]) || 1;
+    const world = nodeWorldPos(n, _v);
+    let dist = meta.dist;
+
+    for (let it = 0; it < FIT_ITERATIONS; it++) {
+      const m = focusFrameMetrics(rect, vp, cardW, sideGuess);
+      if (!m.tooSmall && !m.tooBig) break;
+      const f = fitSpanScale(m.spanShare);
+      if (f === 1) break;
+      let nd = dist * f;
+      nd = Math.max(nd, r * ZOOM_IN_FLOOR);         // never fly inside the object
+      nd = Math.min(nd, meta.dist * MAX_PULLBACK);  // sanity cap (vs authored)
+      if (Math.abs(nd - dist) < dist * 0.005) break;
+      dist = nd;
       _posePos.set(
-        world.x + (dir[0] / dl) * newDist,
-        world.y + (dir[1] / dl) * newDist,
-        world.z + (dir[2] / dl) * newDist,
+        world.x + (dir[0] / dl) * dist,
+        world.y + (dir[1] / dl) * dist,
+        world.z + (dir[2] / dl) * dist,
       );
       _poseTgt.copy(world);
-      meta.dist = newDist;
-      rect = rectThroughPose(n, _posePos, _poseTgt, meta.fov);
+      out = rectThroughPose(n, _posePos, _poseTgt, meta.fov);
+      rect = out.rect;
     }
-    return { rect, pos: _posePos.clone(), tgt: _poseTgt.clone(), fov: meta.fov, dist: meta.dist };
+    meta.dist = dist;
+    return { rect, pos: _posePos.clone(), tgt: _poseTgt.clone(), fov: meta.fov, dist, degenerate: out.degenerate };
   }
 
   function viewport() {
@@ -707,56 +942,78 @@ export function createTreeInspector(opts = {}) {
   }
   const rail = { w: CARD_W + SIDE_MARGIN, h: 0 };
 
+  /**
+   * R2 composed bias (spec §10.2): land the focus centroid at the rail-free
+   * column centroid — never at the card-adjacent edge (the R1 defect: the
+   * excess-only shift landed depth-0/2 focus rects at the column's right edge
+   * and spilled them off-screen). Runs for every drill (a consistent composed
+   * position is part of "same place every drill"), as a gentle post-flight
+   * nudge: the stager's own flight is NEVER fought mid-air (the R1 1600×1000
+   * run showed two concurrent flight systems compounding into degenerate
+   * poses). Reduced motion: instant.
+   *
+   * @returns {{px:number, rect:object}|null} the composed rect (for overlap
+   *   prediction), or null when no bias applies.
+   */
   function applyBias(settled, dockSide) {
-    if (framingBiasOwner || !director || !camera) return;
-    if (director.mode === 'free') return; // never fight the user's orbit
-    const pose = settled;
+    if (framingBiasOwner || !director || !camera || sheetMode) return null;
+    if (director.mode === 'free') return null; // never fight the user's orbit
+    if (settled.degenerate) return null;
     const vp = viewport();
+    const col = focusFreeColumn(vp, cardW, dockSide);
+    const px = centroidBiasPx(settled.rect, col);
+    const py = centroidBiasYPx(settled.rect, col);
+    if (px === 0 && py === 0) return null;
+    const clampedPx = Math.max(-vp.w * 0.5, Math.min(vp.w * 0.5, px));
+    const clampedPy = Math.max(-vp.h * 0.5, Math.min(vp.h * 0.5, py));
 
-    // Compute the card dock rect at the (unbiased) predicted focus rect,
-    // then measure the screen-space overlap that needs correcting.
-    const cardR = dockRect(dockSide, vp, pose.rect, { w: cardW, h: cardH });
-    let excessPx;
-    if (dockSide === 'right') {
-      // focus right edge extends past card left edge → shift focus further left
-      excessPx = pose.rect.x + pose.rect.w - cardR.x + SIDE_MARGIN;
-    } else {
-      // focus left edge extends past card right edge → shift focus further right
-      excessPx = cardR.x + cardR.w - pose.rect.x + SIDE_MARGIN;
-    }
-    // Clamp: never shift by more than half the viewport (prevents degenerate poses)
-    excessPx = Math.min(vp.w * 0.5, excessPx);
-    if (excessPx <= 0) return; // already fits — no bias needed
+    // Screen px → world units at the predicted depth (exact lens formula:
+    // visibleWidth = 2·tan(fov/2)·aspect·dist; visibleHeight drops the aspect).
+    const t = Math.tan(((settled.fov / 2) * Math.PI) / 180);
+    const aspect = vp.w / Math.max(1, vp.h);
+    const dist = settled.dist;
+    const shiftX = (2 * Math.abs(clampedPx) / vp.w) * t * aspect * dist;
+    const shiftY = (2 * Math.abs(clampedPy) / vp.h) * t * dist;
 
-    // Convert the required SCREEN-space shift to world-space. The
-    // lens formula is (2*screenPx/vpW) · tan(fov/2) · aspect · dist
-    // because visibleWidth = 2·tan·aspect·dist, so worldShift / visibleWidth
-    // · vpW = screenPx requires the 2×.
-    const t = Math.tan(((pose.fov / 2) * Math.PI) / 180);
-    const aspect = vp.w / vp.h;
-    const shift = (2 * excessPx / vp.w) * t * aspect * pose.dist;
-
-    // camera right vector at the predicted pose
-    predCam.position.copy(pose.pos);
+    // camera right vector at the predicted pose. Axis conventions differ
+    // because screen y is flipped vs NDC y: translating camera AND target by
+    // +right moves every projection LEFT (−px), but by +up it moves every
+    // projection DOWN (+py — larger rect y). So +px needs −right, while +py
+    // needs +up.
+    predCam.position.copy(settled.pos);
     predCam.up.set(0, 1, 0);
-    predCam.lookAt(pose.tgt);
+    predCam.lookAt(settled.tgt);
     predCam.updateMatrixWorld();
     _right.setFromMatrixColumn(predCam.matrixWorld, 0);
-    // translating camera AND target by +right moves every projection LEFT by
-    // the same screen offset (rotation untouched). Right rail → focus must
-    // move left → +right; left rail → −right.
-    const sign = dockSide === 'right' ? 1 : -1;
-    _v.copy(pose.pos).addScaledVector(_right, sign * shift);
-    _v2.copy(pose.tgt).addScaledVector(_right, sign * shift);
-    // ONE seamless flight to the adaptively-biased pose. Mid-flight (a stager
-    // drill) this supersedes the stager's flight within its first frame;
-    // from rest (setFocusPath clicks) it reads as a gentle settle nudge.
-    const duration = reducedMotion ? 0 : (camSpeed > SPEED_THRESHOLD ? DRILL_FLIGHT_MS : 450);
-    director.flyTo({
-      position: [_v.x, _v.y, _v.z],
-      target: [_v2.x, _v2.y, _v2.z],
-      fov: pose.fov,
-    }, { duration: duration / 1000 });
+    // PAN ALONG THE CAMERA AXES, not world axes: world-up has a component
+    // along the pitched-down view axis, so a world-up "pan" is secretly a
+    // dolly (the camera nears the die, everything projects larger and the
+    // composed rect overshoots the column). Camera-up ⊥ view axis = pure
+    // screen-space pan; projected size is preserved exactly.
+    _up.setFromMatrixColumn(predCam.matrixWorld, 1);
+    const signX = clampedPx >= 0 ? -1 : 1;
+    const signY = clampedPy >= 0 ? 1 : -1;
+    _v.copy(settled.pos).addScaledVector(_right, signX * shiftX).addScaledVector(_up, signY * shiftY);
+    _v2.copy(settled.tgt).addScaledVector(_right, signX * shiftX).addScaledVector(_up, signY * shiftY);
+
+    const duration = reducedMotion ? 0 : 450;
+    const at = reducedMotion ? REDUCED_FLIGHT_MS + 60 : DRILL_FLIGHT_MS + 60;
+    const myGen = gen;
+    setTimeout(() => {
+      if (disposed || myGen !== gen) return; // a newer drill owns the choreography
+      if (director.mode === 'free') return;
+      try {
+        director.flyTo({
+          position: [_v.x, _v.y, _v.z],
+          target: [_v2.x, _v2.y, _v2.z],
+          fov: settled.fov,
+        }, { duration: duration / 1000 });
+      } catch (_) { /* non-fatal */ }
+    }, at);
+    return {
+      px: clampedPx, py: clampedPy,
+      rect: { ...settled.rect, x: settled.rect.x + clampedPx, y: settled.rect.y + clampedPy },
+    };
   }
 
   /**
@@ -769,6 +1026,9 @@ export function createTreeInspector(opts = {}) {
   function applyReactiveBias(f, dockSide) {
     if (framingBiasOwner || !director || !camera || !controls) return;
     if (director.mode === 'free') return;
+    if (focusDegenerate) return; // R2: never act on a garbage projection
+    const m = focusFrameMetrics(f, viewport(), cardW, dockSide);
+    if (m.spanShare > 3) return; // belt over the degenerate flag
     const curTgt = controls.target;
     if (!curTgt) return;
     const vp = viewport();
@@ -821,9 +1081,32 @@ export function createTreeInspector(opts = {}) {
       `${x.era ? `<i>${escapeHTML(x.era)}</i>` : ''}</span>`).join('');
     const trades = m.tradeoffs.map((t) =>
       `<span class="iv2-chip iv2-chip--trade">${escapeHTML(t)}</span>`).join('');
-    const why = m.why.length > 0
-      ? m.why.map((p) => `<p>${escapeHTML(p)}</p>`).join('')
-      : '<span class="iv2-pending">narrative in progress</span>';
+    // R2 (spec §10.3): WHY behind progressive disclosure — ≤40w summary by
+    // default, ≤120w optional fold, nested full-story disclosure when the fold
+    // excerpts. The complete text is never lost; the data files are untouched.
+    const fold = whyFoldFor(m.why);
+    lastWhy = {
+      summaryWords: fold.summaryWords,
+      foldWords: fold.foldWords,
+      fullWords: fold.fullWords,
+      excerpted: fold.excerpted,
+    };
+    let why;
+    if (fold.fullWords === 0) {
+      why = '<span class="iv2-pending">narrative in progress</span>';
+    } else {
+      why = `<p class="iv2-why-summary">${escapeHTML(fold.summary)}</p>` +
+        `<details class="iv2-why-fold">` +
+        `<summary>Why it&rsquo;s built this way</summary>` +
+        `<p class="iv2-why-foldtext">${escapeHTML(fold.fold)}</p>` +
+        (fold.excerpted
+          ? `<details class="iv2-why-full">` +
+            `<summary>full design story (${fold.fullWords} words)</summary>` +
+            m.why.map((p) => `<p>${escapeHTML(p)}</p>`).join('') +
+            `</details>`
+          : '') +
+        `</details>`;
+    }
     const facts = m.facts.map((f) => `<li>${escapeHTML(f)}</li>`).join('');
     const scenBtns = m.scenarios.map((s) =>
       `<button class="iv2-scen" type="button" data-scen="${escapeHTML(s.id)}">` +
@@ -917,8 +1200,9 @@ export function createTreeInspector(opts = {}) {
     }
     cardW = Math.min(CARD_W, viewport().w - 2 * SIDE_MARGIN);
     card.style.width = cardW + 'px';
-    // measure content height with the max-height clamp applied by CSS
-    cardH = Math.min(card.scrollHeight + 2, viewport().h - SAFE_TOP - SAFE_BOTTOM);
+    // measure content height with the max-height clamp applied by CSS; the
+    // clip stays inside the safe column (R2 §10.1) — scroll happens INSIDE.
+    cardH = clampCardHeight(card.scrollHeight + 2, viewport());
   }
 
   function runScenarioById(id, btn) {
@@ -1029,7 +1313,14 @@ export function createTreeInspector(opts = {}) {
         el.classList.toggle('iv2--right', side === 'right');
       }
       pref = { side: null, since: 0 };
-      if (needsBias) applyBias(settled, side);
+      // R2: compose the focus to the rail-free centroid on every drill
+      // (consistent placement); the predicted overlap uses the COMPOSED rect.
+      const composed = applyBias(settled, side);
+      if (composed) {
+        predictedOverlap = overlapFraction(
+          dockRect(side, vp, composed.rect, { w: cardW, h: cardH }), composed.rect,
+        );
+      }
     }
 
     node = n;
@@ -1057,36 +1348,14 @@ export function createTreeInspector(opts = {}) {
   function projectFocusRect() {
     if (!camera || !node) return null;
     const box = worldBoxFor(node);
-    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    let i = 0;
-    for (let sx = -1; sx <= 1; sx += 2) {
-      for (let sy = -1; sy <= 1; sy += 2) {
-        for (let sz = -1; sz <= 1; sz += 2) {
-          const c = corners[i++];
-          c.set(
-            box.center.x + sx * box.half.x,
-            box.center.y + sy * box.half.y,
-            box.center.z + sz * box.half.z,
-          );
-          c.project(camera);
-          if (c.x < minX) minX = c.x;
-          if (c.x > maxX) maxX = c.x;
-          if (c.y < minY) minY = c.y;
-          if (c.y > maxY) maxY = c.y;
-        }
-      }
-    }
     const vp = viewport();
-    return {
-      x: (minX * 0.5 + 0.5) * vp.w,
-      y: (-maxY * 0.5 + 0.5) * vp.h,
-      w: (maxX - minX) * 0.5 * vp.w,
-      h: (maxY - minY) * 0.5 * vp.h,
-    };
+    const out = projectBoxRect(box, camera, vp.w, vp.h);
+    focusDegenerate = out.degenerate;
+    return out.rect;
   }
 
   function updateConnector() {
-    if (phase !== 'visible' || sheetMode || camSpeed > SPEED_THRESHOLD || !node) {
+    if (phase !== 'visible' || sheetMode || focusDegenerate || camSpeed > SPEED_THRESHOLD || !node) {
       svg.style.display = 'none';
       return;
     }
@@ -1137,7 +1406,7 @@ export function createTreeInspector(opts = {}) {
         el.style.height = Math.max(0, r.h) + 'px';
       }
     };
-    vis(dbg.focus, f, f.w > 0 && phase === 'visible');
+    vis(dbg.focus, f, f.w > 0 && phase === 'visible' && !focusDegenerate);
     vis(dbg.card, c, phase === 'visible' && !sheetMode);
     vis(dbg.overlap, { x: Math.max(c.x, f.x), y: Math.max(c.y, f.y), w: ox, h: oy }, ox > 0 && oy > 0 && phase === 'visible');
   }
@@ -1171,6 +1440,14 @@ export function createTreeInspector(opts = {}) {
     const f = projectFocusRect();
     if (f) {
       focusRect = f;
+      // R2: a garbage (degenerate) projection must not feed the side-swap,
+      // card-follow or tier-2 bias — freeze the last good card position and
+      // hide the connector until the camera recovers a sane frame.
+      if (focusDegenerate) {
+        svg.style.display = 'none';
+        updateDebug();
+        return;
+      }
       // steady-state side re-eval (hysteresis, no swap mid-flight)
       if (!sheetMode && camSpeed <= SPEED_THRESHOLD && now > slideUntil) {
         const vp = viewport();
@@ -1344,12 +1621,34 @@ export function createTreeInspector(opts = {}) {
     /** Live evidence surface (spec §9): everything the rules are measured on. */
     metrics() {
       const ovFrac = overlapFraction(lastRect, focusRect);
+      const vp = viewport();
+      const outer = card.getBoundingClientRect();
+      const cardOuter = { x: outer.left, y: outer.top, w: outer.width, h: outer.height };
+      const bounds = viewportBounds(cardOuter, vp);
+      const frame = sheetMode ? null : focusFrameMetrics(focusRect, vp, cardW, side);
+      const hud = {};
+      for (const [k, sel] of [['status', '.gpu-hud-status'], ['narration', '.gpu-hud-narration'], ['fps', '.gpu-hud-fps']]) {
+        const e = typeof document !== 'undefined' ? document.querySelector(sel) : null;
+        if (e) {
+          const r = e.getBoundingClientRect();
+          const hr = { x: r.left, y: r.top, w: r.width, h: r.height };
+          hud[k] = { rect: hr, gap: +rectGap(cardOuter, hr).toFixed(1), intersects: rectsIntersect(cardOuter, hr) };
+        }
+      }
       return {
         nodeId: node ? node.id : null,
         depth: node ? node.meta.depth : -1,
         side: sheetMode ? 'sheet' : side,
         cardRect: { ...lastRect },
+        cardOuter,
+        bounds,
         focusRect: { ...focusRect },
+        frame: frame && {
+          spanShare: +frame.spanShare.toFixed(3),
+          tooSmall: frame.tooSmall, tooBig: frame.tooBig,
+          insideVp: frame.insideVp, violations: frame.violations,
+        },
+        degenerate: focusDegenerate,
         overlapPct: +(ovFrac * 100).toFixed(2),
         predictedOverlapPct: +(predictedOverlap * 100).toFixed(2),
         connector: {
@@ -1362,6 +1661,14 @@ export function createTreeInspector(opts = {}) {
         snap: snapFrac,
         phase,
         live: { ...live },
+        scroll: {
+          w: card.scrollWidth, clientW: card.clientWidth,
+          h: card.scrollHeight, clientH: card.clientHeight,
+          hOverflow: card.scrollWidth - card.clientWidth,
+          vOverflow: Math.max(0, card.scrollHeight - card.clientHeight),
+        },
+        why: { ...lastWhy },
+        hud,
       };
     },
     update(dt) { /* kept for page-driven parity; the internal rAF owns timing */ },

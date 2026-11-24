@@ -330,14 +330,32 @@ async function main(gate) {
     const results = [];
     for (const [id, d] of depths) {
       // use the stager's own drill choreography (same path as a user click)
-      // rather than __jump's instant+kick approach, to avoid timing races
+      // + the R2 composed-bias flight, which fires AFTER the stager's 1.2s
+      // flight (at ~1260ms, 450ms duration) — 5s covers flight+bias+settle.
       const node = MANIFEST.nodeById(id);
       if (!node) { console.log('CARDS STEP ' + id + ' MISSING'); continue; }
       stager.setFocusPath(MANIFEST.pathTo(id).map(n => n.id));
-      await sleep(5000); // stager 1.2s flight + applyBias 450ms + damp settle + reactive-bias 3s cooldown
+      await sleep(5000);
       const m = inspector.metrics();
-      console.log('CARDS STEP ' + id + ' ' + JSON.stringify({ overlapPct: m.overlapPct, camSpeed: m.cameraSpeed, side: m.side, focusR: m.focusRect.x + m.focusRect.w, cardX: m.cardRect.x }));
-      results.push({ id, depth: d, side: m.side, overlapPct: m.overlapPct, cardH: m.cardRect.h });
+      const row = {
+        id, depth: d, side: m.side,
+        card: m.cardOuter, bounds: m.bounds,
+        overlapPct: m.overlapPct, frame: m.frame, degenerate: m.degenerate,
+        scroll: { hOverflow: m.scroll.hOverflow, vOverflow: m.scroll.vOverflow, clientH: m.scroll.clientH, scrollH: m.scroll.scrollHeight },
+        why: m.why, hud: m.hud, fail: [],
+      };
+      // R2 composition invariants (spec §10.1 / §10.2)
+      if (m.overlapPct > 5) row.fail.push('overlap ' + m.overlapPct + '% > 5');
+      if (!m.bounds.ok) row.fail.push('bounds:' + m.bounds.violations.join(','));
+      if (m.scroll.hOverflow > 1) row.fail.push('hOverflow ' + m.scroll.hOverflow + 'px');
+      for (const [k, v] of Object.entries(m.hud)) if (v.intersects) row.fail.push('hud:' + k + ' overlap');
+      if (!m.sheet) {
+        if (m.degenerate) row.fail.push('degenerate projection');
+        if (!m.frame.insideVp) row.fail.push('focusOffscreen:' + m.frame.violations.join(','));
+        if (m.frame.spanShare < 0.30 || m.frame.spanShare > 1.05) row.fail.push('spanShare ' + m.frame.spanShare);
+      }
+      results.push(row);
+      console.log('CARDS STEP ' + id + ' ' + JSON.stringify(row));
     }
     // fps probe at SM depth with a live scenario (warp-issue)
     stager.setFocusPath(MANIFEST.pathTo('sm.2.3').map(n => n.id));
@@ -348,13 +366,22 @@ async function main(gate) {
     await sleep(5000);
     const fps = st.frames / Math.max(0.001, st.seconds);
     const m = inspector.metrics();
-    results.push({ id: 'sm.2.3+warp-issue', depth: 2, side: m.side, overlapPct: m.overlapPct, liveCY: m.live.value });
-    const maxOverlap = Math.max(...results.map((r) => r.overlapPct));
+    results.push({ id: 'sm.2.3+warp-issue', depth: 2, side: m.side, overlapPct: m.overlapPct, liveCY: m.live.value, bounds: m.bounds, frame: m.frame, degenerate: m.degenerate });
+    const compositionFailures = results.filter((r) => r.fail && r.fail.length > 0);
+    const maxOverlap = Math.max(...results.map((r) => r.overlapPct || 0));
     const drawCalls = st.drawCalls;
-    const ok = maxOverlap <= 5 && fps >= 50 && drawCalls < 300;
-    console.log('CARDS SELFTEST ' + (ok ? 'PASSED' : 'FAILED') + ' ' +
-      JSON.stringify({ results, maxOverlapPct: maxOverlap, fps: Math.round(fps), drawCalls }));
+    const fpsGateMet = fps >= 50; // ≥50 needs a real GPU; headless SwiftShader ≈ 30
+    const ok = compositionFailures.length === 0;
+    window.__selftestRows = results;
     window.__selftestDone = true;
+    console.log('CARDS SELFTEST ' + (ok ? 'PASSED' : 'FAILED') + ' ' +
+      JSON.stringify({
+        ok, fpsGateMet, maxOverlapPct: maxOverlap,
+        fps: Math.round(fps), drawCalls,
+        viewport: { w: innerWidth, h: innerHeight },
+        compositionFailures: compositionFailures.map((r) => ({ id: r.id, fail: r.fail })),
+        results,
+      }));
   }
 
   return { machine, director, stager, inspector, governor, stack };

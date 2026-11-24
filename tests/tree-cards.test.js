@@ -27,6 +27,17 @@ const {
   connectorLegal,
   cardModelFor,
   instanceLabel,
+  // R2 — absolute viewport bounds + composed framing + WHY budget
+  viewportBounds,
+  clampCardHeight,
+  focusFreeColumn,
+  focusFrameMetrics,
+  fitSpanScale,
+  centroidBiasPx,
+  centroidBiasYPx,
+  whyFoldFor,
+  rectsIntersect,
+  rectGap,
 } = await import('../engine/tree/inspector.js');
 const { MANIFEST } = await import('../engine/tree/manifest.js');
 const { NARRATIVE } = await import('../engine/data/tree-narrative.js');
@@ -311,5 +322,240 @@ describe('instanceLabel (dotted id → human instance)', () => {
     assert.equal(instanceLabel('sm.2.3.sched.0'), 'SM 2.3 · sched 0');
     assert.equal(instanceLabel('hbm.2.dies'), 'HBM 2 · dies');
     assert.equal(instanceLabel('l2.3.line'), 'L2 3 · line');
+  });
+});
+
+/* ================================================= R2: absolute viewport bounds */
+
+describe('viewportBounds (R2: the absolute 16px invariant, not relative overlap)', () => {
+  const V1280 = { w: 1280, h: 800 };
+  const V1600 = { w: 1600, h: 1000 };
+
+  test('the live-measured 1280x800 card bbox [924,72 → 1264,744] passes with zero violations', () => {
+    const r = viewportBounds({ x: 924, y: 72, w: 340, h: 672 }, V1280);
+    assert.equal(r.ok, true);
+    assert.deepEqual(r.violations, []);
+  });
+  test('the live-measured 1600x1000 card bbox [1244,72 → 1584,944] passes with zero violations', () => {
+    const r = viewportBounds({ x: 1244, y: 72, w: 340, h: 872 }, V1600);
+    assert.equal(r.ok, true);
+  });
+  test('each edge violation is reported by name (16px invariant, exact boundary is legal)', () => {
+    assert.equal(viewportBounds({ x: 15, y: 72, w: 340, h: 672 }, V1280).violations[0], 'left');
+    assert.equal(viewportBounds({ x: 925, y: 72, w: 340, h: 672 }, V1280).violations[0], 'right'); // right 1265 > 1264
+    assert.equal(viewportBounds({ x: 924, y: 15, w: 340, h: 672 }, V1280).violations[0], 'top');
+    assert.equal(viewportBounds({ x: 924, y: 72, w: 340, h: 713 }, V1280).violations[0], 'bottom'); // bottom 785 > 784
+  });
+  test('dockRect satisfies the bounds at BOTH sizes for the measured per-depth card heights (1280: 672, 1600: 872)', () => {
+    for (const [V, h] of [[V1280, 672], [V1600, 872]]) {
+      for (const side of ['left', 'right']) {
+        for (const focus of [
+          { x: 200, y: 300, w: 300, h: 200 },   // centered focus
+          { x: 0, y: 0, w: 1280, h: 800 },       // full-viewport focus (worst case)
+          { x: -50, y: 790, w: 100, h: 100 },    // degenerate/off-screen focus
+        ]) {
+          const r = dockRect(side, V, focus, { w: 340, h });
+          const b = viewportBounds(r, V);
+          assert.equal(b.ok, true, `${side} ${V.w}x${V.h} ${JSON.stringify(focus)} → ${JSON.stringify(r)} ${b.violations}`);
+        }
+      }
+    }
+  });
+  test('clampCardHeight: real pre-fold scrollHeight (1503px) clamps into the safe column — scroll attainable, bounds intact', () => {
+    assert.equal(clampCardHeight(1503, V1280), 672);
+    assert.equal(clampCardHeight(1503, V1600), 872);
+    assert.equal(clampCardHeight(100, V1280), 100);
+    assert.equal(clampCardHeight(0, V1280), 0);
+    assert.equal(clampCardHeight(99999, V1280), 672);
+    // the clamp is exactly what keeps the clip area inside the 16px bounds
+    const clamped = dockRect('right', V1280, { x: 400, y: 780, w: 300, h: 10 }, { w: 340, h: clampCardHeight(1503, V1280) });
+    assert.equal(viewportBounds(clamped, V1280).ok, true);
+  });
+});
+
+describe('focusFreeColumn (R2: the rail-free safe column, per dock side)', () => {
+  test('right dock: [16, cardLeft-16]; left dock: [cardRight+16, vw-16]; same width both sides', () => {
+    const V = { w: 1280, h: 800 };
+    const rcol = focusFreeColumn(V, 340, 'right');
+    assert.equal(rcol.x, 16);
+    assert.equal(rcol.x + rcol.w, 924 - 16);          // card left edge − 16px gap
+    assert.equal(rcol.y, 72);
+    assert.equal(rcol.y + rcol.h, 800 - 56);
+    const lcol = focusFreeColumn(V, 340, 'left');
+    assert.equal(lcol.x, 356 + 16);                    // card right edge + 16px gap
+    assert.equal(lcol.x + lcol.w, 1280 - 16);
+    assert.equal(lcol.w, rcol.w);
+  });
+});
+
+describe('focusFrameMetrics (R2: purposeful share — no tiny-in-empty-space, no off-screen)', () => {
+  const V = { w: 1280, h: 800 };
+  test('depth-1 R1 baseline (153px GPC in an 892px column) is flagged too-small', () => {
+    const m = focusFrameMetrics({ x: 519, y: 264, w: 153, h: 114 }, V, 340, 'right');
+    assert.ok(m.spanShare < 0.35, `span ${m.spanShare}`);
+    assert.equal(m.tooSmall, true);
+    assert.equal(m.tooBig, false);
+  });
+  test('depth-0 R1 baseline spilling off the left edge (x=-12.6) is an inside-viewport violation', () => {
+    const m = focusFrameMetrics({ x: -12.6, y: 167, w: 931, h: 628 }, V, 340, 'right');
+    assert.equal(m.insideVp, false);
+    assert.ok(m.violations.includes('left'));
+  });
+  test('a fitted, centered rect passes: span in [0.35,1], inside viewport, no violations', () => {
+    const col = focusFreeColumn(V, 340, 'right');
+    const w = 0.6 * col.w, h = 0.5 * col.h;
+    const m = focusFrameMetrics(
+      { x: col.x + (col.w - w) / 2, y: col.y + (col.h - h) / 2, w, h },
+      V, 340, 'right',
+    );
+    assert.equal(m.insideVp, true);
+    assert.deepEqual(m.violations, []);
+    assert.ok(m.spanShare >= 0.35 && m.spanShare <= 1.0, `span ${m.spanShare}`);
+    assert.equal(m.tooSmall, false);
+    assert.equal(m.tooBig, false);
+  });
+});
+
+describe('fitSpanScale (R2: fitting, not just pullback)', () => {
+  test('oversized focus (span 1.17) → pull back by the span ratio', () => {
+    assert.ok(Math.abs(fitSpanScale(1.17) - 1.17) < 1e-9);
+  });
+  test('tiny focus (span 0.17, the R1 GPC baseline) → fly closer: scale < 1', () => {
+    assert.ok(Math.abs(fitSpanScale(0.17) - 0.17 / 0.35) < 1e-9);
+    assert.ok(fitSpanScale(0.17) < 1);
+  });
+  test('in-range span leaves the authored hint distance untouched (boundaries inclusive)', () => {
+    assert.equal(fitSpanScale(0.5), 1);
+    assert.equal(fitSpanScale(0.35), 1);
+    assert.equal(fitSpanScale(1.0), 1);
+  });
+});
+
+describe('centroidBiasPx (R2: compose to the rail-free centroid, not the card edge)', () => {
+  const V = { w: 1280, h: 800 };
+  test('R1-style edge landing (focus at column edge, x=-14) shifts to the column centroid', () => {
+    const col = focusFreeColumn(V, 340, 'right');
+    const focus = { x: -14, y: 300, w: 892, h: 400 };   // post-fit width, spilling left
+    const px = centroidBiasPx(focus, col);
+    const cx = focus.x + focus.w / 2;
+    assert.ok(Math.abs((cx + px) - (col.x + col.w / 2)) < 1e-9, 'shift lands the centroid');
+    assert.equal(focus.x + px, 16, 'left edge lands exactly at the column margin');
+  });
+  test('dead-zone: already centered AND inside the column → 0 (no needless camera motion)', () => {
+    const col = focusFreeColumn(V, 340, 'right');
+    const focus = { x: col.x + col.w / 2 - 150, y: 300, w: 300, h: 200 }; // cx == col cx
+    assert.equal(centroidBiasPx(focus, col), 0);
+  });
+  test('dead-zone does NOT apply when the focus is outside the column (violations must still be corrected)', () => {
+    const col = focusFreeColumn(V, 340, 'right');
+    const focus = { x: 0, y: 300, w: 880, h: 400 };      // cx=440, d=+22 <24 BUT x<col.x
+    const px = centroidBiasPx(focus, col);
+    assert.equal(px, 22, 'small but out-of-column → still composed');
+  });
+  test('sign: focus left of center → positive px (projection moves right)', () => {
+    const col = focusFreeColumn(V, 340, 'right');
+    const focus = { x: 100, y: 300, w: 200, h: 200 };
+    assert.ok(centroidBiasPx(focus, col) > 0);
+  });
+});
+
+describe('centroidBiasYPx (R2: vertical compose into the column — fixes low-placed nodes)', () => {
+  const V = { w: 1280, h: 800 };
+  test('R1 depth-1 spill (cy 543 in a [72,744] column) → negative px (move projection up)', () => {
+    const col = focusFreeColumn(V, 340, 'right');   // y 72, h 672, center 408
+    const focus = { x: 25, y: 259, w: 851, h: 567 }; // cy 542.5, bottom 826 > 800
+    const py = centroidBiasYPx(focus, col);
+    assert.ok(py < 0, `py ${py}`);
+    assert.ok(Math.abs((focus.y + focus.h / 2 + py) - (col.y + col.h / 2)) < 1e-9);
+  });
+  test('dead-zone: already centered in the column → 0', () => {
+    const col = focusFreeColumn(V, 340, 'right');
+    const focus = { x: 100, y: col.y + col.h / 2 - 100, w: 200, h: 200 }; // cy == col cy
+    assert.equal(centroidBiasYPx(focus, col), 0);
+  });
+  test('sign: focus below center → negative (move up)', () => {
+    const col = focusFreeColumn(V, 340, 'right');
+    const focus = { x: 100, y: 600, w: 200, h: 100 }; // cy 650 > 408
+    assert.ok(centroidBiasYPx(focus, col) < 0);
+  });
+});
+
+/* ==================================================== R2: WHY text budget */
+
+describe('whyFoldFor (R2: audit budgets — disclosure only, never deletion)', () => {
+  test('SM 230w story: summary ≤ 40w, fold ≤ 120w, full preserved verbatim, excerpt flagged', () => {
+    const m = cardModelFor(MANIFEST.nodeById('sm.2.3'), { manifest: MANIFEST, narr: NARRATIVE, scenarios: SCENARIOS });
+    const f = whyFoldFor(m.why);
+    assert.ok(f.summaryWords <= 40, `summary ${f.summaryWords}`);
+    assert.ok(f.foldWords <= 120, `fold ${f.foldWords}`);
+    assert.ok(f.fullWords > f.foldWords, '230w story is excerpted in the fold');
+    assert.equal(f.excerpted, true);
+    assert.equal(f.full, m.why.join(' '), 'full text byte-identical — nothing lost');
+  });
+  test('short WHY (≤120w) is not excerpted: fold == full, no nested level needed', () => {
+    const f = whyFoldFor(['Latency hiding beats caches.', 'Occupancy is the mechanism.']);
+    assert.equal(f.excerpted, false);
+    assert.equal(f.fold, f.full);
+    assert.ok(f.summaryWords <= 40);
+  });
+  test('summary is the leading sentence(s), ends at a sentence boundary (or a marked word-cut)', () => {
+    const f = whyFoldFor(['One two three four five. Six seven.', 'Rest of the story here.']);
+    // only 12w total → greedy summary consumes everything and equals the full text
+    assert.equal(f.summary, f.full);
+    assert.equal(f.summary, 'One two three four five. Six seven. Rest of the story here.');
+    assert.ok(/[.!?…]$/.test(f.summary.trim()));
+  });
+  test('single sentence over 40w: word-boundary cut with ellipsis — the fold still carries it whole', () => {
+    const long = Array.from({ length: 46 }, (_, i) => `w${i}`).join(' ') + '.';
+    const f = whyFoldFor([long]);
+    assert.ok(f.summaryWords <= 40);
+    assert.ok(f.summary.endsWith('…'), 'cut is marked');
+    assert.equal(f.fold, long, 'the fold keeps the complete sentence');
+  });
+  test('empty WHY → empty model (renderer shows the pending badge, never blank)', () => {
+    const f = whyFoldFor([]);
+    assert.equal(f.summary, '');
+    assert.equal(f.fold, '');
+    assert.equal(f.fullWords, 0);
+    assert.equal(f.excerpted, false);
+  });
+  test('every real role: full === original text, fold ≤ 120w, summary ≤ 40w — data untouched', () => {
+    for (const role of Object.keys(NARRATIVE)) {
+      const why = NARRATIVE[role].why;
+      if (!Array.isArray(why)) continue;
+      const f = whyFoldFor(why);
+      assert.equal(f.full, why.join(' '), `${role}: full text preserved`);
+      assert.ok(f.foldWords <= 120, `${role}: fold ${f.foldWords}`);
+      assert.ok(f.summaryWords <= 40, `${role}: summary ${f.summaryWords}`);
+    }
+  });
+});
+
+/* ============================================== R2: HUD collision margins */
+
+describe('HUD collision margins (R2: status chip / narration / fps)', () => {
+  test('live-measured 1280x800 card bbox clears all three HUD rects by ≥ 4px', () => {
+    const card = { x: 924, y: 72, w: 340, h: 672 };
+    const hud = {
+      status: { x: 963.5, y: 16, w: 300.5, h: 30.4 },
+      narration: { x: 473.3, y: 739, w: 333.4, h: 43 },
+      fps: { x: 1149.5, y: 751.5, w: 114.5, h: 30.5 },
+    };
+    for (const [k, r] of Object.entries(hud)) {
+      assert.equal(rectsIntersect(card, r), false, `${k} intersects the card`);
+      assert.ok(rectGap(card, r) >= 4, `${k} gap ${rectGap(card, r)} < 4px`);
+    }
+  });
+  test('live-measured 1600x1000 card bbox clears all three HUD rects by ≥ 4px', () => {
+    const card = { x: 1244, y: 72, w: 340, h: 872 };
+    const hud = {
+      status: { x: 1380, y: 16, w: 204, h: 30.4 },
+      narration: { x: 697.3, y: 939, w: 205.4, h: 43 },
+      fps: { x: 1466.3, y: 951.5, w: 117.7, h: 30.5 },
+    };
+    for (const [k, r] of Object.entries(hud)) {
+      assert.equal(rectsIntersect(card, r), false, `${k} intersects the card`);
+      assert.ok(rectGap(card, r) >= 4, `${k} gap ${rectGap(card, r)} < 4px`);
+    }
   });
 });
