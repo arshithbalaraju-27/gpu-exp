@@ -74,11 +74,10 @@ test('memory.html still carries the ERAS table and the 16 KB shared guard', () =
 
 /* ---------- software.html — the grid configurator ---------- */
 
-test('software.html still carries the default grid and the focused elements C[5] / P[2][3]', () => {
+test('software.html delegates grid defaults and focus arithmetic to the shared engine', () => {
   const html = read('software.html');
-  assert.ok(html.includes("var S = { mode: '1d', gx: 8, gy: 1, bx: 8, by: 1 };"));
-  assert.ok(html.includes('var FOCUS1D = 5;'));
-  assert.ok(html.includes('var FOCUS2D = { r: 2, c: 3 };'));
+  assert.ok(html.includes('src="./engine/two-d/software-page.js"'));
+  assert.ok(html.includes('data-td="grid-configurator"'));
 });
 
 /* ---------- execution.html — barrier + divergence ---------- */

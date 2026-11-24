@@ -25,6 +25,63 @@ import { siliconLink } from './deeplink.js';
 
 export const ANN = SOFTWARE_REGIONS;
 
+export const WORD_BUDGETS = Object.freeze({
+  heroLead: 60,
+  sectionLead: 50,
+  cardBody: 40,
+  statCaption: 15,
+  tooltip: 25,
+  clickThrough: 80,
+  fold: 120,
+});
+
+const ENTITIES = Object.freeze({
+  '&nbsp;': ' ', '&amp;': '&', '&lt;': '<', '&gt;': '>',
+  '&rarr;': '→', '&hellip;': '…', '&#39;': "'",
+});
+
+/** Count rendered words without needing a DOM or copying content into HTML. */
+export function wordCount(html) {
+  const text = String(html)
+    .replace(/<[^>]*>/g, '')
+    .replace(/&(?:#x[\da-f]+|#\d+|[a-z][\da-z]+);/gi, (entity) => ENTITIES[entity] ?? ' ')
+    .trim();
+  return text ? text.split(/\s+/).length : 0;
+}
+
+/** Exact engine strings rendered in each section, tagged with their §6.5 role. */
+export function sectionNarrative() {
+  const entry = (slot, role, html, kind) => ({ slot, role, html, kind: kind || role });
+  return {
+    hero: [entry('lead', 'heroLead', EXTRA[2])],
+    anatomy: [
+      entry('lead', 'sectionLead', EXTRA[19]),
+      entry('source', 'fold', EXTRA[18]),
+    ],
+    pipeline: [entry('lead', 'sectionLead', EXTRA[34])],
+    qualifiers: [
+      entry('lead', 'sectionLead', EXTRA[65]),
+      entry('launch', 'clickThrough', EXTRA[67]),
+    ],
+    grid: [
+      entry('lead', 'sectionLead', EXTRA[85]),
+      entry('hierarchy', 'fold', EXTRA[77]),
+    ],
+    spmd: [
+      entry('display', 'clickThrough', EXTRA[94]),
+      entry('quote', 'fold', EXTRA[95]),
+      entry('distinction', 'fold', NOTES[3]),
+      entry('forwardPointer', 'clickThrough', NOTES[4], 'forwardPointer'),
+      entry('modern', 'fold', [EXTRA[97], EXTRA[98]].join('\n')),
+    ],
+    sequence: [
+      entry('lead', 'sectionLead', EXTRA[100]),
+      entry('memories', 'fold', NOTES[0]),
+      entry('busTax', 'fold', NOTES[5]),
+    ],
+  };
+}
+
 export function chapterContent() {
   return {
     regions: SOFTWARE_REGIONS,
