@@ -1,0 +1,300 @@
+{
+  "generated": "2026-11-24T07:21:35.687Z",
+  "machine": "Apple M4 Pro / 24GB / headful Chrome (channel chrome)",
+  "trials": 3,
+  "fx": {
+    "bloomOn_dpr1": {
+      "meanMs": 8.32,
+      "medianMs": 8.3,
+      "p95Ms": 9.2,
+      "maxMs": 9.4,
+      "fpsMean": 120.2,
+      "drawCalls": 52,
+      "triangles": 16511,
+      "programs": 24,
+      "bloom": true,
+      "pixelRatio": 1
+    },
+    "bloomOff_dpr1": {
+      "meanMs": 8.66,
+      "medianMs": 8.3,
+      "p95Ms": 9.3,
+      "maxMs": 17.7,
+      "fpsMean": 115.4,
+      "drawCalls": 52,
+      "triangles": 16511,
+      "programs": 36,
+      "bloom": true,
+      "pixelRatio": 1
+    },
+    "bloomOn_dpr2": {
+      "meanMs": 8.33,
+      "medianMs": 8.3,
+      "p95Ms": 9.2,
+      "maxMs": 9.4,
+      "fpsMean": 120,
+      "drawCalls": 52,
+      "triangles": 16511,
+      "programs": 24,
+      "bloom": true,
+      "pixelRatio": 1
+    },
+    "bloomOff_dpr2": {
+      "meanMs": 8.33,
+      "medianMs": 8.3,
+      "p95Ms": 9.1,
+      "maxMs": 9.4,
+      "fpsMean": 120.1,
+      "drawCalls": 52,
+      "triangles": 16511,
+      "programs": 36,
+      "bloom": true,
+      "pixelRatio": 1
+    },
+    "direct_dpr1": {
+      "meanMs": 8.36,
+      "medianMs": 8.3,
+      "p95Ms": 9.2,
+      "maxMs": 33.4,
+      "fpsMean": 119.6,
+      "drawCalls": 52,
+      "triangles": 16511,
+      "programs": 36,
+      "bloom": true,
+      "pixelRatio": 1
+    }
+  },
+  "heap": {
+    "trials": [
+      {
+        "errors": [],
+        "samples": [
+          {
+            "t": 0,
+            "heapMB": 10,
+            "totalMB": 18.6,
+            "frames": 166
+          },
+          {
+            "t": 2,
+            "heapMB": 9.5,
+            "totalMB": 18.6,
+            "frames": 413
+          },
+          {
+            "t": 4,
+            "heapMB": 10.3,
+            "totalMB": 18.6,
+            "frames": 652
+          },
+          {
+            "t": 6,
+            "heapMB": 9.6,
+            "totalMB": 18.8,
+            "frames": 892
+          },
+          {
+            "t": 8,
+            "heapMB": 9.8,
+            "totalMB": 18.8,
+            "frames": 1133
+          },
+          {
+            "t": 10,
+            "heapMB": 10.5,
+            "totalMB": 18.8,
+            "frames": 1372
+          },
+          {
+            "t": 12,
+            "heapMB": 11.9,
+            "totalMB": 18.8,
+            "frames": 1617
+          },
+          {
+            "t": 14,
+            "heapMB": 10.9,
+            "totalMB": 18.8,
+            "frames": 1861
+          },
+          {
+            "t": 16,
+            "heapMB": 12.8,
+            "totalMB": 21.3,
+            "frames": 2103
+          },
+          {
+            "t": 18,
+            "heapMB": 12.9,
+            "totalMB": 24.1,
+            "frames": 2347
+          },
+          {
+            "t": 20,
+            "heapMB": 12.3,
+            "totalMB": 24.3,
+            "frames": 2588
+          },
+          {
+            "t": 22,
+            "heapMB": 14.9,
+            "totalMB": 24.3,
+            "frames": 2828
+          },
+          {
+            "t": 24,
+            "heapMB": 12,
+            "totalMB": 24.3,
+            "frames": 3074
+          },
+          {
+            "t": 26,
+            "heapMB": 11.3,
+            "totalMB": 24.3,
+            "frames": 3319
+          },
+          {
+            "t": 28,
+            "heapMB": 11,
+            "totalMB": 24.3,
+            "frames": 3559
+          },
+          {
+            "t": 30,
+            "heapMB": 11,
+            "totalMB": 24.3,
+            "frames": 3801
+          }
+        ],
+        "summary": {
+          "startMB": 10,
+          "endMB": 11,
+          "deltaMB": 1,
+          "minMB": 9.5,
+          "maxMB": 14.9,
+          "growthMB": 5.4,
+          "durationS": 30,
+          "unbounded": false
+        }
+      },
+      {
+        "errors": [],
+        "samples": [
+          {
+            "t": 0,
+            "heapMB": 9,
+            "totalMB": 18.1,
+            "frames": 162
+          },
+          {
+            "t": 2,
+            "heapMB": 10,
+            "totalMB": 18.1,
+            "frames": 403
+          },
+          {
+            "t": 4,
+            "heapMB": 9,
+            "totalMB": 18.1,
+            "frames": 643
+          },
+          {
+            "t": 6,
+            "heapMB": 11,
+            "totalMB": 18.1,
+            "frames": 883
+          },
+          {
+            "t": 8,
+            "heapMB": 10.6,
+            "totalMB": 18.1,
+            "frames": 1123
+          },
+          {
+            "t": 10,
+            "heapMB": 9.8,
+            "totalMB": 18.1,
+            "frames": 1364
+          },
+          {
+            "t": 12,
+            "heapMB": 10.4,
+            "totalMB": 18.1,
+            "frames": 1604
+          },
+          {
+            "t": 14,
+            "heapMB": 9.1,
+            "totalMB": 18.1,
+            "frames": 1844
+          },
+          {
+            "t": 16,
+            "heapMB": 10.5,
+            "totalMB": 18.1,
+            "frames": 2084
+          },
+          {
+            "t": 18,
+            "heapMB": 10.7,
+            "totalMB": 18.1,
+            "frames": 2325
+          },
+          {
+            "t": 20,
+            "heapMB": 10.8,
+            "totalMB": 18.1,
+            "frames": 2565
+          },
+          {
+            "t": 22,
+            "heapMB": 11.1,
+            "totalMB": 18.1,
+            "frames": 2806
+          },
+          {
+            "t": 24,
+            "heapMB": 10.3,
+            "totalMB": 18.1,
+            "frames": 3046
+          },
+          {
+            "t": 26,
+            "heapMB": 11.2,
+            "totalMB": 18.1,
+            "frames": 3286
+          },
+          {
+            "t": 28,
+            "heapMB": 11,
+            "totalMB": 23.3,
+            "frames": 3526
+          },
+          {
+            "t": 30,
+            "heapMB": 12.6,
+            "totalMB": 23.6,
+            "frames": 3767
+          }
+        ],
+        "summary": {
+          "startMB": 9,
+          "endMB": 12.6,
+          "deltaMB": 3.6,
+          "minMB": 9,
+          "maxMB": 12.6,
+          "growthMB": 3.6,
+          "durationS": 30,
+          "unbounded": false
+        }
+      }
+    ],
+    "median": {
+      "startMB": 9.5,
+      "endMB": 11.8,
+      "deltaMB": 2.3,
+      "growthMB": 4.5,
+      "unbounded": false
+    }
+  }
+}
