@@ -152,11 +152,12 @@ Members:
 | Member | Signature | Notes |
 |---|---|---|
 | `render(dt?)` | — | Uses the composer only while bloom is on; else plain MSAA render. |
-| `setSize(w, h, renderScale=1)` | — | pixelRatio = `min(dpr,2) * renderScale`; updates FXAA resolution uniform. |
+| `setSize(w, h, renderScale=1)` | — | Renderer pixelRatio = `min(dpr,2) * renderScale`; the composer runs at `min(that, 1)` internal pixels (Retina bloom cap — see `docs/perf-audit.md`). A direct `renderer.setPixelRatio()` between resizes is treated as a live base-DPR override. FXAA uniform follows the composer's internal size. |
+| `setPixelRatio(dpr)` | — | Explicit live base-DPR setter (respects the construction hard cap). |
 | `setBloom(bool)` / `setFXAA(bool)` | — | Live toggles. |
 | `setBloomStrength(v)` | — | 0..~1.5. |
 | `setScene(s)` / `setCamera(c)` | — | |
-| `info()` | `→ {drawCalls, triangles, programs, width, height, pixelRatio, bloom, fxaa}` | `drawCalls` reads `renderer.info` — for HUDs/asserts. Counts the **whole frame** (scene + bloom/FXAA/output passes): the stack sets `renderer.info.autoReset = false` and resets once per `render()`. Read it after `stack.render()`. |
+| `info()` | `→ {drawCalls, triangles, programs, width, height, pixelRatio, postPixelRatio, postWidth, postHeight, bloom, fxaa}` | `drawCalls` reads `renderer.info` — for HUDs/asserts. Counts the **whole frame** (scene + bloom/FXAA/output passes): the stack sets `renderer.info.autoReset = false` and resets once per `render()`. Read it after `stack.render()`. `post*` fields expose the composer's internal resolution. |
 | `renderer`, `composer`, `canvas` | — | Escape hatches. |
 | `dispose()` | — | |
 
@@ -183,10 +184,27 @@ const governor = quality.attach(stack, { width, height, onApply, onTierChange })
 | 5 | ultra | 1.0 | ✓ | ✓ | 1.35 | 1.25 | 0.7 |
 | 6 | cinema | 1.0 | ✓ | ✓ | 1.8 | 1.35 | 0.85 |
 
-Behavior: starts mid-tier; `frame(dt)` feeds an EMA of real frame times (0.6 s warmup
+Behavior: starts mid-tier — **capped to tier 2 on DPR ≥1.5** so Retina never boots into
+the full-DPR bloom cliff before the ladder has measured anything (`startTier` overrides);
+`frame(dt)` feeds an EMA of real frame times (0.6 s warmup
 ignored); steps up after 1.8 s of good frames, down after 0.5 s of bad, with a 1.4 s
 cooldown between steps (hysteresis — no oscillation). Renders pause entirely while the
 tab is hidden. `devicePixelRatio` capped at 2 by the stack.
+
+**Prewarm (default on):** the first `frame(dt)` schedules `perf-bootstrap.prewarmStack`
+during browser idle time. It compiles every material variant the tree can reach —
+composer target *and* screen target, both `transparent` states of the stager clones —
+and realizes one direct bloom-off frame, then repaints with the original bloom state
+in the same task (no visible flash). Pass `prewarm: false` to `attach()` to opt out.
+
+Shared policy helpers live in `engine/perf-bootstrap.js` (no DOM/Three imports — Node-testable):
+
+| Export | Purpose |
+|---|---|
+| `startTierForDPR(dpr, balancedTier=3)` | Retina start-tier policy (≤2 at DPR ≥1.5) |
+| `reconcileBasePixelRatio({basePixelRatio, lastAppliedPixelRatio, observedPixelRatio, maxPixelRatio=2})` | Detects a live `renderer.setPixelRatio()` override without letting renderScale compound itself |
+| `resolveStackSizing({width, height, basePixelRatio, renderScale=1, maxPixelRatio=2})` | Renderer DPR vs composer internal DPR (capped at 1×) + post/FXAA sizes |
+| `prewarmStack(stack)` / `schedulePrewarm(stack, opts?)` | Compile every reachable shader variant once, off the first governor frame |
 
 | Member | Signature |
 |---|---|
