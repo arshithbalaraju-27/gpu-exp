@@ -6,6 +6,15 @@
 <title>The Silicon — GPU Anatomy · GPU Explorer</title>
 <link rel="stylesheet" href="assets/style.css">
 <link rel="icon" href="data:,">
+<script type="importmap">
+{
+  "imports": {
+    "three": "./assets/vendor/three.module.min.js",
+    "three/addons/": "./assets/vendor/three/addons/",
+    "engine/": "./engine/"
+  }
+}
+</script>
 <style>
   /* ---------- page-specific ---------- */
   #die-svg, #sim-svg { width: 100%; height: auto; display: block; }
@@ -47,6 +56,34 @@
   .map-card { padding: 16px 18px; }
   .map-card .big { font-size: 19px; font-weight: 800; letter-spacing: -0.01em; }
   .map-card .to { color: var(--faint); font-weight: 700; }
+
+  /* ---------- live tree explorer (reference content below stays intact) ---------- */
+  .hw-tree-intro { margin-bottom: 18px; }
+  #hwExplorer {
+    --txp-top: 64px;
+    position: relative; height: 100vh; height: 100svh; min-height: 620px;
+    background: var(--bg); overflow: hidden; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+  }
+  #hwExplorer.hw-dead { height: auto; min-height: 0; overflow: visible; }
+  #hwExplorer .txp { position: absolute; inset: 0; }
+  #hwExplorer canvas { display: block; }
+  .hw-gutter {
+    position: absolute; right: 18px; bottom: 14px; z-index: 7;
+    font-family: var(--mono); font-size: 11px; letter-spacing: .05em; color: var(--muted);
+    background: rgba(10,14,16,.8); border: 1px solid var(--line); border-radius: 999px;
+    padding: 7px 14px; cursor: pointer;
+  }
+  .hw-gutter:hover { color: var(--green); border-color: var(--green); }
+  .hw-boot { position: absolute; inset: 0; z-index: 9; display: flex; align-items: center; justify-content: center; background: var(--bg); text-align: center; }
+  .hw-boot[hidden] { display: none; }
+  .hw-boot-ring { width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--green); animation: hw-spin 1s linear infinite; margin: 0 auto 14px; }
+  @keyframes hw-spin { to { transform: rotate(360deg); } }
+  .hw-boot p { margin: 0; color: var(--muted); }
+  @media (max-width: 720px) {
+    #hwExplorer { min-height: 700px; }
+    .hw-gutter { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { .hw-boot-ring { animation-duration: 2.4s; } }
 </style>
 </head>
 <body>
@@ -107,6 +144,40 @@
     </div>
   </div>
 </div>
+
+<section id="tree-experience" class="wrap hw-tree-intro">
+  <p class="eyebrow">Live 3D tree · 115 manifest nodes</p>
+  <h2 class="section-title">Go inside the die, one layer at a time</h2>
+  <p class="lead">
+    The same hardware story, now as a physical hierarchy. <strong>Click any part to focus it;
+    scroll down to descend; scroll up to return.</strong> Use ← → for siblings, the breadcrumb for any ancestor,
+    or <a href="#node=sm.2.3">jump directly to SM 2.3</a>. Every focus has a shareable <code>#node=…</code> link.
+    The corrected 2D die, encyclopedia, instruction tracer, and evolution reference remain below.
+  </p>
+</section>
+<section id="hwExplorer" aria-label="Interactive GPU hardware tree">
+  <div id="hwTreeMount"></div>
+  <button id="hwGutter" class="hw-gutter" type="button">2D die + instruction tracer ↓</button>
+  <div id="hwBoot" class="hw-boot" hidden>
+    <div><div class="hw-boot-ring" aria-hidden="true"></div><p>building the hardware tree…</p></div>
+  </div>
+</section>
+<noscript><style>#hwExplorer{display:none!important}</style></noscript>
+<script>
+  (function () {
+    var b = document.getElementById('hwBoot');
+    if (b) b.hidden = false;
+    setTimeout(function () {
+      if (window.__hardwareTreeReady) return;
+      if (b && b.parentNode) b.remove();
+      var ex = document.getElementById('hwExplorer');
+      if (ex) ex.classList.add('hw-dead');
+      var gutter = document.getElementById('hwGutter'); if (gutter) gutter.remove();
+      var intro = document.querySelector('.hw-tree-intro .lead');
+      if (intro) intro.insertAdjacentHTML('beforeend', '<br><span class="amber">3D could not start (WebGL or module loading unavailable). Use the complete 2D die and reference below.</span>');
+    }, 10000);
+  })();
+</script>
 
 <hr class="sep">
 
@@ -1150,6 +1221,145 @@ document.querySelectorAll('.chip[data-instr]').forEach(function (ch) {
 
 buildSim();
 simReset();
+</script>
+
+<script type="module">
+  /* Live tree + two-way legacy encyclopedia bridge. Existing handlers and copy
+     remain untouched; this listener adds a manifest focus alongside them. */
+  import { mountTreeExperience } from './engine/pages/tree-experience.js';
+  import { MANIFEST } from './engine/tree/manifest.js';
+
+  const explorer = document.getElementById('hwExplorer');
+  const mount = document.getElementById('hwTreeMount');
+  const bootEl = document.getElementById('hwBoot');
+  const smooth = (tx) => (tx && tx.reducedMotion ? 'auto' : 'smooth');
+  const readHashNode = () => {
+    const m = (location.hash || '').match(/[#&]node=([A-Za-z0-9_.:-]+)/);
+    return m ? m[1] : null;
+  };
+  const startNode = readHashNode();
+  let tx = null;
+  try {
+    tx = mountTreeExperience({ mount, pageMood: 'hardware', startNode });
+  } catch (err) {
+    console.error('[hardware] tree experience failed to boot', err);
+  }
+
+  if (!tx) {
+    window.__hardwareTreeReady = false;
+    if (bootEl) bootEl.remove();
+    explorer.classList.add('hw-dead');
+    const gutter = document.getElementById('hwGutter'); if (gutter) gutter.remove();
+    const intro = document.querySelector('.hw-tree-intro .lead');
+    if (intro) intro.insertAdjacentHTML('beforeend', '<br><span class="amber">3D could not start (WebGL or module loading unavailable). Use the complete 2D die and reference below.</span>');
+  } else {
+    window.__hardwareTreeReady = true;
+    const offBoot = tx.onFrame(() => { if (bootEl) bootEl.remove(); offBoot(); });
+    document.getElementById('hwGutter').addEventListener('click', () => {
+      document.getElementById('die').scrollIntoView({ behavior: smooth(tx), block: 'start' });
+    });
+
+    const ROLE = {
+      pcie: 'pcie-bridge', nvlink: 'nvlink-ports', copy: 'copy-engine',
+      gpc: 'gpc', raster: 'raster-engine', sm: 'sm', smzoom: 'sm',
+      xbar: 'crossbar-noc', l2: 'l2-slice', memctrl: 'memory-controller',
+      hbm: 'hbm-stack', wsc: 'warp-scheduler', disp: 'dispatch-unit',
+      regfile: 'register-file-segment', fp32: 'fp32-row', int32: 'int32-row',
+      tensor: 'tensor-core', sfu: 'sfu', ldst: 'ld-st', fp64: 'fp64',
+      smem: 'shared-mem-l1', icache: 'instruction-cache', constc: 'constant-cache',
+      nolink: 'l2-slice',
+    };
+    const LEGACY = Object.fromEntries(Object.entries(ROLE).map(([k, v]) => [v, k]));
+
+    function firstRole(role, scope = 'gpu', ordinal = 0) {
+      const hits = [];
+      const seen = new Set();
+      function walk(id) {
+        if (seen.has(id)) return;
+        seen.add(id);
+        const n = MANIFEST.nodeById(id);
+        if (n && n.role === role) hits.push(id);
+        for (const c of MANIFEST.childrenOf(id)) walk(c.id);
+      }
+      walk(scope);
+      return hits[ordinal] || hits[0] || null;
+    }
+    function groupOrdinal(g) {
+      if (!g) return 0;
+      const groups = [...document.querySelectorAll(`#die-svg .comp[data-id="${g.dataset.id}"]`)];
+      return Math.max(0, groups.indexOf(g));
+    }
+    function treeIdForGroup(g) {
+      if (!g) return null;
+      const id = g.dataset.id;
+      if (id === 'sm') {
+        const gpc = Number(g.dataset.gpc), globalSm = Number(g.dataset.sm);
+        if (Number.isInteger(gpc) && Number.isInteger(globalSm)) return `sm.${gpc}.${globalSm % 6}`;
+        return null;
+      }
+      if (id === 'gpc') return `gpc.${groupOrdinal(g)}`;
+      if (id === 'raster') return `gpc.${groupOrdinal(g)}.raster`;
+      const scope = ['wsc','disp','regfile','fp32','int32','tensor','sfu','ldst','fp64','smem','icache','constc'].includes(id)
+        ? `sm.${window.curGpc || 0}.${(window.curSm || 0) % 6}` : 'gpu';
+      const role = ROLE[id];
+      return role ? firstRole(role, scope, ['l2','memctrl','hbm'].includes(id) ? groupOrdinal(g) : 0) : null;
+    }
+    function sync2D(id) {
+      const node = MANIFEST.nodeById(id);
+      if (!node) return;
+      const sm = id.match(/^sm\.(\d+)\.(\d+)/);
+      if (sm) {
+        const g = Number(sm[1]), local = Number(sm[2]);
+        window.viewSm(g, g * 6 + local);
+        if (id.split('.').length > 3) {
+          const legacy = LEGACY[node.role];
+          if (legacy && window.INFO && window.INFO[legacy]) window.showDetail(legacy, null);
+        }
+        return;
+      }
+      if (id === 'gpu') { window.viewDie(); window.showHint(); return; }
+      const legacy = LEGACY[node.role];
+      if (legacy && window.INFO && window.INFO[legacy]) {
+        window.viewDie();
+        const selector = `#die-svg .comp[data-id="${legacy}"]`;
+        const ordinal = node.id.match(/\.(\d+)$/) ? Number(node.id.match(/\.(\d+)$/)[1]) : 0;
+        const group = document.querySelectorAll(selector)[ordinal] || document.querySelector(selector);
+        window.showDetail(legacy, group || null);
+      }
+    }
+    function focusTree(id) {
+      if (!id || !MANIFEST.nodeById(id)) return;
+      tx.focusNode(id);
+      explorer.scrollIntoView({ behavior: smooth(tx), block: 'start' });
+    }
+
+    tx.nav.on('focus', ({ node }) => {
+      if (!node || !node.id) return;
+      history.replaceState(null, '', `${location.pathname}${location.search}#node=${node.id}`);
+      sync2D(node.id);
+    });
+    // Selects in the original encyclopedia also focus the live tree.
+    document.getElementById('die-svg').addEventListener('click', (e) => {
+      const g = e.target.closest ? e.target.closest('.comp') : null;
+      focusTree(treeIdForGroup(g));
+    });
+    window.addEventListener('hashchange', () => {
+      const id = readHashNode();
+      if (id) focusTree(id);
+    });
+    sync2D(tx.nav.getFocus().id);
+    if (startNode) requestAnimationFrame(() => explorer.scrollIntoView({ behavior: 'auto', block: 'start' }));
+
+    window.__hardwareTree = {
+      tx,
+      focusNode: focusTree,
+      treeIdForGroup,
+      sync2D,
+      stats: () => tx.stats,
+      get fps() { return tx.fps; },
+      get drawCalls() { return tx.drawCalls; },
+    };
+  }
 </script>
 </body>
 </html>
