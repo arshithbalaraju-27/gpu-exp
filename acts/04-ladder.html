@@ -28,34 +28,16 @@
   <div class="wrap">
     <span class="kicker">The Trade</span>
     <h2>Distance is latency; scope is the contract</h2>
-    <div class="ledger">
-      <div class="ledger-head">
-        <p class="ledger-text" style="color:var(--ink-2)">Memory in four lines: the closer the
-        shelf, the narrower who can see it.</p>
-      </div>
-      <div class="ledger-row">
-        <span class="ltag ltag-coral">Constraint</span>
-        <p class="ledger-text">Global memory sits <strong>100–800 cycles</strong> from the ALU.
-        Every fetch from DRAM is an eternity the hardware won't hide for you by accident.</p>
-      </div>
-      <div class="ledger-row">
-        <span class="ltag ltag-blue">Design</span>
-        <p class="ledger-text">The ladder: <strong>registers</strong> (thread) →
-        <strong>shared</strong> (block, on-chip) → <strong>global</strong> (app, off-chip) →
-        <strong>constant/texture</strong> (read-only, cached). Each rung trades scope for speed.</p>
-      </div>
-      <div class="ledger-row">
-        <span class="ltag ltag-gold">Tax</span>
-        <p class="ledger-text">Automatic arrays and spilled values silently live in
-        <strong>local memory</strong> — which is just private DRAM. Your "fast array" can be on the
-        slowest rung without a single warning.</p>
-      </div>
-      <div class="ledger-row">
-        <span class="ltag ltag-teal">Trick</span>
-        <p class="ledger-text"><code>__shared__</code> + tiling: stage a block's working set
-        on-chip once, then read it many times. And know the qualifier→storage table cold.</p>
-      </div>
-    </div>
+    <p>Every fetch from global memory costs <strong>100–800 cycles</strong> — an eternity the
+    hardware won't hide for us by accident. The way back up is the ladder itself:
+    <strong>registers</strong> (thread) → <strong>shared</strong> (block, on-chip) →
+    <strong>global</strong> (app, off-chip) → <strong>constant/texture</strong> (read-only,
+    cached), each rung trading scope for speed.</p>
+    <p>But the ladder has a basement we didn't build on purpose: automatic arrays and spilled
+    values silently land in <strong>local memory</strong>, which is just private DRAM — a
+    "fast array" can sit on the slowest rung without a single warning. So the habit worth
+    drilling is <code>__shared__</code> plus tiling: stage a block's working set on-chip once,
+    then read it many times. And know the qualifier→storage table cold.</p>
   </div>
 </section>
 

@@ -8,6 +8,19 @@
 <link rel="stylesheet" href="../assets/tokens.css">
 <link rel="stylesheet" href="../assets/base.css">
 <link rel="stylesheet" href="../assets/components.css">
+<style>
+  /* page-scoped: special bit-pattern cards (Fig 4) */
+  .bit-patterns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+  @media (max-width: 700px) {
+    .bit-patterns { grid-template-columns: 1fr; }
+  }
+  .bit-patterns figure.fig { margin: 0; padding: 18px 20px; }
+  .bit-patterns .ltag { display: inline-block; margin-bottom: 10px; }
+</style>
 </head>
 <body>
 
@@ -24,16 +37,20 @@
 <!-- ============ THE TRADE ============ -->
 <section>
   <div class="wrap">
-    <div class="ledger">
-      <div class="ledger-row"><span class="ltag ltag-coral">Constraint</span>
-        <p class="ledger-text">Infinitely many reals, <strong>finitely many bits</strong>. Every float is a rounding of the truth.</p></div>
-      <div class="ledger-row"><span class="ltag ltag-blue">Design</span>
-        <p class="ledger-text"><strong>IEEE 754</strong>: value = (−1)<sup>S</sup> × M × 2<sup>E</sup>, with 1.0₂ ≤ M &lt; 10.0₂ so every number has exactly <em>one</em> legal mantissa (0.5 is 1.0₂×2⁻¹ and nothing else). Sign bit, exponent in excess (biased) representation, mantissa with a <strong>hidden leading 1</strong> — n stored mantissa bits buy n+1 effective bits (float: 8+23 → 24; double: 11+52 → 53).</p></div>
-      <div class="ledger-row"><span class="ltag ltag-gold">Tax</span>
-        <p class="ledger-text">Addition is <strong>not associative</strong>, and representable numbers leave <strong>unit in the last place (ULP) gaps</strong> that widen as magnitudes grow.</p></div>
-      <div class="ledger-row"><span class="ltag ltag-teal">Trick</span>
-        <p class="ledger-text"><strong>Tree reductions</strong> — pair small values together before they meet a giant — and <strong>conscious intrinsics</strong>: <code>__sinf</code> when ≥2 ULP is fine, <code>sinf</code> when it isn't.</p></div>
-    </div>
+    <p class="kicker">THE TRADE</p>
+    <h2>What the format gives, what it takes back</h2>
+    <p style="max-width: 62ch;">The trade here is old and unfixable: infinitely many reals have to
+    squeeze into <strong>finitely many bits</strong>, so every float is a rounding of the truth.
+    IEEE 754's answer is to pin each value down exactly once — sign bit, exponent in excess
+    (biased) form, and a mantissa held to 1.0₂ ≤ M &lt; 10.0₂ so 0.5 can only ever be 1.0₂×2⁻¹ and
+    nothing else — while the <strong>hidden leading 1</strong> quietly pays rent: n stored mantissa
+    bits buy n+1 effective ones (float 8+23 → 24; double 11+52 → 53).</p>
+    <p style="max-width: 62ch;">The bill arrives the first time you add: addition is
+    <strong>not associative</strong>, and the <strong>unit in the last place (ULP) gaps</strong>
+    between representables widen as magnitudes grow. We spend anyway, but carefully — tree
+    reductions pair small values together before they ever meet a giant, and we reach for
+    <code>__sinf</code> only when ≥2 ULP is a toll we've agreed to pay, <code>sinf</code> when it
+    isn't.</p>
   </div>
 </section>
 
@@ -103,42 +120,49 @@
       <figcaption>Fig. 2 — The hidden bit: the leading 1 of a normalized mantissa is never stored, so 23 stored bits behave like 24. Double carries 29 more effective bits (53 vs 24), which is why double's error is 2<sup>29</sup> ≈ 500M× smaller than float's.</figcaption>
     </figure>
 
-    <div class="figrow">
-      <figure class="fig">
-        <svg class="diag" viewBox="0 0 360 220" width="100%" role="img" aria-label="Number line: dots denser near zero, zero gap, denormals filling the gap evenly">
-          <line x1="20" y1="120" x2="340" y2="120" stroke="var(--ink-3)" stroke-width="1.5"/>
-          <!-- gap at zero -->
-          <rect x="168" y="106" width="24" height="28" fill="var(--coral-soft)" stroke="var(--coral)" stroke-width="1"/>
-          <text class="d-lbl-sm" x="180" y="152" text-anchor="middle" fill="var(--coral)">zero gap</text>
-          <!-- normalized: sparser away from 0 -->
-          <g fill="var(--teal)">
-            <circle cx="60" cy="120" r="2"/><circle cx="84" cy="120" r="2"/><circle cx="108" cy="120" r="2"/><circle cx="132" cy="120" r="2"/><circle cx="152" cy="120" r="2"/>
-            <circle cx="208" cy="120" r="2"/><circle cx="228" cy="120" r="2"/><circle cx="252" cy="120" r="2"/><circle cx="276" cy="120" r="2"/><circle cx="300" cy="120" r="2"/>
-          </g>
-          <!-- denormals: even spacing in the gap -->
-          <g fill="var(--gold)">
-            <circle cx="171" cy="120" r="2"/><circle cx="175" cy="120" r="2"/><circle cx="179" cy="120" r="2"/><circle cx="183" cy="120" r="2"/><circle cx="187" cy="120" r="2"/><circle cx="191" cy="120" r="2"/>
-          </g>
-          <text class="d-lbl-sm" x="60" y="96">exponent intervals (2ⁿ boundaries)</text>
-          <text class="d-lbl-sm" x="180" y="182" text-anchor="middle" fill="var(--gold)">denormals: E=0 → 0.xx₂, even spacing, no cliff at zero</text>
-          <text class="d-lbl-sm" x="60" y="40">same number of mantissa steps per interval —</text>
-          <text class="d-lbl-sm" x="60" y="56">so representables are dense near 0, sparse far away</text>
-        </svg>
-        <figcaption>Fig. 3 — The real line, float edition: dense near zero, ULP gaps growing with magnitude, and denormals filling the old abrupt-underflow cliff.</figcaption>
-      </figure>
+    <figure class="fig" style="max-width: 560px; margin-inline: auto;">
+      <svg class="diag" viewBox="0 0 360 220" width="100%" role="img" aria-label="Number line: dots denser near zero, zero gap, denormals filling the gap evenly">
+        <line x1="20" y1="120" x2="340" y2="120" stroke="var(--ink-3)" stroke-width="1.5"/>
+        <!-- gap at zero -->
+        <rect x="168" y="106" width="24" height="28" fill="var(--coral-soft)" stroke="var(--coral)" stroke-width="1"/>
+        <text class="d-lbl-sm" x="180" y="152" text-anchor="middle" fill="var(--coral)">zero gap</text>
+        <!-- normalized: sparser away from 0 -->
+        <g fill="var(--teal)">
+          <circle cx="60" cy="120" r="2"/><circle cx="84" cy="120" r="2"/><circle cx="108" cy="120" r="2"/><circle cx="132" cy="120" r="2"/><circle cx="152" cy="120" r="2"/>
+          <circle cx="208" cy="120" r="2"/><circle cx="228" cy="120" r="2"/><circle cx="252" cy="120" r="2"/><circle cx="276" cy="120" r="2"/><circle cx="300" cy="120" r="2"/>
+        </g>
+        <!-- denormals: even spacing in the gap -->
+        <g fill="var(--gold)">
+          <circle cx="171" cy="120" r="2"/><circle cx="175" cy="120" r="2"/><circle cx="179" cy="120" r="2"/><circle cx="183" cy="120" r="2"/><circle cx="187" cy="120" r="2"/><circle cx="191" cy="120" r="2"/>
+        </g>
+        <text class="d-lbl-sm" x="60" y="96">exponent intervals (2ⁿ boundaries)</text>
+        <text class="d-lbl-sm" x="180" y="182" text-anchor="middle" fill="var(--gold)">denormals: E=0 → 0.xx₂, even spacing, no cliff at zero</text>
+        <text class="d-lbl-sm" x="60" y="40">same number of mantissa steps per interval —</text>
+        <text class="d-lbl-sm" x="60" y="56">so representables are dense near 0, sparse far away</text>
+      </svg>
+      <figcaption>Fig. 3 — The real line, float edition: dense near zero, ULP gaps growing with magnitude, and denormals filling the old abrupt-underflow cliff.</figcaption>
+    </figure>
 
+    <div class="bit-patterns" style="margin-top: 24px;">
       <figure class="fig">
-        <div class="ledger">
-          <div class="ledger-row"><span class="ltag ltag-coral">E = all 1s · M ≠ 0</span>
-            <p class="ledger-text"><strong>NaN</strong> — quiet NaN propagates through arithmetic. GPUs ship <strong>quiet-only</strong>: hardware skips signaling NaNs because accurate signaling is too difficult to support during massively parallel execution. (SNaN clears the top mantissa bit; quiet NaN sets it.)</p></div>
-          <div class="ledger-row"><span class="ltag ltag-blue">E = all 1s · M = 0</span>
-            <p class="ledger-text"><strong>±∞</strong> — overflow's official answer; 1/0 too.</p></div>
-          <div class="ledger-row"><span class="ltag ltag-gold">E = 0 · M ≠ 0</span>
-            <p class="ledger-text"><strong>Denormalized number (denormal)</strong> — the mantissa is read as 0.xx₂ with the exponent value of the <em>previous</em> interval, trading precision for graceful underflow.</p></div>
-          <div class="ledger-row"><span class="ltag ltag-teal">E = 0 · M = 0</span>
-            <p class="ledger-text"><strong>0.0</strong> — the only way to write zero; there is no implicit 1 here.</p></div>
-        </div>
-        <figcaption>Fig. 4 — Special patterns. The excess (biased) representation of the exponent is why unsigned comparators can order floats by their raw bits.</figcaption>
+        <span class="ltag ltag-coral">E = all 1s · M ≠ 0</span>
+        <p class="ledger-text"><strong>NaN</strong> — quiet NaN propagates through arithmetic. GPUs ship <strong>quiet-only</strong>: hardware skips signaling NaNs because accurate signaling is too difficult to support during massively parallel execution. (SNaN clears the top mantissa bit; quiet NaN sets it.)</p>
+        <figcaption>Fig. 4a — Special patterns, i of iv.</figcaption>
+      </figure>
+      <figure class="fig">
+        <span class="ltag ltag-blue">E = all 1s · M = 0</span>
+        <p class="ledger-text"><strong>±∞</strong> — overflow's official answer; 1/0 too.</p>
+        <figcaption>Fig. 4b — Special patterns, ii of iv.</figcaption>
+      </figure>
+      <figure class="fig">
+        <span class="ltag ltag-gold">E = 0 · M ≠ 0</span>
+        <p class="ledger-text"><strong>Denormalized number (denormal)</strong> — the mantissa is read as 0.xx₂ with the exponent value of the <em>previous</em> interval, trading precision for graceful underflow.</p>
+        <figcaption>Fig. 4c — Special patterns, iii of iv.</figcaption>
+      </figure>
+      <figure class="fig">
+        <span class="ltag ltag-teal">E = 0 · M = 0</span>
+        <p class="ledger-text"><strong>0.0</strong> — the only way to write zero; there is no implicit 1 here.</p>
+        <figcaption>Fig. 4d — Special patterns, iv of iv: the excess (biased) representation of the exponent is why unsigned comparators can order floats by their raw bits.</figcaption>
       </figure>
     </div>
 

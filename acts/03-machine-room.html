@@ -28,35 +28,18 @@
   <div class="wrap">
     <span class="kicker">The Trade</span>
     <h2>What the machine promises — and what it charges</h2>
-    <div class="ledger">
-      <div class="ledger-head">
-        <p class="ledger-text" style="color:var(--ink-2)">The execution model of one Streaming
-        Multiprocessor, in four lines.</p>
-      </div>
-      <div class="ledger-row">
-        <span class="ltag ltag-coral">Constraint</span>
-        <p class="ledger-text">Hardware runs <em>fixed instruction groups</em>: a warp executes one
-        instruction for all 32 lanes. And blocks cannot synchronize with each other mid-kernel —
-        there is no grid-wide barrier while the kernel runs.</p>
-      </div>
-      <div class="ledger-row">
-        <span class="ltag ltag-blue">Design</span>
-        <p class="ledger-text">Each SM hosts <em>many blocks at once</em> while resources allow. A
-        block splits into <em>warps of 32</em> threads; warps run in SIMT lockstep, and zero-overhead
-        warp scheduling swaps a stalled warp for a ready one instantly.</p>
-      </div>
-      <div class="ledger-row">
-        <span class="ltag ltag-gold">Tax</span>
-        <p class="ledger-text">Warp padding: block sizes that aren't multiples of 32 waste lanes
-        (48 threads → 2 warps + 16 idle slots). And the only barrier you get,
-        <code>__syncthreads()</code>, is block-local — designing around that shapes whole kernels.</p>
-      </div>
-      <div class="ledger-row">
-        <span class="ltag ltag-teal">Trick</span>
-        <p class="ledger-text">Transparent scalability: blocks run in <em>any order, on any SM</em>.
-        The same kernel scales from a cheap GPU to a high-end one without changing a line of code.</p>
-      </div>
-    </div>
+    <p>The machine gives with one hand and takes with the other. A warp is a
+    <em>fixed instruction group</em> — all 32 lanes execute the same instruction together, and
+    blocks cannot synchronize with each other mid-kernel; there is no grid-wide barrier while
+    the kernel runs. The hardware's answer is abundance: each SM hosts <em>many blocks at
+    once</em> while resources allow, each block splits into <em>warps of 32</em> that run in
+    SIMT lockstep, and
+    zero-overhead warp scheduling swaps a stalled warp for a ready one in the same breath.
+    The bill comes as padding and patience — 48 threads still launch two warps and strand
+    16 idle slots, and the one barrier we're handed, <code>__syncthreads()</code>, stops at
+    the block's edge, a limit that quietly shapes whole kernel designs. The payoff for
+    accepting all of it is transparency: blocks run in <em>any order, on any SM</em>, so the
+    same kernel scales from a cheap GPU to a high-end one without changing a line of code.</p>
   </div>
 </section>
 

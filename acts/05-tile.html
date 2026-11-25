@@ -8,6 +8,16 @@
 <link rel="stylesheet" href="../assets/tokens.css">
 <link rel="stylesheet" href="../assets/base.css">
 <link rel="stylesheet" href="../assets/components.css">
+<style>
+  /* page-local figure sizing — cap rendered heights so no block dominates the scroll.
+     SVGs keep their viewBox ratio (letterboxed centered); logic untouched. */
+  #poke-svg { max-height: 340px; }
+  #fan svg.diag, #edges svg.diag { max-height: 280px; }
+  figure.fig { padding: 16px 18px 14px; }
+  figure.fig figcaption { margin-top: 10px; padding-top: 8px; }
+  .trade-prose { max-width: 62ch; }
+  .trade-prose p { margin-block: 0 14px; }
+</style>
 </head>
 <body>
 
@@ -25,21 +35,19 @@
 <section class="sec-2" id="trade">
   <p class="kicker">The Trade</p>
   <h2>What you pay, what you get</h2>
-  <div class="ledger">
-    <div class="ledger-head"><span>Constraint</span><span>Design</span></div>
-    <div class="ledger-row"><span class="ltag ltag-coral">Constraint</span>
-      <p class="ledger-text">Global memory answers in <strong>100–800 cycles</strong>; a naive matmul pays it
-      <strong>2N³ times</strong> — every multiply is a round trip to DRAM. The kernel is memory-bound.</p></div>
-    <div class="ledger-row"><span class="ltag ltag-blue">Design</span>
-      <p class="ledger-text">Each block stages a <strong>TILE_WIDTH × TILE_WIDTH</strong> tile of A and a tile of B into
-      <code>__shared__</code> memory, calls <code>__syncthreads()</code>, then computes its partial dot products on-chip.
-      Repeat for each tile along the K dimension.</p></div>
-    <div class="ledger-row"><span class="ltag ltag-coral">Tax</span>
-      <p class="ledger-text">Two index systems to keep straight (global row/col vs in-tile thread ids), edge guards at
-      three separate points, and a barrier every thread must reach before anyone may read the tile.</p></div>
-    <div class="ledger-row"><span class="ltag ltag-gold">Trick</span>
-      <p class="ledger-text">Each loaded element is reused <strong>TILE_WIDTH times</strong> from shared memory —
-      global traffic collapses from <strong>2N³ reads to 2N³/16</strong> (16× less).</p></div>
+  <div class="trade-prose">
+    <p>The raw cost of doing business here is set by the hardware: global memory answers in
+    <strong>100–800 cycles</strong>, and a naive matmul pays that toll <strong>2N³ times</strong> — once for every
+    multiply, a full round trip to DRAM each time. No amount of arithmetic speed fixes that; the kernel is
+    memory-bound, and the bus is the bottleneck.</p>
+    <p>Our answer is a change of address rather than a faster bus. Each block stages a
+    <strong>TILE_WIDTH × TILE_WIDTH</strong> tile of A and a tile of B into <code>__shared__</code> memory, calls
+    <code>__syncthreads()</code> once staging is complete, then computes its partial dot products on-chip — repeating
+    for each tile along the K dimension. Admission isn't free: two index systems to keep straight (global row/col
+    versus in-tile thread ids), edge guards at three separate points, and a barrier every thread must reach before
+    anyone may read the tile. But the ledger tips our way fast, because each loaded element is reused
+    <strong>TILE_WIDTH times</strong> from shared memory — global traffic collapses from <strong>2N³ reads to
+    2N³/16</strong>, sixteen times less.</p>
   </div>
 </section>
 

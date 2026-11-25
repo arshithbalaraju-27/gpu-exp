@@ -24,16 +24,19 @@
 <!-- ============ THE TRADE ============ -->
 <section>
   <div class="wrap">
-    <div class="ledger">
-      <div class="ledger-row"><span class="ltag ltag-coral">Constraint</span>
-        <p class="ledger-text">DRAM doesn't move floats. It moves contiguous <strong>64–128&nbsp;B bursts</strong>, whether you asked for one byte or a thousand.</p></div>
-      <div class="ledger-row"><span class="ltag ltag-blue">Design</span>
-        <p class="ledger-text">The <strong>coalescer</strong>: hardware that watches one warp instruction and merges lane addresses that fall in the same burst into <strong>one transaction</strong>.</p></div>
-      <div class="ledger-row"><span class="ltag ltag-gold">Tax</span>
-        <p class="ledger-text">Iterating down a <strong>column</strong> of row-major data puts consecutive threads 512&nbsp;B apart → the coalescer can't help → <strong>32 separate reads</strong> per instruction, most of each burst wasted.</p></div>
-      <div class="ledger-row"><span class="ltag ltag-teal">Trick</span>
-        <p class="ledger-text">Make <code>threadIdx.x</code> vary along the <strong>fastest-changing dimension</strong> (the row). When you can't — transpose through <strong>shared memory</strong>: coalesced in, any-order out.</p></div>
-    </div>
+    <p>Memory never hands you a single float. DRAM moves in contiguous
+    <strong>64–128&nbsp;B bursts</strong>, so the few bytes you asked for arrive
+    swaddled in a lot you didn't. The hardware's apology for this is the
+    <strong>coalescer</strong>, which watches each warp instruction and folds
+    every lane address landing in the same burst into <strong>one
+    transaction</strong>.</p>
+    <p>But walk down a <strong>column</strong> of row-major data and consecutive
+    threads sit 512&nbsp;B apart — the coalescer suddenly has nothing to merge,
+    and a single instruction pays for <strong>32 separate reads</strong>, most
+    of every burst discarded. Our habit is to let <code>threadIdx.x</code> run
+    along the <strong>fastest-changing dimension</strong> (the row), and when an
+    algorithm won't allow it, to transpose through <strong>shared memory</strong>:
+    coalesced going in, any order coming out.</p>
   </div>
 </section>
 

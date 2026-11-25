@@ -8,6 +8,16 @@
 <link rel="stylesheet" href="../assets/tokens.css">
 <link rel="stylesheet" href="../assets/base.css">
 <link rel="stylesheet" href="../assets/components.css">
+<style>
+  /* page-local figure sizing — cap rendered heights so no block dominates the scroll.
+     SVGs keep their viewBox ratio (letterboxed centered); logic untouched. */
+  #fork-svg { max-height: 300px; }
+  #reduction svg.diag { max-height: 315px; }
+  figure.fig { padding: 16px 18px 14px; }
+  figure.fig figcaption { margin-top: 10px; padding-top: 8px; }
+  .trade-prose { max-width: 62ch; }
+  .trade-prose p { margin-block: 0 14px; }
+</style>
 </head>
 <body>
 
@@ -26,23 +36,18 @@
 <section class="sec-2" id="trade">
   <p class="kicker">The Trade</p>
   <h2>What divergence costs</h2>
-  <div class="ledger">
-    <div class="ledger-head"><span>Constraint</span><span>Design</span></div>
-    <div class="ledger-row"><span class="ltag ltag-coral">Constraint</span>
-      <p class="ledger-text">A <strong>warp = 32 lanes</strong> stepping through <strong>one instruction at a time</strong>.
-      Branching is a warp-level event, not a lane-level one.</p></div>
-    <div class="ledger-row"><span class="ltag ltag-blue">Design</span>
-      <p class="ledger-text">When lanes in the <em>same</em> warp take different paths, the hardware
-      <strong>serializes both passes</strong>: first the then-pass (diverging lanes masked off), then the else-pass.
-      Execution stays correct — each lane only commits its own path. Any control flow construct can fork a warp this
-      way: threads in a loop iterating 6, 7, or 8 times finish the first 6 together, then split for the 7th and 8th.</p></div>
-    <div class="ledger-row"><span class="ltag ltag-coral">Tax</span>
-      <p class="ledger-text">A divergent warp pays <strong>BOTH paths</strong>. Warp time = T<sub>then</sub> + T<sub>else</sub>
-      — up to 2× the work for the same 32 lanes, with idle lanes burning slots in every pass.</p></div>
-    <div class="ledger-row"><span class="ltag ltag-teal">Trick</span>
-      <p class="ledger-text"><strong>Shape predicates so whole warps agree.</strong> Make the branch depend on
-      warp-shaped quantities (contiguous thread ranges, block ids) instead of interleaved ones (parity, modulo) —
-      then each warp takes exactly one path and pays for exactly one pass.</p></div>
+  <div class="trade-prose">
+    <p>A warp is <strong>32 lanes</strong> stepping through <strong>one instruction at a time</strong> — branching is
+    a warp-level event, never a lane-level one, whether we asked for it or not. When lanes of the <em>same</em> warp
+    fork, the hardware <strong>serializes both passes</strong>: first the then-pass with the diverging lanes masked
+    off, then the else-pass. Execution stays correct, because each lane only commits its own path. And any control
+    flow construct can fork a warp this way — threads in a loop iterating 6, 7, or 8 times finish the first 6
+    together, then split for the 7th and 8th.</p>
+    <p>The bill arrives as <strong>BOTH paths</strong>: warp time = T<sub>then</sub> + T<sub>else</sub>, up to 2× the
+    work for the same 32 lanes, with the idle ones burning slots in every pass. So we write our predicates the other
+    way — <strong>shaped so whole warps agree</strong>. Branch on warp-shaped quantities (contiguous thread ranges,
+    block ids) instead of interleaved ones (parity, modulo), and each warp takes exactly one path and pays for
+    exactly one pass.</p>
   </div>
 </section>
 

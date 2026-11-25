@@ -25,16 +25,21 @@
 <!-- ============ THE TRADE ============ -->
 <section>
   <div class="wrap">
-    <div class="ledger">
-      <div class="ledger-row"><span class="ltag ltag-coral">Constraint</span>
-        <p class="ledger-text">The problem: electrostatic potential maps in <strong>Visual Molecular Dynamics (VMD)</strong> — placing ions into a protein structure in preparation for molecular dynamics simulation. <code>Potential<sub>j</sub> = Σ<sub>i</sub> Charge<sub>i</sub> / r<sub>ij</sub></code> — M atoms × N grid points, O(M·N), hundreds of billions of FLOPs for one realistic biomolecule. Traditionally a batch job; the goal is to make it fast enough for interactive use.</p></div>
-      <div class="ledger-row"><span class="ltag ltag-blue">Design</span>
-        <p class="ledger-text"><strong>Gather</strong> + constant memory + coalescing + multi-GPU: every version asks "what does this thread need?" instead of "where does this value go?".</p></div>
-      <div class="ledger-row"><span class="ltag ltag-gold">Tax</span>
-        <p class="ledger-text">Each trick adds <strong>index gymnastics</strong> — padding arithmetic, tile bookkeeping, slice partitions. That's the price of the ladder, and it's why the naive version is worth writing first.</p></div>
-      <div class="ledger-row"><span class="ltag ltag-teal">Trick</span>
-        <p class="ledger-text">Optimization is a <strong>ladder, not a leap</strong> — and you know every rung now. The replay below names the act that taught each one.</p></div>
-    </div>
+    <p class="kicker">THE TRADE</p>
+    <h2>The problem, and the shape of the answer</h2>
+    <p style="max-width: 62ch;">Our problem comes straight out of VMD — <strong>Visual Molecular
+    Dynamics</strong>: place ions into a protein structure in preparation for molecular dynamics
+    simulation. That means computing <code>Potential<sub>j</sub> = Σ<sub>i</sub> Charge<sub>i</sub> /
+    r<sub>ij</sub></code> over M atoms × N grid points — O(M·N), <strong>hundreds of billions of
+    FLOPs</strong> for one realistic biomolecule, historically a batch job that we want fast enough
+    for interactive use.</p>
+    <p style="max-width: 62ch;">Every version on the ladder asks the gather question — "what does
+    this thread need?" instead of "where does this value go?" — backed by <strong>constant
+    memory</strong>, <strong>coalescing</strong>, and eventually <strong>multi-GPU</strong>. Each
+    answer adds its own <strong>index gymnastics</strong> (padding arithmetic, tile bookkeeping,
+    slice partitions), which is exactly why the naive version is worth writing first:
+    optimization is a <strong>ladder, not a leap</strong>, and the replay below names the act that
+    taught each rung.</p>
   </div>
 </section>
 

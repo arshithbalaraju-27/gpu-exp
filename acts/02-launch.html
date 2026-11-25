@@ -29,23 +29,16 @@
   <div class="wrap">
     <p class="kicker">The Trade</p>
     <h2>Two machines, one launch line</h2>
-    <div class="ledger">
-      <div class="ledger-row"><span class="ltag ltag-coral">Constraint</span>
-        <p class="ledger-text">Host and device are separate machines with separate memories. The CPU
-        cannot reach GPU DRAM; the GPU cannot reach yours. Every array a kernel touches must live
-        in device memory first.</p></div>
-      <div class="ledger-row"><span class="ltag ltag-blue">Design</span>
-        <p class="ledger-text">One launch = one <strong>grid</strong> of <strong>thread blocks</strong>,
-        each thread block a squad of <strong>threads</strong>. Every thread runs the same function —
-        SPMD: same program, many data.</p></div>
-      <div class="ledger-row"><span class="ltag ltag-gold">Tax</span>
-        <p class="ledger-text">Nobody hands you a loop index. Each thread must compute its own
-        coordinate from built-in IDs — and guard it against the data size.</p></div>
-      <div class="ledger-row"><span class="ltag ltag-teal">Trick</span>
-        <p class="ledger-text"><code>&lt;&lt;&lt;grid, block&gt;&gt;&gt;</code> plus built-in
-        coordinates (<code>threadIdx</code>, <code>blockIdx</code>, <code>blockDim</code>) — the
-        runtime hands every worker its identity for free.</p></div>
-    </div>
+    <p style="max-width:62ch">Every launch line is a handshake between two machines that cannot see each other's
+    memory: the CPU cannot reach GPU DRAM, the GPU cannot reach yours, and so every array a
+    kernel touches must live in device memory first. What the line actually launches is one
+    <strong>grid</strong> of <strong>thread blocks</strong>, each block a squad of
+    <strong>threads</strong> all running the same function — SPMD, same program, many data.</p>
+    <p style="max-width:62ch">Nobody hands you a loop index, mind: each thread works out its own coordinate from
+    built-in IDs and guards it against the data size. The consolation is that the identities
+    themselves are free — <code>threadIdx</code>, <code>blockIdx</code>,
+    <code>blockDim</code> arrive with the job, and <code>&lt;&lt;&lt;grid, block&gt;&gt;&gt;</code>
+    does the hiring.</p>
   </div>
 </section>
 

@@ -24,16 +24,19 @@
 <!-- ============ THE TRADE ============ -->
 <section>
   <div class="wrap">
-    <div class="ledger">
-      <div class="ledger-row"><span class="ltag ltag-coral">Constraint</span>
-        <p class="ledger-text">Every SM owns a <strong>finite</strong> pile of registers, shared memory, and thread/block slots — and it's <strong>partitioned dynamically</strong> among the blocks resident at any moment.</p></div>
-      <div class="ledger-row"><span class="ltag ltag-blue">Design</span>
-        <p class="ledger-text"><strong>Occupancy</strong> = resident blocks × threads per block. More residents = more work available to hide memory latency.</p></div>
-      <div class="ledger-row"><span class="ltag ltag-gold">Tax</span>
-        <p class="ledger-text">Cross a resource boundary and whole blocks stop fitting. One register past the line: <strong>3 blocks → 2 blocks = −33% parallelism</strong>, instantly.</p></div>
-      <div class="ledger-row"><span class="ltag ltag-teal">Trick</span>
-        <p class="ledger-text"><strong>Prefetch</strong> into registers, <code>#pragma unroll</code>, and <strong>thread granularity</strong> — one thread computing several outputs — to buy speed without buying registers.</p></div>
-    </div>
+    <p>An SM is a shared kitchen with a finite pantry: <strong>registers</strong>,
+    <strong>shared memory</strong>, and thread/block slots, all of it
+    <strong>partitioned dynamically</strong> among whichever blocks are resident
+    at any given moment. <strong>Occupancy</strong> — resident blocks × threads
+    per block — is how much work is standing in that kitchen, ready to keep the
+    machine busy while memory calls come back.</p>
+    <p>The pantry doesn't shrink gradually, though; it drops in whole blocks.
+    One register past the line and a block no longer fits — <strong>3 resident
+    blocks become 2, and parallelism falls 33%</strong> in a single step. The
+    way out is to do more with what you already hold: <strong>prefetch</strong>
+    into registers, <code>#pragma unroll</code>, and <strong>thread
+    granularity</strong> (one thread computing several outputs) buy speed
+    without buying registers.</p>
   </div>
 </section>
 

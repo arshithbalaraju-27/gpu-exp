@@ -30,21 +30,15 @@
   <div class="wrap">
     <p class="kicker">The Trade</p>
     <h2>What each machine gave up</h2>
-    <div class="ledger">
-      <div class="ledger-row"><span class="ltag ltag-coral">Constraint</span>
-        <p class="ledger-text">Transistors are finite, and the memory wall is real: DRAM cannot feed
-        a fast single stream. A CPU core that waits on memory is an expensive core doing nothing.</p></div>
-      <div class="ledger-row"><span class="ltag ltag-blue">Design</span>
-        <p class="ledger-text">The GPU answers with an array of streaming multiprocessors (SMs) — hundreds of simple cores per
-        chip, grouped so each <em>shared</em> instruction cache and control logic serves many lanes
-        at once.</p></div>
-      <div class="ledger-row"><span class="ltag ltag-gold">Tax</span>
-        <p class="ledger-text">You must think in thousands of threads. Fancy control — deep
-        prediction, huge caches — is stripped out. Code that leans on it suffers.</p></div>
-      <div class="ledger-row"><span class="ltag ltag-teal">Trick</span>
-        <p class="ledger-text">CUDA: plain C with an execution configuration. Write one function in the
-        SPMD style — <em>same program, many threads</em> — and the hardware fans it out.</p></div>
-    </div>
+    <p style="max-width:62ch">Transistors are finite and the memory wall is real: DRAM cannot feed a fast single
+    stream, and a CPU core that waits on memory is an expensive core doing nothing. So the GPU
+    gives up the deep prediction and the huge caches, banks the savings, and spends them on
+    hundreds of simple cores per chip — streaming multiprocessors (SMs), grouped so that one
+    <em>shared</em> instruction cache and one strip of control logic serve many lanes at once.</p>
+    <p style="max-width:62ch">The rent is thinking in thousands of threads, and code that leans on all that fancy
+    control will suffer. The payoff is CUDA: plain C with an execution configuration — write one
+    function in the SPMD style, <em>same program, many threads</em>, and the hardware fans it out
+    for you.</p>
   </div>
 </section>
 
