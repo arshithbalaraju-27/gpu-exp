@@ -142,7 +142,9 @@
     <pre>1D   i   = blockIdx.x * blockDim.x + threadIdx.x
 
 2D   Row = blockIdx.y * blockDim.y + threadIdx.y
-     Col = blockIdx.x * blockDim.x + threadIdx.x</pre>
+     Col = blockIdx.x * blockDim.x + threadIdx.x
+
+     addr = Row * N + Col               // linearized: 2D → 1D</pre>
 
     <figure class="fig">
       <svg id="fig-index" class="diag" viewBox="0 0 900 170" width="100%" role="img" aria-label="Concrete 4 blocks by 8 threads index example">
@@ -153,6 +155,66 @@
       </svg>
       <figcaption>Fig. 4 — Every thread does the same multiplication with its own IDs and lands on
       exactly one element.</figcaption>
+    </figure>
+
+    <p style="max-width:62ch">But <code>Row</code> and <code>Col</code> don't index anything yet.
+    Device memory has no rows: <code>cudaMalloc</code> hands the kernel one linear run of floats,
+    and C lays a matrix into it <strong>row-major</strong> — all of row 0, then all of row 1, then
+    row 2 — what PMPP calls the <strong>linearized</strong> order (Fig. 3.5). The two-dimensional
+    shape exists only in your source code; the hardware never sees it.</p>
+    <p style="max-width:62ch">So every thread converts its 2D coordinate into its own 1D address
+    before touching memory: <code>M[Row * N + Col]</code>. A row is <code>N</code> floats long, so
+    stepping down one row costs <code>N</code> addresses, not one. And notice what the layout buys
+    you: threads with consecutive <code>Col</code> values own consecutive linear addresses — the
+    neighboring lanes of a warp read floats that sit side by side in DRAM. That observation is the
+    seed of <em>memory coalescing</em>; Act 07 grows the whole harvest from it.</p>
+
+    <figure class="fig">
+      <svg id="fig-lin" class="diag" viewBox="0 0 900 250" width="100%" role="img" aria-label="Row-major linearization of a 4 by 4 matrix into linear memory">
+        <defs>
+          <marker id="lm-arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+            <path d="M0,0 L6,3 L0,6 Z" fill="var(--ink-3)"/>
+          </marker>
+        </defs>
+        <text class="d-lbl-sm" x="76" y="24">the matrix, as you picture it</text>
+        <text class="d-lbl-sm" x="480" y="24">the same 16 floats, as memory holds them — linearized, row-major</text>
+
+        <text class="d-lbl-sm" x="94" y="42" text-anchor="middle">0</text>
+        <text class="d-lbl-sm" x="130" y="42" text-anchor="middle">1</text>
+        <text class="d-lbl-sm" x="166" y="42" text-anchor="middle">2</text>
+        <text class="d-lbl-sm" x="202" y="42" text-anchor="middle">3</text>
+        <text class="d-lbl-sm" x="64" y="70" text-anchor="end">0</text>
+        <text class="d-lbl-sm" x="64" y="106" text-anchor="end">1</text>
+        <text class="d-lbl-sm" x="64" y="142" text-anchor="end">2</text>
+        <text class="d-lbl-sm" x="64" y="178" text-anchor="end">3</text>
+
+        <!-- 4x4 grid, tinted by row -->
+        <g id="lin-grid"><!-- injected --></g>
+
+        <!-- row-to-linear arrows -->
+        <path d="M 224 66 C 340 66 420 74 516 89" fill="none" stroke="var(--ink-3)" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#lm-arrow)"/>
+        <path d="M 224 102 C 360 102 480 82 604 89" fill="none" stroke="var(--ink-3)" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#lm-arrow)"/>
+        <path d="M 224 138 C 380 138 520 96 692 89" fill="none" stroke="var(--ink-3)" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#lm-arrow)"/>
+        <path d="M 224 174 C 420 174 560 108 780 89" fill="none" stroke="var(--ink-3)" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#lm-arrow)"/>
+
+        <!-- linear strip -->
+        <g id="lin-strip"><!-- injected --></g>
+        <text class="d-lbl-sm" x="466" y="152" text-anchor="end">address</text>
+        <text class="d-num" x="490" y="152" text-anchor="middle">0</text>
+        <text class="d-num" x="578" y="152" text-anchor="middle">4</text>
+        <text class="d-num" x="666" y="152" text-anchor="middle">8</text>
+        <text class="d-num" x="754" y="152" text-anchor="middle">12</text>
+        <text class="d-num" x="820" y="152" text-anchor="middle">15</text>
+
+        <text class="d-lbl-sm" x="76" y="216">no rows down here — one run of floats</text>
+        <rect class="d-note" x="300" y="172" width="300" height="48" rx="6"/>
+        <text class="d-lbl-sm" x="450" y="192" text-anchor="middle">thread (Row 2, Col 1) computes its own address:</text>
+        <text class="d-num" x="450" y="210" text-anchor="middle">2 × 4 + 1 = 9</text>
+        <text class="d-lbl-sm" x="480" y="240">consecutive Col → consecutive addresses — a warp's lanes land side by side (Act 07)</text>
+      </svg>
+      <figcaption>Fig. 5 — Row-major linearization (PMPP Fig. 3.5): C lays the 4×4 matrix into
+      memory row by row, one linear run of floats. A thread at (Row 2, Col 1) does the only 2D→1D
+      arithmetic there is: <code>Row * N + Col</code>.</figcaption>
     </figure>
 
     <pre>n = 100 elements, blockDim = 32
@@ -167,7 +229,7 @@
         <text class="d-lbl-sm" x="30" y="80">0–99 work</text>
         <text class="d-lbl-sm" x="736" y="80">100–127: idle, hatched</text>
       </svg>
-      <figcaption>Fig. 5 — You cannot launch "half a block." 100 elements cost you 4 whole blocks
+      <figcaption>Fig. 6 — You cannot launch "half a block." 100 elements cost you 4 whole blocks
       of threads; the 28 overhang threads exist but must be silenced by the guard (next panel).</figcaption>
     </figure>
   </div>
@@ -335,6 +397,27 @@ GPUFlow.pulse('#fig-copy');
   ig.appendChild(h);
   const hl=mk('text',{x:41+21*26,y:40,'text-anchor':'middle'});
   hl.setAttribute('class','d-num'); hl.textContent='i = 21'; ig.appendChild(hl);
+
+  // linearization figure: 4x4 grid tinted by row + linear strip of 16, M(2,1) highlighted
+  const rowFill=['var(--teal-soft)','var(--gold-soft)','var(--blue-soft)','var(--pink-soft)'];
+  const rowLine=['var(--teal)','var(--gold)','var(--blue)','var(--pink)'];
+  const linGrid=document.getElementById('lin-grid');
+  for(let r=0;r<4;r++) for(let c=0;c<4;c++){
+    linGrid.appendChild(mk('rect',{x:76+c*36,y:48+r*36,width:34,height:34,rx:3,
+      fill:rowFill[r],stroke:rowLine[r],'stroke-width':1.5}));
+    const t=mk('text',{x:93+c*36,y:69+r*36,'text-anchor':'middle'});
+    t.setAttribute('class','d-num'); t.textContent='M'+r+','+c; linGrid.appendChild(t);
+  }
+  linGrid.appendChild(mk('rect',{x:112,y:120,width:34,height:34,rx:3,
+    fill:'none',stroke:'var(--coral)','stroke-width':3}));
+  const linStrip=document.getElementById('lin-strip');
+  for(let i=0;i<16;i++){
+    const r=Math.floor(i/4);
+    linStrip.appendChild(mk('rect',{x:480+i*22,y:96,width:21,height:38,rx:2,
+      fill:rowFill[r],stroke:rowLine[r],'stroke-width':1.5}));
+  }
+  linStrip.appendChild(mk('rect',{x:480+9*22,y:96,width:21,height:38,rx:2,
+    fill:'none',stroke:'var(--coral)','stroke-width':3}));
 })();
 
 const p2set=(id,v)=>{ const el=document.getElementById(id); if(el) el.style.opacity=v; };

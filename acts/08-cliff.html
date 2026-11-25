@@ -35,8 +35,8 @@
     blocks become 2, and parallelism falls 33%</strong> in a single step. The
     way out is to do more with what you already hold: <strong>prefetch</strong>
     into registers, <code>#pragma unroll</code>, and <strong>thread
-    granularity</strong> (one thread computing several outputs) buy speed
-    without buying registers.</p>
+    coarsening</strong> (fewer threads, each computing several outputs —
+    the deep dive is three sections down) buy speed without buying registers.</p>
   </div>
 </section>
 
@@ -126,8 +126,80 @@
         <text class="d-lbl-sm" x="80" y="150">Granularity: a thread that computes 1×2 or 1×4 rectangular tiles reuses every loaded row —</text>
         <text class="d-lbl-sm" x="80" y="166">less traffic, less address math, and no extra registers per useful FLOP.</text>
       </svg>
-      <figcaption>Fig. 4 — Thread granularity: widen the tile each thread owns, reuse each load for several outputs.</figcaption>
+      <figcaption>Fig. 4 — Thread coarsening (the book says <em>thread granularity</em>): widen the tile each thread owns, reuse each load for several outputs.</figcaption>
     </figure>
+  </div>
+</section>
+
+<!-- ============ DEEP DIVE: THREAD COARSENING ============ -->
+<section>
+  <div class="wrap">
+    <p class="kicker">DEEP DIVE · PMPP CH. 6, §6.6</p>
+    <h2>Thread coarsening: fewer threads, each doing more</h2>
+
+    <p>The book's name for the third lever is <strong>thread
+    granularity</strong> (§6.6 opens: "An important algorithmic decision in
+    performance tuning is the <em>granularity of threads</em>"). Granularity is
+    simply <strong>how much work each thread does</strong>. The default tiling
+    assigns one thread per output element; <strong>coarsening</strong> is the
+    deliberate move in the other direction — put more work into each thread and
+    launch fewer threads. It pays off exactly "when some redundant work exists
+    between threads," and tiled matmul is full of it: adjacent blocks
+    <strong>redundantly load the same rows of the M tile</strong>. Merge two
+    neighbouring blocks and each thread computes two Pd elements — a
+    <strong>1×2 rectangular tile</strong> — so every Md row is fetched once and
+    used twice: <strong>global memory access drops by 1/4</strong>.</p>
+
+    <figure class="fig">
+      <svg class="diag" viewBox="0 0 720 244" width="100%" role="img" aria-label="Fine versus coarse mapping: two blocks each load the same Md row, versus one merged block where each thread computes two outputs">
+        <text class="d-lbl" x="60" y="30">FINE · 1 thread → 1 output</text>
+        <rect class="d-box" x="60" y="42" width="240" height="56" rx="4"/>
+        <text class="d-lbl-sm" x="76" y="62">block (0,0)</text>
+        <text class="d-num" x="76" y="86">loads row R → Pd tile 0</text>
+        <rect class="d-box" x="330" y="42" width="240" height="56" rx="4"/>
+        <text class="d-lbl-sm" x="346" y="62">block (0,1)</text>
+        <text class="d-num" x="346" y="86">loads row R AGAIN → Pd tile 1</text>
+        <text class="d-lbl-sm" x="592" y="66" fill="var(--coral)">same Md row</text>
+        <text class="d-lbl-sm" x="592" y="82" fill="var(--coral)">fetched 2×</text>
+
+        <text class="d-lbl-sm" x="330" y="122" text-anchor="middle" fill="var(--teal)">merge the redundant blocks ↓</text>
+
+        <text class="d-lbl" x="60" y="146">COARSE · 1 thread → 2 outputs (1×2 rectangular tile)</text>
+        <rect class="d-box" x="60" y="156" width="510" height="56" rx="4"/>
+        <text class="d-lbl-sm" x="76" y="174">merged block — row R loaded once, reused by both dot products</text>
+        <rect class="d-reg" x="76" y="182" width="130" height="20" rx="3"/>
+        <text class="d-num" x="86" y="196">Pd tile 0</text>
+        <rect class="d-reg" x="216" y="182" width="130" height="20" rx="3"/>
+        <text class="d-num" x="226" y="196">Pd tile 1</text>
+        <text class="d-lbl-sm" x="360" y="196">global traffic −1/4 (1×2) · −3/8 (1×4)</text>
+
+        <text class="d-lbl-sm" x="60" y="236">Both dot products share the registers holding row R — and hand the unrolled loop two independent multiply-adds (§6.5).</text>
+      </svg>
+      <figcaption>Fig. 5 — Thread coarsening: merge blocks that redundantly load the same tile row; each thread then computes a 1×2 (or 1×4) rectangular tile.</figcaption>
+    </figure>
+
+    <p>Why not coarsen everything? Because <strong>three forces pull against
+    each other</strong>, and §6.6 names all three. First, overhead and traffic
+    go <em>down</em>: redundant loads vanish, address arithmetic amortises over
+    several outputs, and each extra output is another independent
+    multiply-add — exactly the long unrolled expression §6.5 wants
+    (<strong>coarsening and loop unrolling pair naturally</strong>; §6.7's
+    measured sweep always shows the two stacked inside the same granularity
+    bracket). Second, <strong>parallelism to hide latency goes down</strong>:
+    merging blocks halves the block count, so for smaller matrices the grid
+    "may result in insufficient amount of parallelism" — fewer warps in flight
+    to cover DRAM stalls. Third, <strong>load balance and occupancy go
+    down</strong>: the coarser kernel "now uses even more registers and shared
+    memory," so fewer blocks fit per SM — the register cliff you just watched
+    in Fig.&nbsp;1, arriving from the algorithm side this time.</p>
+
+    <p>The book's measurements (§6.7, Fig.&nbsp;6.16) show the sweet spot is
+    empirical: merging two blocks cuts traffic by 1/4, four blocks by 3/8 —
+    but a 1×8 tile recovers only 7/16, a <strong>diminishing return</strong>.
+    On the book's hardware (G80/GT200), <strong>merging four adjacent
+    horizontal blocks</strong> gave the best performance for a
+    2048×2048 matmul. Tune granularity the way the book does: sweep it, and
+    stop when the traffic savings stop outrunning the lost parallelism.</p>
   </div>
 </section>
 

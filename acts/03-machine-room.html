@@ -175,6 +175,79 @@
       </aside>
     </div>
 
+    <!-- SM INTERIOR: what a "CUDA core" actually is (book: Ch 1 §1.2, Ch 4 §4.5/Fig 4.10, Ch 5 §5.4, Ch 6 §6.3) -->
+    <div class="figrow" style="margin-top:24px">
+      <figure class="fig">
+        <svg class="diag" viewBox="0 0 520 300" width="100%" role="img"
+             aria-label="Interior of one streaming multiprocessor in the book's G80-era chip: instruction L1 and fetch/dispatch on top, eight streaming processors with two special function units, one streaming processor zoomed open showing its multiply-add and multiply units, plus the register file and shared memory.">
+          <!-- SM frame -->
+          <rect class="d-ctl" x="12" y="26" width="496" height="250" rx="10"/>
+          <text class="d-lbl-sm" x="260" y="18" text-anchor="middle" fill="var(--ink-2)">one streaming multiprocessor (SM) — the book's G80-era workshop</text>
+
+          <!-- shared control strip -->
+          <rect class="d-ctl" x="28" y="46" width="464" height="36" rx="8"/>
+          <text class="d-lbl" x="260" y="62" text-anchor="middle">instruction L1 + fetch/dispatch</text>
+          <text class="d-lbl-sm" x="260" y="77" text-anchor="middle">issues one warp's instruction at a time</text>
+
+          <!-- SP lanes -->
+          <text class="d-lbl-sm" x="201" y="94" text-anchor="middle" fill="var(--ink-2)">SP ×8 — the “CUDA cores”</text>
+          <rect class="d-reg" x="28"  y="100" width="38" height="44" rx="6"/>
+          <rect class="d-reg" x="72"  y="100" width="38" height="44" rx="6"/>
+          <rect class="d-reg" x="116" y="100" width="38" height="44" rx="6" style="stroke:var(--pink);stroke-width:2.5"/>
+          <rect class="d-reg" x="160" y="100" width="38" height="44" rx="6"/>
+          <rect class="d-reg" x="204" y="100" width="38" height="44" rx="6"/>
+          <rect class="d-reg" x="248" y="100" width="38" height="44" rx="6"/>
+          <rect class="d-reg" x="292" y="100" width="38" height="44" rx="6"/>
+          <rect class="d-reg" x="336" y="100" width="38" height="44" rx="6"/>
+          <text class="d-lbl-sm" x="135" y="126" text-anchor="middle">SP</text>
+          <text class="d-lbl-sm" x="464" y="94" text-anchor="middle" fill="var(--ink-2)">SFUs</text>
+          <rect class="d-reg" x="436" y="100" width="56" height="19" rx="6"/>
+          <rect class="d-reg" x="436" y="125" width="56" height="19" rx="6"/>
+          <text class="d-lbl-sm" x="464" y="113" text-anchor="middle">SFU</text>
+          <text class="d-lbl-sm" x="464" y="138" text-anchor="middle">SFU</text>
+
+          <!-- zoom: one SP opened up -->
+          <path d="M116 144 L 100 162" stroke="var(--ink-2)" stroke-width="1.5" stroke-dasharray="4 4" fill="none"/>
+          <path d="M154 144 L 172 162" stroke="var(--ink-2)" stroke-width="1.5" stroke-dasharray="4 4" fill="none"/>
+          <rect x="28" y="162" width="346" height="70" rx="8" style="fill:var(--paper-3);stroke:var(--line);stroke-width:1"/>
+          <text class="d-lbl-sm" x="40" y="180" fill="var(--ink-2)">one SP, opened up — the whole “CUDA core”:</text>
+          <rect class="d-reg" x="40" y="188" width="150" height="34" rx="6"/>
+          <text class="d-lbl-sm" x="115" y="209" text-anchor="middle">multiply–add (MAD)</text>
+          <rect class="d-reg" x="206" y="188" width="140" height="34" rx="6"/>
+          <text class="d-lbl-sm" x="276" y="209" text-anchor="middle">multiply unit</text>
+
+          <!-- register file + shared memory -->
+          <rect class="d-ctl" x="390" y="162" width="102" height="32" rx="8"/>
+          <text class="d-lbl-sm" x="441" y="176" text-anchor="middle">register file</text>
+          <text class="d-lbl-sm" x="441" y="189" text-anchor="middle">8,192 entries</text>
+          <rect class="d-ctl" x="390" y="200" width="102" height="32" rx="8"/>
+          <text class="d-lbl-sm" x="441" y="214" text-anchor="middle">shared memory</text>
+          <text class="d-lbl-sm" x="441" y="227" text-anchor="middle">16 kB</text>
+
+          <text class="d-lbl-sm" x="260" y="260" text-anchor="middle" fill="var(--ink-2)">the register file and shared memory are partitioned among resident blocks (Ch 6, §6.3)</text>
+        </svg>
+        <figcaption>Fig. 4 — Inside one SM, per the book's G80-era teaching chip (Ch 1 §1.2,
+        Ch 4 Fig. 4.10): 8 streaming processors sharing one fetch/dispatch unit, 2 SFUs,
+        the register file and shared memory. See the animated drill-down on the
+        <a href="../map.html">Map</a>.</figcaption>
+      </figure>
+
+      <aside class="margin-note">
+        <p><strong>Open the SM box — what is a “CUDA core”?</strong> An SM is not “a core.” The
+        book (Ch 1, §1.2) opens it up: each streaming multiprocessor (SM) holds a number of
+        streaming processors (SPs) that <em>share control logic and an instruction cache</em>.
+        Those SPs are what the spec sheet calls CUDA cores — the G80's “128 CUDA cores” is just
+        8 SPs × 16 SMs, the whole array counted up.</p>
+        <p style="margin-top:10px">And each SP is small: a multiply–add (MAD) unit plus one extra
+        multiply unit — that's the entire “core.” Around them sit two special function units
+        (SFUs) for square roots and transcendentals, an 8,192-entry register file, and 16 kB of
+        shared memory (Ch 5, §5.4).</p>
+        <p style="margin-top:10px">Note the imbalance from the ruler above: <strong>24 resident
+        warps, 8 SPs.</strong> Only one warp's instruction reaches the SPs at a time — the rest
+        are waiting turns.</p>
+      </aside>
+    </div>
+
     <figure class="fig" style="margin-top:24px">
       <div class="figrow">
         <svg id="barrierSvg" class="diag" viewBox="0 0 460 260" width="100%" role="img"
@@ -230,6 +303,12 @@
         <p>Each SM takes at most <strong class="tk-num">8</strong> resident blocks and roughly
         <strong class="tk-num">768–1024</strong> threads in the book's examples — alongside limits
         on registers and shared memory. Fewer, fatter blocks mean fewer tenants per SM.</p>
+        <p>The book's G80 numbers are concrete: an <strong class="tk-num">8,192</strong>-entry
+        register file and <strong class="tk-num">16 kB</strong> of shared memory per SM (Ch 5,
+        §5.4). Fill all 768 thread slots and each thread gets 8192/768 ≈ <strong class="tk-num">10</strong>
+        registers; every block's shared-memory footprint is subtracted from the same 16 kB pot.
+        The runtime partitions these resources among blocks <em>dynamically</em>, at block
+        granularity (Ch 6, §6.3).</p>
       </div>
       <div>
         <h3>Linearization: x → y → z</h3>

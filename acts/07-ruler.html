@@ -37,6 +37,19 @@
     along the <strong>fastest-changing dimension</strong> (the row), and when an
     algorithm won't allow it, to transpose through <strong>shared memory</strong>:
     coalesced going in, any order coming out.</p>
+    <p>Why does the row direction line up at all? Because <strong>both sides of
+    the mapping are linearized</strong>. Act 03 showed that threads are
+    <strong>linearized</strong> with <code>threadIdx.x</code> changing fastest,
+    and Act 02's flat index <code>i = blockIdx.x*blockDim.x + threadIdx.x</code>
+    is just that linear order spelled out. Memory is linearized too: the book
+    (Ch.&nbsp;6, §6.2, Fig.&nbsp;6.7, "Placing matrix elements into linear
+    order") stores a 2D array <strong>row-major in one linear address
+    space</strong> — row 0's elements in consecutive locations, then row 1, and
+    so on. Two linearizations that agree: consecutive <code>threadIdx.x</code>
+    lanes land on consecutive linear addresses, which is exactly the run the
+    coalescer folds into one burst. Coalescing isn't a separate trick to
+    remember — it's the <strong>payoff of making the thread order and the
+    address order the same line</strong>.</p>
   </div>
 </section>
 
