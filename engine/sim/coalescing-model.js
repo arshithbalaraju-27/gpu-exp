@@ -8,16 +8,21 @@
    - the 4 patterns: consecutive (stride 1) / stride 2 / stride 4 /
      scattered (random), with the same transaction counts
      (1 / 2 / 4 / 32)
-   - 128-B segments; base 0x1000; 4-byte floats; one row = one
-     aligned 128-B segment
+   - 128-B lines; base 0x1000; 4-byte floats; one row = one
+     aligned 128-B line
    - hex address generation: '0x' + (0x1000 + seg*32*4).toString(16)
      → 0x1000, 0x1080, 0x1100, 0x1180
-   - bytes fetched = tx × 128; bytes wanted = 128;
-     bandwidth utilization = 128 / fetched × 100 (100% / 50% /
-     25% / 3.1%), bar color thresholds (≥75 green, ≥40 amber,
-     else red), bar width max(util, 1.5)
-   - the scattered zoom-out: 8 of 32 segments shown, lit word
-     (s·11+5) % 32, '…and 24 more segments exactly like these'
+
+   CORRECTED — fetch granularity is a 32-B SECTOR inside a 128-B
+   line (as hardware.html says), so the strided patterns are
+   unchanged (they touch every sector of each line they reach) but
+   the scattered case pays 32 B per request, not 128 B:
+     - bytes fetched = tx × (scattered ? 32 : 128)
+     - bytes wanted = 128; utilization = 128 / fetched × 100
+       → 100% / 50% / 25% / 12.5%, bar color thresholds
+       (≥75 green, ≥40 amber, else red), bar width max(util, 1.5)
+   - the scattered zoom-out: 8 of 32 lines shown, lit word
+     (s·11+5) % 32, only that word's 8-word (32-B) sector fetched
    - the same narration text per pattern
    ============================================================ */
 
@@ -37,21 +42,25 @@ export const COAL_MODES = {
   },
   scattered: {
     tx: 32,
-    narr: 'Random indices \u2014 a hash table, a particle lookup, indirect addressing: each request lands in its own segment \u2192 <b>32 transactions</b>, ~3% utilization. Chapter 9 shows how even reasonable-looking code lands here.'
+    narr: 'Random indices \u2014 a hash table, a particle lookup, indirect addressing: each request lands in its own 128-B line \u2192 <b>32 transactions</b>, 12.5% utilization. Chapter 9 shows how even reasonable-looking code lands here.'
   }
 };
 
 export const SEGMENT_BYTES = 128;
+export const SECTOR_BYTES = 32; // a line is 4 sectors; the hardware fetches 32 B of it
 export const WORD_BYTES = 4;
+export const WORDS_PER_SECTOR = SECTOR_BYTES / WORD_BYTES; // 8 floats
 export const BASE_ADDR = 0x1000;
 export const SCATTERED_SEGMENTS_SHOWN = 8; // the page renders 8 of the 32 segments
 
 /* Build the model for one pattern. All numbers below are the exact
-   values the demo's stats strip displayed. */
+   values the demo's stats strip displays. */
 export function coalescingModel(mode) {
   var info = COAL_MODES[mode];
   var tx = info.tx;
-  var fetched = tx * SEGMENT_BYTES;
+  /* scattered requests land in 32 different lines — only one 32-B
+     sector of each is fetched; the strided patterns sweep whole lines */
+  var fetched = tx * (mode === 'scattered' ? SECTOR_BYTES : SEGMENT_BYTES);
   var util = SEGMENT_BYTES / fetched * 100;
   var model = {
     mode: mode,
@@ -62,7 +71,7 @@ export function coalescingModel(mode) {
     wantedBytes: SEGMENT_BYTES,
     wantedText: '128 B',
     utilizationPct: util,
-    utilizationDisplay: (util >= 10 ? util.toFixed(0) : util.toFixed(1)) + '%',
+    utilizationDisplay: (util === Math.round(util) ? util.toFixed(0) : util.toFixed(1)) + '%',
     barWidthPct: Math.max(util, 1.5), // fill.style.width in the page
     barColor: util >= 75 ? 'green' : util >= 40 ? 'amber' : 'red', // var(--green)/var(--amber)/var(--red)
     narration: info.narr,
@@ -71,22 +80,27 @@ export function coalescingModel(mode) {
 
   if (mode === 'scattered') {
     /* the page's zoomed-out scatter: every request lands in its own
-       128-B segment; 8 of 32 shown, lit word = (s*11+5) % 32 */
-    model.zoomNote = 'Zoomed out \u2014 every request lands in a different 128-B segment (8 of 32 shown):';
-    model.trailingNote = '\u2026and 24 more segments exactly like these. The hardware must fetch <b>32 \u00d7 128 B</b> to deliver 128 useful bytes.';
+       128-B line; 8 of 32 shown, lit word = (s*11+5) % 32. Only the
+       8-word (32-B) sector holding that word is fetched. */
+    model.zoomNote = 'Zoomed out \u2014 every request lands in a different 128-B line (8 of 32 shown):';
+    model.trailingNote = '\u2026and 24 more lines exactly like these. The hardware fetches <b>one 32-B sector per line \u2014 32 \u00d7 32 B</b> to deliver 128 useful bytes.';
     model.segmentsShown = SCATTERED_SEGMENTS_SHOWN;
     for (var s = 0; s < tx; s++) {
       var lit = (s * 11 + 5) % 32;
+      var sectorBase = Math.floor(lit / WORDS_PER_SECTOR) * WORDS_PER_SECTOR;
       var words = [];
       for (var w = 0; w < 32; w++) {
+        var inSector = w >= sectorBase && w < sectorBase + WORDS_PER_SECTOR;
         words.push(w === lit
-          ? { state: 'req', thread: s, label: 'T' + s, title: 'thread ' + s + ' wants this word \u2014 the whole segment is fetched' }
-          : { state: 'waste', thread: null, label: '', title: 'fetched from DRAM, never used' });
+          ? { state: 'req', thread: s, label: 'T' + s, title: 'thread ' + s + ' wants this word \u2014 its 32-B sector is fetched' }
+          : inSector
+            ? { state: 'waste', thread: null, label: '', title: 'fetched with the sector from DRAM, never used' }
+            : { state: 'untouched', thread: null, label: '', title: 'outside the 32-B sector \u2014 never fetched' });
       }
       model.segments.push({
         index: s + 1,
         headerMono: 'segment ' + (s + 1),
-        headerText: 'thread T' + (s < 10 ? '0' + s : s) + ' wants 1 word \u2014 all 128 B fetched',
+        headerText: 'thread T' + (s < 10 ? '0' + s : s) + ' wants 1 word \u2014 its 32-B sector is fetched',
         litWord: lit,
         thread: s,
         requestCount: 1,

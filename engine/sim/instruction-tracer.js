@@ -6,11 +6,15 @@
    runStep/simFinish/simAdvance/simPlay/simPause/simReset,
    simSetInstr).
 
+   One correction over the original page table: the L2 hop is ~250
+   cycles, not ~30 (L1 ≈ 30, L2 ≈ 200–300, DRAM ≈ 400–600). The
+   step narration and the load total (726) follow that correction.
+
    Unchanged on purpose:
    - the three instructions and their step tables:
        FFMA R2, R0, R1  (green)  5 steps, cycles 0+1+1+4+1   = 7
        SIN.F R4, R3     (amber)  5 steps, cycles 0+1+1+8+1   = 11
-       LDG.E R0, [R1]   (cyan)   7 steps, cycles 0+1+1+30+400+4+70 = 506
+       LDG.E R0, [R1]   (cyan)   7 steps, cycles 0+1+1+250+400+4+70 = 726
    - every step's narration text, act (lit units), go (pulse
      travel path), warp, cyc and the danger flag on the DRAM hop
    - the narration formats: '<b>Step X/N</b> — …',
@@ -58,7 +62,7 @@ export const INSTR = {
       { n: 'Warp 3 wants <code>LDG.E R0, [R1]</code> \u2014 load one float per lane from global memory.', act: ['pool'], go: ['pool'], warp: 3, cyc: 0 },
       { n: 'Scheduler: the address registers are ready \u2192 warp 3 issues.', act: ['wsc'], go: ['pool', 'wsc'], warp: 3, cyc: 1 },
       { n: 'The <b>LD/ST unit</b> computes 32 effective addresses and <b>coalesces</b> them: 32 consecutive floats collapse into a few 32-byte transactions. Strided access would stay 32 separate trips.', act: ['disp', 'ldst'], go: ['wsc', 'disp', 'ldst'], warp: 3, cyc: 1 },
-      { n: 'L1/shared: <b>miss</b>. The request crosses the interconnect to an <b>L2 slice</b> (~30 cycles).', act: ['l2'], go: ['ldst', 'l2'], warp: 3, cyc: 30 },
+      { n: 'L1/shared: <b>miss</b>. The request crosses the interconnect to an <b>L2 slice</b> (~250 cycles).', act: ['l2'], go: ['ldst', 'l2'], warp: 3, cyc: 250 },
       { n: 'L2: <b>miss too</b>. On to <b>DRAM</b>: a ~500-cycle round trip. Warp 3 is now stalled \u2014 its next instruction needs R0.', act: ['dram'], go: ['l2', 'dram'], warp: 3, cyc: 400, danger: true },
       { n: 'Does the GPU stall? <b>No.</b> The scheduler parks warp 3 and the <i>same cycle</i> issues <b>warp 12</b> \u2014 a different resident warp. This is latency hiding: registers are already per-warp, so switching is free. The FP32 lanes never go quiet.', act: ['pool', 'wsc', 'fp32'], go: ['pool', 'wsc', 'fp32'], warp: 12, cyc: 4 },
       { n: 'Data returns: DRAM \u2192 L2 \u2192 LD/ST \u2192 <b>register file</b>. Warp 3 becomes ready again and re-enters the pool. It burned 1 issue slot and waited for free \u2014 which is exactly why GPUs want thousands of threads.', act: ['regfile'], go: ['dram', 'l2', 'ldst', 'regfile'], warp: 3, cyc: 70 }

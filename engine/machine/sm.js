@@ -1,12 +1,12 @@
 /**
  * sm.js — the exploded-SM "x-ray bay": one full SM floating behind/above
  * the die, tilted to face the default camera. Four partitions, each with
- * warp scheduler + dispatch, 16 FP32 lanes, 16 INT32 lanes, a tensor core,
+ * warp scheduler + dispatch, 32 FP32 lanes, 16 INT32 lanes, a tensor core,
  * 4 SFUs, 4 LD/ST units and a register-file segment; shared memory/L1 band
  * across the front; instruction + constant caches at the rear.
  *
  * Lane arrays are INSTANCED (one InstancedMesh for all 4 partitions:
- * 64 FP32, 64 INT32, 16 SFU, 16 LD/ST) — spec constraint.
+ * 128 FP32, 64 INT32, 16 SFU, 16 LD/ST) — spec constraint.
  */
 
 import * as THREE from 'three';
@@ -52,12 +52,15 @@ export function buildSMBay(ctx) {
       size: [B.disp.w, B.disp.h, B.disp.d], pos: [px + B.disp.dx, B.part.h + B.disp.h / 2, B.disp.dz], mat: M.control, group: bay,
     });
 
-    // 16 FP32 + 16 INT32 lanes (filled below into shared instanced meshes)
+    // 32 FP32 + 16 INT32 lanes (filled below into shared instanced meshes)
     for (let row = 0; row < B.fp32.rows; row++) {
       for (let col = 0; col < B.fp32.cols; col++) {
-        const lx = px + B.fp32.x0 + col * B.fp32.dx;
-        fp32Places.push([lx, B.part.h + B.fp32.h / 2, B.fp32.z + row * B.fp32.dz]);
-        int32Places.push([lx, B.part.h + B.int32.h / 2, B.int32.z + row * B.int32.dz]);
+        fp32Places.push([px + B.fp32.x0 + col * B.fp32.dx, B.part.h + B.fp32.h / 2, B.fp32.z + row * B.fp32.dz]);
+      }
+    }
+    for (let row = 0; row < B.int32.rows; row++) {
+      for (let col = 0; col < B.int32.cols; col++) {
+        int32Places.push([px + B.int32.x0 + col * B.int32.dx, B.part.h + B.int32.h / 2, B.int32.z + row * B.int32.dz]);
       }
     }
 
@@ -86,9 +89,9 @@ export function buildSMBay(ctx) {
 
   // shared instanced lane arrays (spec: mandatory instancing)
   addInstanced(ctx, {
-    id: 'xsm.fp32', name: 'FP32 CUDA cores — 16 lanes × 4 partitions', tag: 'Compute', sem: 'compute', hint: 'lanes',
+    id: 'xsm.fp32', name: 'FP32 CUDA cores — 32 lanes × 4 partitions (128/SM)', tag: 'Compute', sem: 'compute', hint: 'lanes',
     size: [B.fp32.w, B.fp32.h, B.fp32.d], places: fp32Places, mat: M.computeCore, group: bay,
-    anchorPos: [B.partX[1] + B.fp32.x0 + 3.5 * B.fp32.dx, 1.2, B.fp32.z + 0.5],
+    anchorPos: [B.partX[1] + B.fp32.x0 + 7.5 * B.fp32.dx, 1.2, B.fp32.z + 0.5],
   });
   addInstanced(ctx, {
     id: 'xsm.int32', name: 'INT32 cores — 16 lanes × 4 partitions', tag: 'Compute', sem: 'compute', hint: 'lanes',

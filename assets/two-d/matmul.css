@@ -180,7 +180,7 @@
   gap: 1rem;
   margin-top: 1rem;
 }
-.mm-side { display: flex; flex-direction: column; gap: 1rem; }
+.mm-side { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
 .mm-main { display: flex; flex-direction: column; gap: 1rem; }
 
 .mm-minimap .mm-cell { font-size: 9px; }

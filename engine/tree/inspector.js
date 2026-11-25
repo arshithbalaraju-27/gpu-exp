@@ -174,17 +174,6 @@ export function viewportBounds(rect, viewport, margin = SIDE_MARGIN) {
   return { ok: violations.length === 0, violations };
 }
 
-/** Absolute viewport bounds plus HUD's top/bottom reserved zones (pure). */
-export function cardSafeAreaBounds(rect, viewport, safeInsets) {
-  const bounds = viewportBounds(rect, viewport, 0);
-  const violations = [];
-  const top = safeInsets?.top ?? SAFE_TOP;
-  const bottom = safeInsets?.bottom ?? SAFE_BOTTOM;
-  if (rect.y < top - 1e-9) violations.push('safeTop');
-  if (rect.y + rect.h > viewport.h - bottom + 1e-9) violations.push('safeBottom');
-  return { ok: violations.length === 0, violations };
-}
-
 /** Absolute viewport bounds plus the live overlays' reserved HUD safe zones. */
 export function cardSafeAreaBounds(rect, viewport, safeInsets) {
   const bounds = viewportBounds(rect, viewport);
@@ -194,7 +183,10 @@ export function cardSafeAreaBounds(rect, viewport, safeInsets) {
   if (rect.y < top - 1e-9) violations.push('safeTop');
   if (rect.y + rect.h > viewport.h - bottom + 1e-9) violations.push('safeBottom');
   return { ok: violations.length === 0, violations };
-} Any content that outgrows the safe column
+}
+
+/**
+ * Content height → clipped card height. Any content that outgrows the safe column
  * clamps here (the card scrolls INSIDE bounds — the scrollbar is attainable, the
  * clip area never leaves the viewport).
  */
@@ -607,6 +599,13 @@ export function whyFoldFor(paragraphs) {
   for (const s of sentences) {
     const w = countWords(s);
     if (fold && foldWords + w > WHY_FOLD_WORDS) break;
+    if (!fold && w > WHY_FOLD_WORDS) {
+      // single opener longer than the budget: word-boundary cut, marked, never silent
+      const words = s.split(/\s+/).slice(0, WHY_FOLD_WORDS).join(' ');
+      fold = words + '…';
+      foldWords = WHY_FOLD_WORDS;
+      break;
+    }
     fold = fold ? fold + ' ' + s : s;
     foldWords += w;
   }

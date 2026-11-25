@@ -1,6 +1,6 @@
 // engine/data/evolution.js
 //
-// "Eighteen years of silicon" — ported VERBATIM from hardware.html
+// "Sixteen years of silicon" — ported VERBATIM from hardware.html
 // (the <section id="evolution"> table, lines ~319–401 of the source page).
 //
 // Shape:
@@ -23,7 +23,7 @@ export const EVOLUTION_HEADERS = [
 ];
 
 export const TDP_TOOLTIP =
-  'Thermal design power — how much heat the chip must dissipate. The 4.5× jump from V100 to H100 is why data-center cooling became the bottleneck.';
+  'Thermal design power — how much heat the chip must dissipate. The ~2.3× jump from V100 to H100 (300 W → 700 W) is why data-center cooling became the bottleneck.';
 
 export const EVOLUTION_INTRO =
   'Watch the recipe stay constant while the ingredients balloon: every generation is still SMs + schedulers + registers + a fat memory system. The step changes are where the memory hierarchy (Fermi), the lane count (Kepler), and the matrix hardware (Volta) were invented.';
@@ -51,7 +51,7 @@ export const EVOLUTION = [
     tensorCores: '—',
     memoryBandwidth: '1 GB GDDR3 · 141 GB/s',
     tdp: '236 W',
-    bigNewThing: 'First chip the book credits with >1 TFLOPS (its own count — 240 SPs × MAD+MUL at 1.296 GHz — peaks at ~933 GFLOPS); 1024 threads/SM, 8 block slots, 32 warps/SM (book Ch.4); first (tiny) FP64'
+    bigNewThing: 'First chip NVIDIA credits with >1 TFLOPS in the book\'s 3-FLOP/SP count (~933 GFLOPS); standard FP32 peak ~622 GFLOPS; 1024 threads/SM, 8 block slots, 32 warps/SM (book Ch.4); first (tiny) FP64'
   },
   {
     gpu: 'Fermi',
@@ -75,7 +75,7 @@ export const EVOLUTION = [
     tensorCores: '—',
     memoryBandwidth: '2 GB GDDR5 · 192 GB/s',
     tdp: '195 W',
-    bigNewThing: 'The wide "SMX" (192 cores); efficiency focus; Tesla K20 brings it to HPC'
+    bigNewThing: 'The wide "SMX" (192 cores); efficiency focus; the HPC part (Tesla K20) uses the bigger GK110 die, not this GK104'
   },
   {
     gpu: 'Volta',
@@ -121,7 +121,7 @@ export const VOLTA_TENSOR_TOOLTIP =
 export const EVOLUTION_NOTES = {
   // float-note (warn): "Tensor cores post-date the book"
   tensorPostDateBook:
-    'Kirk & Hwu 1st ed. (2010) describes the GT200: 30 SMs, 240 streaming processors, GDDR3 at ~150 GB/s — no tensor cores, no L2, no HBM. Everything from Volta onward was verified against NVIDIA\'s datasheets and whitepapers. But note what didn\'t change: an H100 is still "an array of highly threaded streaming multiprocessors" plus the fattest memory system the era allows.',
+    'Kirk & Hwu 1st ed. (2010) describes the GT200: 30 SMs, 240 streaming processors, GDDR3 at 141 GB/s (the book rounds to ~150) — no tensor cores, no L2, no HBM. Everything from Volta onward was verified against NVIDIA\'s datasheets and whitepapers. But note what didn\'t change: an H100 is still "an array of highly threaded streaming multiprocessors" plus the fattest memory system the era allows.',
   // float-note (tip): "The growth engine is replication"
   growthEngine:
     'From GT200\'s 240 cores to H100\'s 16,896: a ~70× compute increase, at roughly the same architecture per core. The blueprint you explored above is the reason GPUs scaled when CPUs hit the power wall: when your recipe is "stamp down another SM," scaling is a floorplan problem, not an invention problem.'

@@ -84,12 +84,13 @@
 
 /* ---- levels: cards / table toggle (M4) ---- */
 .xh-toggle { font-size: 0.85rem; }
-.xh-levels { display: grid; margin-top: 6px; }
-.xh-lv-view { grid-area: 1 / 1; opacity: 0; visibility: hidden; transition: opacity 350ms ease, visibility 350ms; }
+.xh-levels { display: grid; grid-template-columns: minmax(0, 1fr); margin-top: 6px; }
+.xh-lv-view { grid-area: 1 / 1; min-width: 0; opacity: 0; visibility: hidden; transition: opacity 350ms ease, visibility 350ms; }
 .xh-levels--cards .xh-lv-cards { opacity: 1; visibility: visible; }
 .xh-levels--table .xh-lv-table { opacity: 1; visibility: visible; }
-.xh-ent-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
-.xh-ent-card { display: grid; gap: 8px; align-content: start; margin: 0; }
+.xh-ent-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 14px; }
+.xh-ent-card { display: grid; gap: 8px; align-content: start; margin: 0; min-width: 0; }
+.xh-ent-card > * { min-width: 0; overflow-wrap: anywhere; }
 .xh-ent-who { font-size: 0.8rem; opacity: 0.75; }
 .xh-ent-size { font-family: var(--td-font-mono); font-size: 0.85rem; color: var(--td-cyan); }
 .xh-ent-card p { margin: 0; font-size: 0.92rem; }
@@ -225,7 +226,7 @@
         <li class="flow-arrow" aria-hidden="true">→</li>
         <li class="flow-node"><div class="fn-t">blocks → warps</div><div class="fn-d">hardware slices 32 consecutive threads</div></li>
         <li class="flow-arrow" aria-hidden="true">→</li>
-        <li class="flow-node"><div class="fn-t">warp scheduler</div><div class="fn-d">each dispatch window: pick a READY warp and walk it through the execution units — 4 clock cycles per warp instruction on the GT200 this page models (one pass per SP pair), 1 per clock per scheduler on Fermi-class and later SMs</div></li>
+        <li class="flow-node"><div class="fn-t">warp scheduler</div><div class="fn-d">each dispatch window: pick a READY warp and walk it through the execution units — 4 clock cycles per warp instruction on the GT200 this page models (one pass of 8 lanes through 8 SPs; 32 lanes ÷ 8 = 4 passes), 1 per clock per scheduler on Fermi-class and later SMs</div></li>
         <li class="flow-arrow" aria-hidden="true">→</li>
         <li class="flow-node"><div class="fn-t">cores execute</div><div class="fn-d">32 lanes, one instruction — SIMT</div></li>
         <li class="flow-arrow" aria-hidden="true">→</li>
@@ -244,8 +245,8 @@
     <h2>The two silent handoffs</h2>
     <p>The host side is boring: the runtime packages your kernel, its arguments and the launch dimensions into a work descriptor and pushes it onto the device queue. Kernel launch is <span class="term" data-tip="Asynchronous execution: the launch call returns immediately; the CPU keeps running your program while the GPU works. cudaDeviceSynchronize() is how you make the CPU wait.">asynchronous</span> — after that, your program never touches the hardware again.</p>
     <p>The device side is where the magic lives, and it happens in two steps nobody’s code asks for:</p>
-    <p class="xh-hand"><strong>1 — Blocks are assigned to SMs.</strong> The runtime maintains a list of <span class="term" data-tip="A thread block: the 2nd launch parameter. All its threads live together on ONE SM, share shared memory, and can synchronize with __syncthreads().">blocks</span> and hands whole blocks to <span class="term" data-tip="Streaming multiprocessor: the GPU's repeating core unit — schedulers, execution units, registers, shared memory and L1. A GPU is an array of SMs.">streaming multiprocessors (SMs)</span> (tour one here), any block to any SM, in any order. As resident blocks finish, the runtime feeds new ones in (the GT200 design could hold up to 8 blocks and 1024 threads per SM). No block ever waits for another — that’s the whole point.</p>
-    <p class="xh-hand"><strong>2 — Blocks are sliced into warps.</strong> The instant a block lands on an SM, the SM’s hardware cuts it into <span class="term" data-tip="32 consecutive threads of a block — the unit of scheduling AND execution. Threads 0–31 form warp 0, threads 32–63 warp 1, and so on.">warps</span>: groups of 32 consecutive threads. Threads 0–31 form warp 0, threads 32–63 form warp 1, and so on. From this moment the warp — not the thread — is the atom of GPU life: the SM’s warp scheduler issues one instruction to one ready warp at a time — one dispatch every 4 clock cycles on the GT200 this page models (one pass per SP pair), one per clock per scheduler on Fermi-class and later SMs — and all 32 threads execute it together.</p>
+    <p class="xh-hand"><strong>1 — Blocks are assigned to SMs.</strong> The runtime maintains a list of <span class="term" data-tip="A thread block: the 2nd launch parameter. All its threads live together on ONE SM, share shared memory, and can synchronize with __syncthreads().">blocks</span> and hands whole blocks to <span class="term" data-tip="Streaming multiprocessor: the GPU's repeating core unit — schedulers, execution units, registers, shared memory and L1. A GPU is an array of SMs.">streaming multiprocessors (SMs)</span> (tour one here), any block to any SM that has room for it, in any order. As resident blocks finish, the runtime feeds new ones in (the GT200 design could hold up to 8 blocks and 1024 threads per SM). No block ever waits for another — that’s the whole point.</p>
+    <p class="xh-hand"><strong>2 — Blocks are sliced into warps.</strong> The instant a block lands on an SM, the SM’s hardware cuts it into <span class="term" data-tip="32 consecutive threads of a block — the unit of scheduling AND execution. Threads 0–31 form warp 0, threads 32–63 warp 1, and so on.">warps</span>: groups of 32 consecutive threads. Threads 0–31 form warp 0, threads 32–63 form warp 1, and so on. From this moment the warp — not the thread — is the atom of GPU life: the SM’s warp scheduler issues one instruction to one ready warp at a time — one dispatch every 4 clock cycles on the GT200 this page models (one pass of 8 lanes through 8 SPs; 32 lanes ÷ 8 = 4 passes), one per clock per scheduler on Fermi-class and later SMs — and all 32 threads execute it together.</p>
     <div class="float-note note-tip"><p><strong>You never declare warps. The hardware does.</strong> Your CUDA code creates threads, blocks and grids — warps appear silently when a block is assigned to an SM. The book is blunt about it: “warps are not part of the CUDA specification… The warp is the unit of thread scheduling in SMs” (Ch. 4.5). You can write correct CUDA without knowing warps exist. You cannot write fast CUDA without them.</p></div>
 
     <figure class="two-d-figure">
@@ -314,7 +315,7 @@
               <td><strong class="mono">Warp</strong></td>
               <td>the HARDWARE — sliced from a block</td>
               <td>32 consecutive threads (implementation detail)</td>
-              <td>nothing — it is the execution unit</td>
+              <td>only itself — __syncwarp(), votes and shuffles</td>
               <td>in the warp scheduler of one SM</td>
               <td>unit of scheduling and execution: one instruction, 32 lanes</td>
             </tr>
@@ -330,7 +331,7 @@
               <td><strong class="mono">Grid</strong></td>
               <td>you — 1st launch parameter</td>
               <td>all blocks of one launch</td>
-              <td>nothing — no grid-wide barrier; sync = kernel boundary</td>
+              <td>only via a cooperative launch (or a kernel boundary)</td>
               <td>spread across all SMs of the device</td>
               <td>one kernel launch</td>
             </tr>
@@ -341,13 +342,13 @@
 
     <p class="small xh-crosslink">Launch-limit knobs — grid size, block size — live on the <a href="software.html">Software page</a> configurator.</p>
     <div class="float-note note-key"><p><strong>Look at the warp row again — it’s the only one you never write.</strong> Threads, blocks and grids appear in your code and your brain. Warps exist only in the hardware’s: “warps are not part of the CUDA specification”, but they are the unit the SM schedules (Ch. 4.5). Every performance question on this page — latency hiding, occupancy, divergence — is really a question about warps.</p></div>
-    <div class="float-note note-tip"><p><strong>Real numbers for scale (GT200, 2008):</strong> 30 SMs × up to 8 blocks each = 240 blocks resident at once; 1024 threads per SM = 32 warps per SM. An H100 SM holds 64 warps. The ratios grew — the machinery didn’t.</p></div>
+    <div class="float-note note-tip"><p><strong>Real numbers for scale (GT200, 2008):</strong> 30 SMs × up to 8 block slots each = 240 block slots — not 240 concurrent full blocks, because the thread cap binds first (512-thread blocks ⇒ only 2 per SM); 1024 threads per SM = 32 warps per SM. An H100 SM holds 64 warps. The ratios grew — the machinery didn’t.</p></div>
   </section>
 
   <!-- ================= #scheduler — the engine room, live ================= -->
   <section id="scheduler" data-td-section>
     <h2>The engine room, live</h2>
-    <p class="two-d-lead">Two SMs side by side, four resident block slots each, eight core lanes behind every issue port. Press LAUNCH: blocks land in arbitrary slots, warps flash green, turn red while memory makes them wait — and the magenta cursor keeps the lanes fed.</p>
+    <p class="two-d-lead">Two SMs side by side, four resident block slots each, eight core lanes behind every issue port — one warp starts every 4 clocks. Press LAUNCH: blocks land in arbitrary slots, warps flash green, turn red while memory makes them wait — and the magenta cursor keeps the lanes fed.</p>
     <p><a class="two-d-silicon-chip" href="hardware.html#node=sm.2.3.sched.0">See it on silicon</a></p>
 
     <div class="sim2d">
@@ -418,12 +419,12 @@
           <span class="lg"><span class="swatch" style="background:var(--td-red)"></span>stalled @mem</span>
           <span class="lg"><span class="swatch" style="background:var(--td-magenta)"></span>scheduler cursor</span>
         </div>
-        <p class="two-d-caption">each stripe = one warp = 32 consecutive threads · chip states: READY / ▶ RUNNING / @mem countdown / ✓ done · 8 lanes ≈ one execution unit (a GT200 SM walked one warp in 4 passes; modern SMs do it in 1)</p>
+        <p class="two-d-caption">each stripe = one warp = 32 consecutive threads · chip states: READY / ▶ RUNNING / @mem countdown / ✓ done · 4 slots = scaled-down stand-in for the GT200's 8 · one dispatch window = 4 clocks, so the SM starts one warp instruction every 4 cycles (8 lanes × 4 passes; modern SMs do it in 1) · the gauge = windows that issued a warp</p>
       </div>
 
       <details class="fold xh-fold">
         <summary>Experiments to run</summary>
-        <p><strong>Collapse the occupancy.</strong> Set warps/block = 1 and relaunch: each SM now holds only 4 resident warps, they all stall on memory at roughly the same time, and the utilization gauge sinks (red). More resident warps = more ways to hide a memory wait (this simulator animates a 20-cycle wait as a stand-in — real book-era global loads stall for hundreds of cycles: the book's worked example uses 200 (Ch. 6.4), and this site's memory page models DRAM at ~600).</p>
+        <p><strong>Collapse the occupancy.</strong> Set warps/block = 1 and relaunch: each SM now holds only 4 resident warps, so when they stall on memory at roughly the same time the utilization gauge dips — the 4-cycle dispatch window leaves the SM with no one else to issue. More resident warps = more ways to hide a memory wait (this simulator animates a 20-cycle wait as a stand-in — real book-era global loads stall for hundreds of cycles: the book's worked example uses 200 (Ch. 6.4), and this site's memory page models DRAM at ~600).</p>
         <p><strong>Watch a LOAD become a stall.</strong> Step slowly. A cyan LD.GLOBAL lights the lanes for one cycle — then that warp’s chip turns red and counts down from 20 (an animation scale — real stalls run to hundreds of cycles) while the scheduler instantly moves on.</p>
         <p><strong>Watch the queue.</strong> When a block retires, the next queued block takes the freed slot — often on the other SM. Blocks flow in any order because no block ever depends on another.</p>
       </details>
@@ -438,14 +439,14 @@
 
     <div data-td="barrier-sweep"></div>
 
-    <div class="float-note note-warn"><p><strong>A barrier inside divergent code is a deadlock.</strong> Every thread of the block must reach the same __syncthreads(). Put one in each branch of an if/else and the two camps wait at different barrier points — each camp waits for the other forever. The hardware cannot rescue you: this is a hang, not a slowdown.</p></div>
+    <div class="float-note note-warn"><p><strong>A barrier inside divergent code is undefined behaviour.</strong> Every thread of the block must reach the same __syncthreads(). Put one in each branch of an if/else and the two camps wait at different barrier points — the result is undefined: it may hang, or silently corrupt what follows. Never rely on it. (On Volta+ the hardware often completes it anyway, which is worse: the bug can hide.)</p></div>
     <div class="float-note note-tip"><p><strong>The barrier ends at the block’s edge.</strong> The hardware never synchronizes across blocks — that’s exactly what lets it run blocks in any order on any number of SMs. If you need grid-wide sync, the classic answer is a kernel boundary (finish the kernel, launch the next); on modern GPUs, a <span class="term" data-tip="cudaLaunchCooperativeKernel with cooperative_groups::grid_group::sync() — a modern, opt-in way to synchronize an entire grid while it is resident.">cooperative launch</span> can do it in one kernel.</p></div>
   </section>
 
   <!-- ================= #divergence — 32 lanes disagree ================= -->
   <section id="divergence" data-td-section>
     <h2>When 32 lanes disagree: warp divergence</h2>
-    <p class="two-d-lead">A warp has one instruction stream for 32 threads. So when if (threadIdx.x % 32 &lt; 16) splits the warp in two, it executes both paths serially: first A() with the B-lanes <span class="term" data-tip="Masked / predicated off: the lane carries the instruction through the pipeline but writes nothing — it can't skip ahead; the warp has one program counter.">masked off</span>, then B() with the A-lanes masked off. Throughput halves — why divergence is colored red site-wide.</p>
+    <p class="two-d-lead">A warp has one instruction stream for 32 threads. Pre-Volta — this demo's model — when if (threadIdx.x % 32 &lt; 16) splits the warp in two, it executes both paths serially: first A() with the B-lanes <span class="term" data-tip="Masked / predicated off: the lane carries the instruction but writes nothing. Pre-Volta: one PC per warp, so no skipping ahead; Volta+ schedules threads independently.">masked off</span>, then B() with the A-lanes masked off. Throughput halves — the red tax site-wide.</p>
     <p><a class="two-d-silicon-chip" href="hardware.html#node=sm.2.3.part.1.fp32.warp">See it on silicon</a></p>
 
     <div data-td="divergence-lanes"></div>
@@ -1012,8 +1013,8 @@ qsa('section[data-td-section]').forEach((s) => focusIn(s, { threshold: 0.12, onc
           row.className = 'warprow';
           const chip = document.createElement('span');
           chip.className = 'warpchip';
-          const isCur = sm && sm.cur && sm.cur.b === b.id && sm.cur.w === w;
-          if (isCur) { chip.classList.add('wc-cur'); chip.textContent = '\u25B6 ' + sm.cur.ins; }
+          const running = w.st === 'running';
+          if (running) { chip.classList.add('wc-cur'); chip.textContent = '\u25B6 ' + w.prog[w.pc].n; }
           else if (w.st === 'stalled') { chip.classList.add('wc-stall'); chip.textContent = '@mem ' + w.cd; }
           else if (w.st === 'done') { chip.classList.add('wc-done'); chip.textContent = '\u2713 done'; }
           else { chip.textContent = 'READY'; }
@@ -1024,7 +1025,7 @@ qsa('section[data-td-section]').forEach((s) => focusIn(s, { threshold: 0.12, onc
           stripEl.querySelector('.xh-strip-label').remove();
           strips.push(strip);
           let stateCls = 'ws-ready';
-          if (isCur) stateCls = 'ws-issue';
+          if (running) stateCls = 'ws-issue';
           else if (w.st === 'stalled') stateCls = 'ws-stall';
           else if (w.st === 'done') stateCls = 'ws-done';
           strip.setState(stateCls);
@@ -1051,7 +1052,7 @@ qsa('section[data-td-section]').forEach((s) => focusIn(s, { threshold: 0.12, onc
     /* M2 — memory packets both ways */
     for (let si = 0; si < SCHED.NSM; si++) {
       const cur = S.sms[si].cur;
-      if (cur && cur.ins === 'LD.GLOBAL') firePacket(smCols[si], els.mem, PALETTE.cyan);
+      if (cur && cur.ins === 'LD.GLOBAL' && cur.cycle === S.cycle) firePacket(smCols[si], els.mem, PALETTE.cyan);
     }
     for (const e of S.events) {
       const m = /^SM(\d): load data arrived/.exec(e.m);

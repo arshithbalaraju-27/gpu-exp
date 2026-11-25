@@ -65,7 +65,7 @@ const scene = new THREE.Scene();
 const machine = buildMachine(scene, { mood: 'boot' });
 const anchorIds = machine.anchorIds();
 assert.ok(anchorIds.length >= 48, '48+ SM anchors expected, got ' + anchorIds.length);
-for (const need of ['host.cpu', 'host.dram', 'bridge.pcie', 'bridge.mid', 'xbar', 'l2.0', 'memctrl.0', 'hbm.0', 'hbm.5',
+for (const need of ['host.cpu', 'host.dram', 'bridge.pcie', 'bridge.mid', 'xbar', 'l2.0', 'memctrl.0', 'hbm.0', 'hbm.4',
   'xsm.partition0', 'xsm.fp32', 'xsm.smem', 'xsm.icache', 'die.center']) {
   assert.ok(machine.anchor(need), 'missing anchor ' + need);
 }

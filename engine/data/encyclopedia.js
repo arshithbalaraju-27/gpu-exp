@@ -31,7 +31,7 @@ export const ENCYCLOPEDIA = {
     r: 'Direct, high-bandwidth wires between GPUs (and to IBM POWER / Grace CPUs), bypassing PCIe. It lets a rack of GPUs behave like one big accelerator with a shared address space.',
     f: ['H100: 18 links, 900 GB/s — about 14× its own PCIe Gen5 x16 link (64 GB/s per direction).',
         'GPUs on the same NVLink fabric can read each other’s memory directly (peer access) — no staging copies.',
-        'NVSwitch (2018+) made the all-to-all topology: 72 GPUs in one coherent DGX pod.'],
+        'NVSwitch (2018+) made the all-to-all topology: up to 72 GPUs in one NVL72 rack (2024); DGX pods are 8–32 nodes.'],
     lat: 'link latency: hundreds of nanoseconds',
     link: ['index.html', 'The big picture: multi-GPU systems']
   },
@@ -57,8 +57,8 @@ export const ENCYCLOPEDIA = {
     n: 'General Processing Cluster (GPC)', tag: 'Compute', b: 'green',
     r: 'A hardware province of the die: one raster engine plus a band of SMs (six in this diagram; up to ~18 on H100) sharing routing into the crossbar. It is the granularity of “where your block landed.”',
     f: ['Modern GPUs have 7–8 GPCs; cheaper SKUs of the same architecture simply disable some.',
-        'Thread blocks never migrate between SMs — so a GPC’s SMs share nothing with other GPCs except L2.',
-        'In graphics workloads the GPC’s raster engine owns triangle setup; in CUDA it idles.'],
+        'Thread blocks never migrate between SMs — so a GPC’s SMs share nothing with other GPCs except L2 and the die-wide NoC/crossbar.',
+        'In graphics workloads the GPC’s raster engine owns triangle setup; in CUDA it idles. On compute parts (A100/H100 as configured) the raster engines are fused off entirely.'],
     lat: 'not a latency-relevant unit — a routing and floorplan unit',
     link: ['execution.html', 'Block → SM assignment']
   },
@@ -102,7 +102,7 @@ export const ENCYCLOPEDIA = {
     n: 'L2 Cache (slices)', tag: 'Memory', b: 'cyan',
     r: 'One device-wide cache, cut into address-interleaved slices. Every load and store from every SM lands here before touching DRAM — and it is the coherence point between SMs, copy engines, and peers.',
     f: ['A100: 40 MB. H100: 50 MB. GT200 (the book’s GPU): zero — Fermi introduced the L2 in 2010.',
-        'A hit saves ~400+ cycles of DRAM latency; effective reuse is what makes or breaks kernels.',
+        'A hit saves ~200–400 cycles of DRAM latency; effective reuse is what makes or breaks kernels.',
         'Atomic units live here — which is why atomics scale when contended addresses are spread across slices.'],
     lat: '~200–300 cycles; the DRAM behind it ~400–800',
     link: ['memory.html', 'L2 and locality']
@@ -110,7 +110,7 @@ export const ENCYCLOPEDIA = {
   memctrl: {
     n: 'Memory Controllers (PHY)', tag: 'Memory', b: 'cyan',
     r: 'The dispatch dock between on-chip L2 and off-chip DRAM: request scheduling, refresh, ECC, and the physical signaling that pushes many GB/s through each pin.',
-    f: ['H100: a 5120-bit total HBM3 interface split across controllers.',
+    f: ['H100: a 5120-bit HBM3 interface split across five controllers, one per stack.',
         'Book (Ch.5–6, DRAM organization): memory serves bursts, not single words — coalescing exists to keep these queues full.',
         'Access granularity: 32-byte sectors packed into 128-byte lines — a single strided lane uses 4 bytes of a 32-byte sector: 7/8 of the sector (or 31/32 of the 128-byte line) is wasted per transaction.'],
     lat: 'adds ~50–100 cycles of queueing under load',
@@ -119,10 +119,10 @@ export const ENCYCLOPEDIA = {
   hbm: {
     n: 'HBM3 Stacks', tag: 'Memory', b: 'cyan',
     r: 'High-Bandwidth Memory: stacks of DRAM dies sitting millimetres from the GPU die on a silicon interposer, wired by thousands of tiny through-silicon vias. The GPU’s biggest weapon: feed-the-beast bandwidth.',
-    f: ['H100 SXM: 80 GB HBM3 at 3.35 TB/s aggregate — 24× the book’s GT200.',
+    f: ['H100 SXM: 80 GB HBM3 at 3.35 TB/s aggregate across five stacks and a 5120-bit interface — 24× the book’s GT200.',
         'Book (Ch.1) already had the motto: “for massively parallel applications, the higher bandwidth makes up for the longer latency.” HBM is that idea, industrialized.',
         'Latency is still hundreds of cycles: bandwidth ≠ speed for a single thread — it’s speed for the ~270,000 threads resident on an H100 (132 SMs × 2048).'],
-    lat: '~500 cycles round trip; 3.35 TB/s in aggregate',
+    lat: '400–800 cycles round trip (model uses 600); 3.35 TB/s in aggregate',
     link: ['memory.html', 'Bandwidth vs latency']
   },
   wsc: {
@@ -137,7 +137,7 @@ export const ENCYCLOPEDIA = {
   disp: {
     n: 'Dispatch Unit', tag: 'Control', b: 'magenta',
     r: 'The scheduler’s hands: decodes the picked instruction and routes it to the correct execution pipe — FP32, INT32, tensor, SFU, or LD/ST — then broadcasts it to that pipe’s lanes.',
-    f: ['One dispatch per scheduler per clock (the old dual-issue era ended with Kepler).',
+    f: ['One dispatch per scheduler per clock (the old dual-issue era ended with Maxwell, 2014).',
         'It is pure steering: no data ever flows through the scheduler or dispatch unit.',
         'In-order per warp: the scoreboard blocks consumers until producers write back.'],
     lat: 'part of the same clock as issue — no extra cost',
@@ -163,7 +163,7 @@ export const ENCYCLOPEDIA = {
   },
   int32: {
     n: 'INT32 Cores', tag: 'Compute', b: 'green',
-    r: 'A separate integer pipe beside the FP32 lanes since Turing (2018). Address arithmetic, loop counters, and predicates execute here without stealing FMA issue slots.',
+    r: 'A separate integer pipe beside the FP32 lanes since Volta (2017). Address arithmetic, loop counters, and predicates execute here without stealing FMA issue slots.',
     f: ['Ampere: 64 INT32 lanes per SM — an INT and an FP instruction can issue to a partition in the same clock.',
         'This is why address-math-heavy kernels suddenly got faster on Turing without touching the FP32 path.',
         'Book-era GPUs had no separate INT pipe — integer work competed with floating point for the same silicon.'],
@@ -172,10 +172,10 @@ export const ENCYCLOPEDIA = {
   },
   fp64: {
     n: 'FP64 Units', tag: 'Compute', b: 'green',
-    r: 'Double-precision hardware. On data-center chips (V100: 16/SM, A100: 64/SM) it is a first-class citizen for HPC; on gaming chips it is nearly absent (1/64th throughput) because games don’t do FP64.',
+    r: 'Double-precision hardware. On data-center chips (V100: 32/SM, A100: 32/SM) it is a first-class citizen for HPC; on gaming chips it is nearly absent (1/64th throughput) because games don’t do FP64.',
     f: ['Book (Ch.1): GT200 introduced FP64 at a heavily reduced rate — double precision was an afterthought in 2008.',
         'A100: 9.7 FP64 TFLOPS — still how most supercomputers earn their FLOPS.',
-        'Choosing FP64 when FP32 suffices burns ~32× the energy per operation. Precision is a budget.'],
+        'Choosing FP64 when FP32 suffices costs several× the energy per operation. Precision is a budget.'],
     lat: 'massively slower than FP32 on consumer parts — profile before you blame the GPU',
     link: ['matmul.html', 'Why precision matters in matmul']
   },
@@ -203,7 +203,7 @@ export const ENCYCLOPEDIA = {
     f: ['Coalescing happens here: 32 consecutive floats = 1–4 transactions; a 32-stride = 32 (Memory page).',
         'Address arithmetic can ride the INT32 pipe in parallel with FP math.',
         'Book (Ch.5–6): the entire coalescing chapter is about keeping this unit efficient.'],
-    lat: '1 issue; then L1 ~30 cycles, L2 ~250, DRAM ~500',
+    lat: '1 issue; then L1 ~30 cycles, L2 ~200–300 cycles, DRAM 400–800 (model uses 600)',
     link: ['memory.html', 'Coalescing in full']
   },
   smem: {

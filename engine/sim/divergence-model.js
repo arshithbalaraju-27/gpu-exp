@@ -5,6 +5,11 @@
    (original lines 1022–1095: DIV, divRender, divGo,
    divTogglePlay; markup pills at 358–375).
 
+   The DEMO models the classic pre-Volta (before 2017) SIMT behaviour:
+   one program counter per warp, serial branch execution, fixed
+   reconvergence. That is a teaching model, not a claim about Volta+
+   independent thread scheduling — the narration says so.
+
    Unchanged on purpose:
    - 32 lanes of ONE warp; the condition splits it into two camps:
      t0–t15 take path A (laneA = i < 16), t16–t31 take path B
@@ -43,11 +48,13 @@ export const NARRATION = {
   evaluate: '<b>evaluate:</b> every lane runs the condition on its own thread ID. t0–t15 take the A path (green), ' +
     't16–t31 take B (amber). One warp, two camps — but only ONE instruction stream.',
   pathA: '<b>path A:</b> the scheduler issues A() for the whole warp. Lanes 16–31 are masked off (grey) — they ' +
-    'idle through the issue slot. In SIMT, inactive lanes cannot skip ahead.',
+    'idle through the issue slot. In the pre-Volta SIMT model this demo follows, inactive lanes cannot skip ' +
+    'ahead — one program counter per warp.',
   pathB: '<b>path B:</b> now the else path executes, lanes 0–15 masked. The warp walked BOTH branches serially — ' +
     'divergence means paying for both.',
-  reconverge: '<b>reconverge:</b> all 32 lanes together again. Score: 2 issue slots burned for one if/else. Had every ' +
-    'thread chosen the same path, it would have been 1 — that is the throughput cost of divergence.'
+  reconverge: '<b>reconverge:</b> in this classic pre-Volta model all 32 lanes come together again (typical, not ' +
+    'guaranteed on Volta+). Score: 2 issue slots burned for one if/else. Had every thread chosen the same path, ' +
+    'it would have been 1 — that is the throughput cost of divergence.'
 };
 
 export function narration(ph) {

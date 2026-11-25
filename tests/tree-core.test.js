@@ -33,11 +33,11 @@ before(async () => {
  * ========================================================================== */
 
 describe('manifest: node catalog completeness', () => {
-  it('has exactly 115 nodes (91 die-visible + 24 teaching)', () => {
-    assert.equal(MANIFEST.nodes.length, 115);
-    assert.equal(MANIFEST.count.nodes, 115);
-    assert.equal(MANIFEST.count.dieVisible, 91);
-    assert.equal(MANIFEST.count.teaching, 24);
+  it('has exactly 110 nodes (89 die-visible + 21 teaching)', () => {
+    assert.equal(MANIFEST.nodes.length, 110);
+    assert.equal(MANIFEST.count.nodes, 110);
+    assert.equal(MANIFEST.count.dieVisible, 89);
+    assert.equal(MANIFEST.count.teaching, 21);
   });
 
   it('all node ids are unique', () => {
@@ -47,7 +47,7 @@ describe('manifest: node catalog completeness', () => {
       assert(!seen.has(id), `duplicate id: ${id}`);
       seen.add(id);
     }
-    assert.equal(seen.size, 115);
+    assert.equal(seen.size, 110);
   });
 
   it('every node has a valid parentId chain to root', () => {
@@ -141,8 +141,8 @@ describe('manifest: ID spot-checks', () => {
       'gpc.0', 'gpc.7', 'gpc.2.raster', 'sm.0.0', 'sm.7.5',
       'xbar', 'xbar.smports', 'xbar.l2ports',
       'l2.0', 'l2.5', 'l2.0.line', 'l2.5.line',
-      'memctrl.0', 'memctrl.5', 'memctrl.0.ch',
-      'hbm.0', 'hbm.5', 'hbm.0.dies', 'hbm.0.if',
+      'memctrl.0', 'memctrl.4', 'memctrl.0.ch',
+      'hbm.0', 'hbm.4', 'hbm.0.dies', 'hbm.0.if',
     ];
     for (const id of ids) {
       assert(MANIFEST.nodeById(id), `missing id: ${id}`);

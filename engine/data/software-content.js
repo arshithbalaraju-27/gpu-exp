@@ -108,7 +108,7 @@ VecAddKernel(float* Ad, float* Bd, float* Pd, int n)`
     tag: "MEMORY",
     cls: "cyan",
     t: "cudaMemcpy — device to host",
-    d: "Bring the results home before reading them. If you forget this and read P right after the launch, you may see stale data — the copy is also the point where host code waits for the device.",
+    d: "Bring the results home before reading them. If you forget this and read P right after the launch, P is uninitialised — host memory the kernel never wrote (nothing is stale; there was never a fresh value). The copy is also the point where host code waits for the device.",
     code: `    cudaMemcpy(P, Pd, size, cudaMemcpyDeviceToHost);`
   },
   free: {
@@ -195,7 +195,7 @@ export const QUALIFIERS = [
     qualifier: "__device__",
     runsOn: `<span class="green">device</span>`,
     callableFrom: `<span class="green">device</span> (kernels &amp; other device functions)`,
-    rules: `Helper code for kernels. Classic CUDA forbids recursion and indirect calls through pointers here.`
+    rules: `Helper code for kernels. The 2008 model forbade recursion and indirect calls through pointers here; since Fermi they work with relocatable device code (<code>-rdc=true</code>), at a cost.`
   },
   {
     qualifier: "__host__",
@@ -239,13 +239,13 @@ export const LIMITS = [
   "2³¹−1 blocks in gridDim.x (y/z: 65,535) — modern compute capability 3.0+; book-era GPUs: 65,535 in every dimension, 2D grids only",
   `Big grids are normal: the book notes a grid typically has <em>thousands to millions</em> of lightweight threads per launch.`,
   "All blocks in a grid are the same size — the hardware depends on it.",
-  "demo caps blocks at 8×8 threads — real blocks hold up to 1024"
+  "demo caps grids at 8×8 blocks and blocks at 8×8 threads (64 blocks, 64 threads/block) — real blocks hold up to 1024"
 ];
 
 export const NOTES = [
   `<strong>The two memories are separate</strong> In the classic model (Kirk &amp; Hwu, Ch. 3), the host cannot dereference a device pointer and vice versa. Every byte the GPU works on must be explicitly copied over the bus, and every result explicitly copied back. The arrows in this diagram <em>are</em> the programming model.`,
   `<strong>cudaMalloc is not malloc</strong> C's <code>malloc()</code> returns the pointer; CUDA's <code>cudaMalloc()</code> takes the <em>address of</em> your pointer (<code>(void**)&amp;Ad</code>) and writes the device address into it — so its return value is free to report errors instead. And <code>free()</code> will not release VRAM: forgetting <code>cudaFree()</code> leaks device memory.`,
-  `<strong>PTX is insurance; SASS is the real thing</strong> <span class="term" data-tip="PTX — Parallel Thread Execution: NVIDIA's virtual instruction set. A hardware-independent assembly-like format that can be compiled to the real instruction set (SASS) of any GPU at least as new as its target architecture — this is what lets one binary survive GPU generations you never compiled for.">PTX</span> lets one binary survive GPU generations you never compiled for: at load time, if the embedded <span class="term" data-tip="cubin — the compiled SASS binary for one specific GPU architecture (compute capability, e.g. sm_70). Only loads on that architecture.">cubin</span> doesn't match the installed GPU, the driver <strong>just-in-time compiles the PTX</strong> for you. Your code talks to the friendly <em>runtime API</em> (<code>cudaMalloc…</code>); underneath sits the lower-level <em>driver API</em> (<code>cuModuleLoad…</code>) that actually loads cubins.`,
+  `<strong>PTX is insurance; SASS is the real thing</strong> <span class="term" data-tip="PTX — Parallel Thread Execution: NVIDIA's virtual instruction set. A hardware-independent assembly-like format that can be compiled to the real instruction set (SASS) of any GPU at least as new as its target architecture — this is what lets one binary survive GPU generations you never compiled for.">PTX</span> lets one binary survive GPU generations you never compiled for: at load time, if the embedded <span class="term" data-tip="cubin — compiled SASS for one compute capability (e.g. sm_70). Forward-compatible within that major version (sm_70 runs on sm_75), not across majors.">cubin</span> doesn't match the installed GPU, the driver <strong>just-in-time compiles the PTX</strong> for you. Your code talks to the friendly <em>runtime API</em> (<code>cudaMalloc…</code>); underneath sits the lower-level <em>driver API</em> (<code>cuModuleLoad…</code>) that actually loads cubins.`,
   `<strong>SPMD ≠ SIMD</strong> In <em>SPMD</em> (single program, multiple data), every processing unit runs the same <em>program</em> but not necessarily the same <em>instruction</em> at the same instant — threads can take different branches. In <em>SIMD</em>, all units execute the identical instruction at every clock. CUDA's programming model is SPMD; the SIMD-ness happens later, hidden inside warps.`,
   `<strong>Threads are software</strong> The hardware never sees “thread 5007”. It sees <em>warps</em> — groups of 32 threads it schedules and executes together. How blockIdx/threadIdx become warps, and what that costs you, is the whole story of the next page: <a href="execution.html">how a kernel actually runs →</a>`,
   `<strong>The bus is the tax</strong> Every H2D/D2H arrow crosses PCIe or NVLink. A kernel that moves 8&nbsp;MB to add 8&nbsp;MB of numbers spends most of its time waiting on the bus, not computing. The book's Chapter 5 makes the analogous argument one level down — limited global-memory bandwidth forces reuse strategies (the CGMA ratio) — and GPU programming performance is largely the art of amortizing data movement.`
@@ -312,7 +312,7 @@ export const EXTRA = [
   "SASS",
   "real machine code, via the PTX assembler (PTXAS)",
   "cubin",
-  "binary for one GPU architecture (e.g. sm_70)",
+  "SASS for one compute capability (sm_70 — runs on sm_75)",
   "fatbin",
   "cubin + a copy of the PTX, embedded",
   ".o",
@@ -339,7 +339,7 @@ dim3 dimBlock(tx, ty);   // threads:  tx × ty per block
 MatrixMulKernel&lt;&lt;&lt;dim3(bx, by), dim3(tx, ty)&gt;&gt;&gt;(Md, Nd, Pd, Width);
 // raw ints work too — the runtime converts:
 VecAddKernel&lt;&lt;&lt;nBlocks, 256&gt;&gt;&gt;(Ad, Bd, Pd, n);`,
-  `<code>dim3</code> is a tiny struct with <code>.x .y .z</code> (unsigned). The book's Fig. 3.14 declares <code>dim3 dimBlock(16, 16)</code> then launches <code>MatrixMulKernel&lt;&lt;&lt;dimGrid, dimBlock&gt;&gt;&gt;(…)</code>.`,
+  `<code>dim3</code> is a tiny struct with <code>.x .y .z</code> (unsigned). The book's Fig. 3.14 declares <code>dim3 dimGrid(128, 1, 1)</code> and <code>dim3 dimBlock(32, 1, 1)</code> — a 1D grid — then launches <code>MatrixMulKernel&lt;&lt;&lt;dimGrid, dimBlock&gt;&gt;&gt;(…)</code>; the 16×16 block is the Ch. 5 tiling (<code>TILE_WIDTH</code>), not Ch. 3.`,
 
   // Grid configurator, formulas, and fixed interaction narration.
   "The grid configurator",
@@ -366,7 +366,7 @@ VecAddKernel&lt;&lt;&lt;nBlocks, 256&gt;&gt;&gt;(Ad, Bd, Pd, n);`,
   `In the book's words: the outer two loop levels are now replaced with the grid of threads — the loop counters <code>i</code> and <code>j</code> are replaced by <code>threadIdx.x</code> and <code>threadIdx.y</code> (the book's own Thread(2,3) example maps x to columns and y to rows), and “the CUDA threading hardware generates all of the threadIdx.x and threadIdx.y values for each thread.”`,
   "Beyond the 2010 book: unified memory &amp; streams (modern CUDA in two minutes)",
   `<strong>Unified memory</strong> — <code>cudaMallocManaged(&amp;ptr, size)</code> gives you one pointer valid on <em>both</em> host and device; pages migrate automatically (and can be hinted ahead with <code>cudaMemPrefetchAsync</code>). The mental model on this page (two separate memories, explicit copies) is still what happens under the hood — unified memory just does the copying for you.`,
-  `<strong>Streams</strong> — the classic sequence below is strictly serial. <code>cudaMemcpyAsync</code> and kernel launches take an optional stream argument (<code>Kernel&lt;&lt;&lt;grid, block, 0, stream&gt;&gt;&gt;(…)</code>), letting copies overlap computation across multiple streams — essential for keeping the PCIe bus busy while the GPU computes. One caveat: overlap needs pinned (page-locked) host memory (<code>cudaMallocHost</code>/<code>cudaHostAlloc</code>); copies from ordinary pageable memory degrade to synchronous.`,
+  `<strong>Streams</strong> — the classic sequence below is strictly serial. <code>cudaMemcpyAsync</code> requires a stream argument (pass <code>0</code> for the default stream), and kernel launches take an optional one (<code>Kernel&lt;&lt;&lt;grid, block, 0, stream&gt;&gt;&gt;(…)</code>), letting copies overlap computation across multiple streams — essential for keeping the PCIe bus busy while the GPU computes. One caveat: overlap needs pinned (page-locked) host memory (<code>cudaMallocHost</code>/<code>cudaHostAlloc</code>); copies from ordinary pageable memory degrade to synchronous.`,
 
   // Five-beat memory sequence supporting prose and diagram caption.
   "The five-beat rhythm of every CUDA program",

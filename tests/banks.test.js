@@ -78,16 +78,26 @@ test('verdict texts pinned byte-for-byte for both chips', () => {
     "Thread i reads word i → every bank gets exactly one request → <b class='green'>all 32 words served in 1 cycle</b>. Conflict-free.");
   const bad = B.bankConflictModel(2);
   assert.equal(bad.resultText,
-    "Thread i reads word 2·i → every even bank gets two requests → <b class='red'>2-way bank conflict — serialized into 2 cycles</b>. Pad the tile (<code>tile[T][T+1]</code>) to break the pattern.");
+    "Thread i reads word 2·i → every even bank gets two requests → <b class='red'>2-way bank conflict — serialized into 2 cycles</b>. Odd banks idle, so half the bandwidth is wasted. Padding cannot fix this one — see the note below.");
   assert.equal(free.resultText, B.RESULT_TEXT.conflictFree);
   assert.equal(bad.resultText, B.RESULT_TEXT.conflict);
 });
 
-test('the module keeps the page\'s exact ternary for unseen strides', () => {
-  // the page's expression is `n === 1 ? A : B` — ported as-is; the
-  // stride-32 case would show the 2·i text if the page ever rendered it
-  // (it can't: only the two chips exist)
-  assert.equal(B.bankConflictModel(32).resultText, B.RESULT_TEXT.conflict);
+test('verdicts for unseen strides are generated from the computed service cycles (resultTextFor)', () => {
+  // CORRECTED: the old page ternary echoed the 2·i story for every
+  // non-free stride; the module now generates the text from the
+  // counted conflicts, so stride 32 reads as the 32-way worst case.
+  const worst = B.bankConflictModel(32);
+  assert.ok(worst.resultText.includes('word 32·i'));
+  assert.ok(worst.resultText.includes("<b class='red'>32-way bank conflict — serialized into 32 cycles</b>."));
+  assert.ok(worst.resultText.includes('float tile[T][T+1]'), 'stride 32 IS the padding case');
+  const four = B.bankConflictModel(4);
+  assert.ok(four.resultText.includes('4-way bank conflict — serialized into 4 cycles'));
+  // resultText and resultTextFor agree everywhere
+  for (const n of [1, 2, 3, 4, 5, 8, 16, 31, 32]) {
+    const m = B.bankConflictModel(n);
+    assert.equal(m.resultText, B.resultTextFor(n, m.cycles), 'stride=' + n);
+  }
 });
 
 /* ---------- cells + static texts ---------- */
@@ -128,11 +138,21 @@ test('differential: banks-row innerHTML rebuilt from the model equals the page r
   }
 });
 
-test('differential: verdict text and hit counts equal the original for every page stride + generalized ones', () => {
+test('differential: hit counts equal the original for every page stride + generalized ones; verdict matches the legacy page where the model is unchanged', () => {
+  // CORRECTED: the counting loop is verbatim (hits match byte-for-byte
+  // for every stride), but the verdict text is generated from the
+  // computed cycles — stride ≠ 1 intentionally diverges from the
+  // legacy ternary, which echoed the 2-way story for every conflict
+  // (stride 32 would have printed "2-way bank conflict").
   for (const n of [1, 2, 3, 4, 5, 8, 16, 31, 32]) {
     const ref = R.renderBanks(n);
     const m = B.bankConflictModel(n);
     assert.deepEqual(m.hits, ref.hits, 'stride=' + n);
-    assert.equal(m.resultText, R.captured.bankResult, 'stride=' + n);
+    if (n === 1) {
+      // the conflict-free text is unchanged — still matches the page
+      assert.equal(m.resultText, R.captured.bankResult, 'stride=' + n);
+    } else {
+      assert.notEqual(m.resultText, R.captured.bankResult, 'corrected verdict diverges at stride=' + n);
+    }
   }
 });

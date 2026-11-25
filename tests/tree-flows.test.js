@@ -112,19 +112,19 @@ describe('trace-form validation', () => {
 // ===========================================================================
 describe('sim parity', () => {
 
-  test('ldg-miss: tracer finishes at 506 cycles and the scenario reports 506', () => {
+  test('ldg-miss: tracer finishes at 726 cycles and the scenario reports 726', () => {
     // raw oracle
-    assert.equal(instrCycles('load'), 506, 'instrCycles(load) must be 506');
+    assert.equal(instrCycles('load'), 726, 'instrCycles(load) must be 726');
     const tr = createTracer('load');
     let ev;
     do { ev = tr.advance(); } while (ev.type !== 'finish');
-    assert.equal(ev.cycles, 506, 'tracer finish cycles must be 506');
+    assert.equal(ev.cycles, 726, 'tracer finish cycles must be 726');
 
     // scenario
     const c = mkCtx();
     const h = runScenario('ldg-miss', c.ctx);
     drive(h, 60);
-    assert.ok(c.cycles.includes(506), `ldg-miss should report cycle 506 (got ${c.cycles.slice(-5)})`);
+    assert.ok(c.cycles.includes(726), `ldg-miss should report cycle 726 (got ${c.cycles.slice(-5)})`);
     h.stop();
     assert.equal(residue(c.flows), 0);
   });

@@ -66,15 +66,15 @@ test('scheduler: red utilization rule — below 35% is low, exactly 35% is not',
   assert.equal(SCHED.smUtil({ issued: 0, idle: 0 }).display, '—'); // before first cycle
 });
 
-test('scheduler: default page config (g=4, wpb=2) finishes at the pinned cycle 359, util 89%', () => {
+test('scheduler: default page config (g=4, wpb=2) finishes at the pinned cycle 1297, util 98%', () => {
   const S = SCHED.makeState({ g: 4, wpb: 2 });
   SCHED.doLaunch(S);
   let guard = 0;
   while (!S.finished && guard < 100000) { SCHED.step(S); guard++; }
-  assert.equal(S.cycle, 359);
+  assert.equal(S.cycle, 1297);
   assert.deepEqual(S.sms.map(sm => ({ issued: sm.issued, idle: sm.idle })),
-    [{ issued: 320, idle: 39 }, { issued: 320, idle: 39 }]);
-  assert.equal(SCHED.smUtil(S.sms[0]).pct, 89);
+    [{ issued: 320, idle: 5 }, { issued: 320, idle: 5 }]);
+  assert.equal(SCHED.smUtil(S.sms[0]).pct, 98);
   assert.equal(SCHED.smUtil(S.sms[0]).low, false);
 });
 

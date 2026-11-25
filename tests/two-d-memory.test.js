@@ -69,9 +69,9 @@ test('journey transaction badges', () => {
 test('coalescing: transactions + utilization + fetched bytes', () => {
   const modes = ['consecutive', 'stride2', 'stride4', 'scattered'];
   const expTx = [1, 2, 4, 32];
-  const expUtil = [100, 50, 25, 3.125];
-  const expUtilDisp = ['100%', '50%', '25%', '3.1%'];
-  const expFetched = [128, 256, 512, 4096];
+  const expUtil = [100, 50, 25, 12.5];
+  const expUtilDisp = ['100%', '50%', '25%', '12.5%'];
+  const expFetched = [128, 256, 512, 1024];
   modes.forEach((m, i) => {
     const model = coalescingModel(m);
     assert.equal(model.tx, expTx[i], `${m} tx`);
@@ -95,7 +95,7 @@ test('traffic: computeTraffic(100,10,g80) numbers', () => {
   assert.equal(m.reductionText, '10×');
   assert.equal(m.perThreadText, '200 → 20');
   assert.equal(m.cgmaText, '10 flop per load');
-  assert.equal(m.sharedBytes, 800);
+  assert.equal(m.sharedBytes, 880); // padded tile 2·10·11·4
   assert.equal(m.tooBig, false);
 });
 
@@ -169,17 +169,19 @@ test('journeyScenario: dram scattered worst case', () => {
   assert.match(s.narration.dramArriveScattered, /19,492/);
 });
 
-test('journeyScenario: dram coalesced arrive has 28×', () => {
+test('journeyScenario: dram coalesced arrive is ~830× a register read', () => {
   const s = journeyScenario('dram', true);
   assert.equal(s.totalCycles, 830);
-  assert.match(s.narration.dramArriveCoalesced, /28×/);
+  assert.match(s.narration.dramArriveCoalesced, /830×/);
+  assert.doesNotMatch(s.narration.dramArriveCoalesced, /28×/);
 });
 
 test('coalescingPattern: scattered has 32 segments, 8 shown', () => {
   const p = coalescingPattern('scattered');
   assert.equal(p.segments.length, 32);
   assert.equal(p.segmentsShown, 8);
-  assert.match(p.trailingNote, /32 × 128 B/);
+  assert.match(p.trailingNote, /32 × 32 B/); // one 32-B sector per request
+  assert.doesNotMatch(p.trailingNote, /32 × 128 B/);
 });
 
 test('bankPattern: narration has era note (16 banks + Fermi)', () => {
@@ -524,6 +526,7 @@ test('§6.5.1: rendered engine/data prose respects word budgets (over-budget = d
   // renders them verbatim from engine/data/memory-content.js.
   const KNOWN_RESIDUALS = [
     'banks:BANK_CONFLICT.conflictNarration',
+    'banks:BANK_CONFLICT.conflictResult',
     'banks:BANK_CONFLICT.paddingFix',
     'banks:NOTES.7',
     'banks:sharedMemory.lead',

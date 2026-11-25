@@ -10,8 +10,8 @@
  *   host CPU board + system DRAM (violet) at far left
  *   PCIe/NVLink bridge (cyan glass tube) to the die
  *   the die: 8 GPCs (raster engine + 6 SM blocks each), full-width
- *     crossbar/NoC with 48 instanced SM ports, 6 L2 slices, 6 memory
- *     controllers, 6 HBM stacks around the die edge (3 left + 3 right)
+ *     crossbar/NoC with 48 instanced SM ports, 6 L2 slices, 5 memory
+ *     controllers, 5 HBM3 stacks around the die edge (3 west + 2 east)
  *   one exploded-SM x-ray bay: 4 partitions (scheduler+dispatch, 16 FP32,
  *     16 INT32, tensor core, 4 SFUs, 4 LD/ST, register-file segment) plus
  *     shared-mem/L1 band, instruction cache, constant cache. The bay is an

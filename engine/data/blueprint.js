@@ -32,7 +32,7 @@ export const BLUEPRINT = {
   bus: {
     name: "PCIe / NVLink", cat: "Memory", cls: "",
     blurb: "The bridge between two computers. PCIe gives ~32–64 GB/s; NVLink up to ~900 GB/s. Either way it is the slowest hop in the system — data should cross once, not per-thread.",
-    fact: "~30× slower than HBM, ~10,000× slower than registers",
+    fact: "~50× slower than HBM3, ~10,000× slower than registers",
     sw: "every cudaMemcpy H2D / D2H",
     link: "memory.html", lnk: "Why the hierarchy exists"
   },
@@ -67,7 +67,7 @@ export const BLUEPRINT = {
   regfile: {
     name: "Register file", cat: "Memory", cls: "",
     blurb: "A huge on-chip bank, statically partitioned among all resident threads. Each thread's private variables live here — the fastest storage in the machine, and the reason warp switches are free.",
-    fact: "256 KB per SM on an H100 — larger than its L1",
+    fact: "256 KB per SM on an H100 — equal to the whole 256 KB L1/shared pool",
     sw: "thread-private variables (the default in CUDA C)",
     link: "memory.html", lnk: "The hierarchy, bottom floor"
   },
@@ -116,7 +116,7 @@ export const BLUEPRINT = {
   hbm: {
     name: "HBM — device DRAM", cat: "Memory", cls: "",
     blurb: "The big, slow reservoir: tens of gigabytes at ~3 TB/s, but hundreds of cycles away. This is where global memory actually lives — and why tiling exists.",
-    fact: "~400–800 cycles of latency vs ~1 for registers",
+    fact: "400–800 cycles of latency (model uses 600) vs ~1 for registers",
     sw: "backing store of __device__ globals",
     link: "memory.html", lnk: "The top of the pyramid"
   },

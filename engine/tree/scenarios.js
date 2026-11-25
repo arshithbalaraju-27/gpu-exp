@@ -296,14 +296,13 @@ const DEFS = {
         ['hbm.2', [-27, 1.4, 12], 'l2.2'],
         ['hbm.3', [30, 1.4, -4], 'l2.3'],
         ['hbm.4', [27, 1.4, 6], 'l2.4'],
-        ['hbm.5', [27, 1.4, 12], 'l2.5'],
       ];
       r._traces = routes.map((rt, i) => r.trace({
         id: 'hbm-l2-' + i, name: 'HBM ch' + i, form: 'lane-pulse', color: 'data', tube: 'glass',
         from: r.A(rt[0]), via: [rt[1]], to: r.A(rt[2]),
         bandwidth: perStack, latencyCycles: CYCLES.L2, laneCount: 6, capacity: 128,
       }));
-      r.say('HBM swarm: ' + perStack + ' GB/s per stack × 6 — ' +
+      r.say('HBM swarm: ' + perStack + ' GB/s per stack × 5 — ' +
         (ERAS.h100.bw / 1e12).toFixed(2) + ' TB/s aggregate, ' +
         CYCLES.L2 + '-cycle L2 round trips. <em>(' + ERAS.h100.label + ')</em>', 'data');
     },
@@ -311,7 +310,7 @@ const DEFS = {
       // one tick = one full L2 round trip (CYCLES.L2) — model-derived clock
       r.cycle(r._ticks * CYCLES.L2);
       if (r._ticks % 12 === 0) {
-        r.say('six stacks stream in parallel — L2 slices absorb the full ' +
+        r.say('five stacks stream in parallel — L2 slices absorb the full ' +
           (ERAS.h100.bw / 1e12).toFixed(2) + ' TB/s swarm', 'data');
       }
     },

@@ -26,6 +26,8 @@ python3 -m http.server 8000
 # → http://localhost:8000
 ```
 
+Developer-only pages (`engine-demo.html`, `hud-demo.html`, `engine/dev/*`) are not part of the reader-facing curriculum and are not linked from the nav. The Node test suite runs with `npm test` (no installed dependencies).
+
 ## Sources & grounding
 
 Concepts are grounded in *Programming Massively Parallel Processors: A Hands-on Approach* (Kirk & Hwu, 1st ed.) — used privately for accuracy; no book text is included in this repository. Modern hardware facts (tensor cores, HBM, recent GPU specs) were added from public documentation.

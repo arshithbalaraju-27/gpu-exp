@@ -33,7 +33,7 @@ export const REGIONS = {
     t: '__shared__ tiles \u2014 the block\u2019s staging area',
     what: 'Two 10\u00d710 float arrays declared <code>__shared__</code>: one copy per <em>block</em>, visible to all 100 of its threads, alive as long as the block lives on its SM.',
     why: 'This is where the whole trick lives: DRAM values are copied here once per phase, then read ~10\u00d7 each by different threads at near-register speed. Without it, every FMA would cost a DRAM round-trip.',
-    hw: '<span class="badge">SM shared memory</span> On-chip SRAM inside the SM \u2014 16 KB/SM on the book\u2019s G80, ~100 KB on modern SMs. ~30-cycle loads vs hundreds for DRAM. Block-scoped: two blocks never see each other\u2019s tiles.'
+    hw: '<span class="badge">SM shared memory</span> On-chip SRAM inside the SM \u2014 16 KB/SM on the book\u2019s G80, up to 228 KB (H100). ~30-cycle loads vs hundreds for DRAM. Block-scoped: two blocks never see each other\u2019s tiles.'
   },
   idx: {
     code: 'int tx = threadIdx.x;  int ty = threadIdx.y;\n    int bx = blockIdx.x;    int by = blockIdx.y;',
@@ -238,7 +238,7 @@ export const WHY_CARDS = [
   {
     key: "occupancy",
     title: "Shared memory is small \u2014 tiles size the block's residency",
-    body: "Bigger tiles save more traffic, but tiles live in the SM's limited SRAM (16 KB per SM on the book's G80). T=16 needs 2 KB per block \u2014 fine. A student who tries T=64 needs 32 KB per block: only a few blocks fit per SM, <a href=\"execution.html\">fewer warps are resident</a>, and the SM loses its ability to hide DRAM latency. Tiling trades DRAM traffic for occupancy; the sweet spot depends on the chip (Kirk & Hwu, \u00a75.4)."
+    body: "Bigger tiles save more traffic, but tiles live in the SM's limited SRAM (16 KB per SM on the book's G80). T=16 needs 2 KB per block \u2014 fine. A student who tries T=64 needs 2\u00b764\u00b2\u00b74 = 32,768 B per block: that exceeds the 16 KB/SM shared-memory limit on G80-era parts, so <strong>the launch fails</strong> \u2014 no block fits, the kernel errors out before a single thread runs. On parts with more SRAM it fits but <a href=\"execution.html\">fewer warps are resident</a>, and the SM loses its ability to hide DRAM latency. Tiling trades DRAM traffic for occupancy; the sweet spot depends on the chip (Kirk & Hwu, \u00a75.4)."
   },
   {
     key: "hpc-pattern",
@@ -314,7 +314,7 @@ export const TIPS = {
     icon: "!",
     style: "note-warn",
     title: "Shared memory is small \u2014 tiles size the block's residency",
-    body: "Bigger tiles save more traffic, but tiles live in the SM's limited SRAM (16 KB per SM on the book's G80). T=16 needs 2 KB per block \u2014 fine. A student who tries T=64 needs 32 KB per block: only a few blocks fit per SM, <a href=\"execution.html\">fewer warps are resident</a>, and the SM loses its ability to hide DRAM latency. Tiling trades DRAM traffic for occupancy; the sweet spot depends on the chip (Kirk & Hwu, \u00a75.4)."
+    body: "Bigger tiles save more traffic, but tiles live in the SM's limited SRAM (16 KB per SM on the book's G80). T=16 needs 2 KB per block \u2014 fine. A student who tries T=64 needs 2\u00b764\u00b2\u00b74 = 32,768 B per block: that exceeds the 16 KB/SM shared-memory limit on G80-era parts, so <strong>the launch fails</strong> \u2014 no block fits, the kernel errors out before a single thread runs. On parts with more SRAM it fits but <a href=\"execution.html\">fewer warps are resident</a>, and the SM loses its ability to hide DRAM latency. Tiling trades DRAM traffic for occupancy; the sweet spot depends on the chip (Kirk & Hwu, \u00a75.4)."
   },
   hpcPattern: {
     icon: "i",
@@ -440,7 +440,7 @@ export const EXTRA = {
 
   footerText: "Built for learning \u00b7 kernel after Kirk & Hwu, PPMP 1st ed. (App. A) \u00b7 revisit the <a href=\"glossary.html\">glossary</a> or <a href=\"index.html\">start over</a>",
 
-  setupExampleProduct: "35 \u00d7 \u221219 = \u2212665",
+  setupExampleProduct: "35 \u00d7 \u221217 = \u2212595",
 
   config: {
     T: 10,

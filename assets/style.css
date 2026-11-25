@@ -174,12 +174,16 @@ a.card .go { color: var(--green); font-weight: 700; font-size: 13.5px; }
 code {
   font-family: var(--mono); font-size: 0.9em;
   background: rgba(118, 185, 0, 0.08); border: 1px solid rgba(118, 185, 0, 0.16);
-  padding: 2px 6px; border-radius: 6px; color: #cfe9a8; white-space: nowrap;
+  padding: 2px 6px; border-radius: 6px; color: #cfe9a8;
+  white-space: normal; overflow-wrap: anywhere; /* nowrap blew out mobile page width */
 }
 pre {
   background: #0a0f16; border: 1px solid var(--line); border-radius: 12px;
   padding: 18px 20px; overflow: auto; line-height: 1.6; font-size: 13.5px;
 }
+p, li { overflow-wrap: break-word; } /* long tokens (kernel<<<grid, block>>>) blew out mobile width */
+html, body { overflow-x: hidden; } /* stray fixed/transformed artifacts must not open a horizontal pan */
+
 pre code { background: none; border: none; padding: 0; color: #d7e3f4; white-space: pre; }
 kbd {
   font-family: var(--mono); font-size: 12px; color: var(--ink);
@@ -226,9 +230,11 @@ table.table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
   width: min(360px, 78vw); background: #0c1322; border: 1px solid var(--line);
   box-shadow: var(--shadow); padding: 10px 13px; border-radius: 9px;
   font-size: 12.5px; font-weight: 400; color: var(--muted); line-height: 1.5;
-  opacity: 0; pointer-events: none; transition: opacity 0.15s; z-index: 60; text-transform: none; letter-spacing: 0;
+  display: none; pointer-events: none; z-index: 60; text-transform: none; letter-spacing: 0;
 }
-.term:hover::after, .term:focus::after { opacity: 1; }
+/* display (not opacity) — an opacity:0 bubble still creates scrollable
+   overflow far right of the viewport and blew out mobile page width. */
+.term:hover::after, .term:focus::after { display: block; }
 
 /* ---------------- simulator framework ---------------- */
 .sim {

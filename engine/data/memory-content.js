@@ -45,8 +45,8 @@ export const LEVELS = {
     scope: "whole device — every SM",
     life: "hardware-managed, spans kernels",
     mgr: "hardware only",
-    lat: "~200 cycles",
-    latN: "≈ 200 cycles",
+    lat: "~200–300 cycles",
+    latN: "≈ 200–300 cycles",
     capC: "no general-purpose L2 for global data in the classic model — G80/GT200",
     capM: "50 MB — H100",
     desc: "One cache shared by every SM on the die. In the classic model of the book there is no L2 for global data — you assume every global load goes to DRAM. Fermi (2010) changed that: today a real L2 backs loads, stores, and atomics, and absorbs part of the cost of a scatter."
@@ -123,12 +123,12 @@ export const COALESCING = [
   {
     key: "scattered",
     name: "scattered (random)",
-    narration: "Random indices — a hash table, a particle lookup, indirect addressing: each request lands in its own segment → <b>32 transactions</b>, ~3% utilization. Chapter 9 shows how even reasonable-looking code lands here.",
+    narration: "Random indices — a hash table, a particle lookup, indirect addressing: each request lands in its own 128-B line → <b>32 transactions</b>, 12.5% utilization. Chapter 9 shows how even reasonable-looking code lands here.",
     culpritText: "",
     transactions: 32,
-    bytesFetched: 4096,
+    bytesFetched: 1024,
     bytesWanted: 128,
-    utilizationPct: 3.1,
+    utilizationPct: 12.5,
     addressLabels: []
   }
 ];
@@ -185,7 +185,7 @@ export const TRAFFIC_CALC = {
 export const BANK_CONFLICT = {
   conflictNarration: "Shared memory is 32 banks wide, 4 bytes per bank. (32 banks on Fermi (2010) and later, H100 included; the book's G80/GT200 had 16 banks — Table B.1 — with conflicts counted per 16-thread half-warp. The 32-way worst case below is the Fermi+ case.) A warp's 32 requests are served in one cycle <em>if</em> they hit 32 distinct banks. Two requests to the same bank = a 2-way conflict = serialized into 2 cycles.",
   conflictFreeResult: "Thread i reads word i → every bank gets exactly one request → <b class='green'>all 32 words served in 1 cycle</b>. Conflict-free.",
-  conflictResult: "Thread i reads word 2·i → every even bank gets two requests → <b class='red'>2-way bank conflict — serialized into 2 cycles</b>. Pad the tile (<code>tile[T][T+1]</code>) to break the pattern.",
+  conflictResult: "Thread i reads word 2·i → every even bank gets two requests → <b class='red'>2-way bank conflict — serialized into 2 cycles</b>. Odd banks idle, so half the bandwidth is wasted. Padding cannot fix this one — see the note below.",
   paddingFixTitle: "Padding, the classic fix",
   paddingFix: "Column-major access through a T×T float tile gives stride T. If T is 32, every warp request lands in the <em>same bank</em> — a 32-way conflict, the worst case. Declaring <code>float tile[T][T+1]</code> shifts each row by one word and scatters requests across banks. One wasted column of memory buys back the entire bandwidth."
 };
@@ -209,7 +209,7 @@ export const SCOPE_TABLE = [
     level: "<strong>L2 cache</strong>",
     scope: "whole device",
     lifetime: "hardware-managed, spans kernels",
-    latency: "~200 cycles",
+    latency: "~200–300 cycles",
     managedBy: "hardware only"
   },
   {
@@ -245,11 +245,11 @@ export const SCOPE_TABLE = [
 export const NOTES = [
   "A GPU hides latency with massive parallelism — while one <span class=\"term\" data-tip=\"A warp is the 32 threads that execute together, instruction by instruction, on one SM.\">warp</span> waits on memory, dozens of others keep the cores busy. But the <strong>memory wall</strong> still rules performance: the machine is only as fast as the data pipeline feeding it. The core principle of this page: <strong>bring data as close to the cores as possible, and reuse it there.</strong>",
   "<strong>One idea in disguise</strong>Every technique below — tiling, coalescing, <code>__shared__</code>, padding — is the same move: <em>shorten the trip, share the fare.</em> A GPU is a fleet of tiny cores attached, by a very long rope, to an enormous warehouse of data.",
-  "<strong>Why the pyramid shape</strong>From a thread's registers to device DRAM, capacity grows tens of millions of times while the trip time grows ~600× (≈1 → ≈600 cycles). Fast memory is small because it is expensive silicon placed right next to the arithmetic — you cannot afford much of it, so <em>what</em> you put there is a decision. That decision is yours.",
+  "<strong>Why the pyramid shape</strong>From a thread's registers to device DRAM, capacity grows millions of times (~10⁵–10⁶: 80 GB of HBM against 32 KB of registers) while the trip time grows ~600× (≈1 → ≈600 cycles). Fast memory is small because it is expensive silicon placed right next to the arithmetic — you cannot afford much of it, so <em>what</em> you put there is a decision. That decision is yours.",
   "Constant and texture memory have special-purpose caches — they do not sit on this ladder.",
   "<strong>Rule of thumb</strong>For coalescing, the threads of a warp must map to <strong>consecutive, aligned addresses</strong>: thread <em>i</em> reads word <code>base&nbsp;+&nbsp;i</code>. The moment adjacent threads read strided or random locations, you pay per segment touched. This is why <code>output[threadIdx.x]</code> is beautiful and <code>output[threadIdx.x * WIDTH]</code> is a trap.",
-  "<strong>Historical footnote</strong>On the G80 (compute 1.0–1.1) coalescing demanded consecutive <em>and</em> 16-word-aligned accesses; the GT200 (compute 1.3) already had the relaxed rules. Since compute 1.2, accesses inside one segment can be out of order and still merge (Appendix B.2), and Fermi+ caches absorb some scatter. But the arithmetic above never lies: scattered traffic still pays 128 bytes per 4 wanted.",
-  "<strong>Where the formula comes from</strong>N² threads each read 2N floats → 2N³ loads. With T×T tiles, a whole tile is loaded once per block position and every element is reused T times → 2N³/T loads. The book's own words: with N×N blocks, \"the potential reduction of global memory traffic would be N.\" The catch: shared memory must hold two tiles — 2·T²·4 bytes — so T is bounded by the 16 KB (GT200) to 228 KB (H100) on-chip budget.",
+  "<strong>Historical footnote</strong>On the G80 (compute 1.0–1.1) coalescing demanded consecutive <em>and</em> 16-word-aligned accesses; the GT200 (compute 1.3) already had the relaxed rules. Since compute 1.2, accesses inside one line can be out of order and still merge (Appendix B.2), and Fermi+ caches absorb some scatter. But the arithmetic above never lies: scattered traffic still pays 32 bytes per 4 wanted — one 32-B sector out of a 128-B line.",
+  "<strong>Where the formula comes from</strong>N² threads each read 2N floats → 2N³ loads. With T×T tiles, a whole tile is loaded once per block position and every element is reused T times → 2·T²·ceil(N/T)³ loads (exactly 2N³/T when T divides N). The book's own words: with N×N blocks, \"the potential reduction of global memory traffic would be N.\" The catch: shared memory must hold two tiles — 2·T·(T+1)·4 bytes with the padding the page prescribes — so T is bounded by the 16 KB (GT200) to 228 KB (H100) on-chip budget.",
   "<strong>Broadcast is free</strong>If all threads of a warp read the <em>same</em> shared-memory word, the hardware broadcasts it to everyone in one cycle — no conflict, no penalty. That is exactly how a tile value gets shared by a whole warp.",
   "<strong>Padding, the classic fix</strong>Column-major access through a T×T float tile gives stride T. If T is 32, every warp request lands in the <em>same bank</em> — a 32-way conflict, the worst case. Declaring <code>float tile[T][T+1]</code> shifts each row by one word and scatters requests across banks. One wasted column of memory buys back the entire bandwidth.",
   "<strong>The classic gotcha</strong>Global memory resides in DRAM, reached via L2, with <strong>no caching guarantees in the classic model</strong> — in the G80/GT200 world of the book you must assume every global load travels to DRAM. (Fermi, 2010, added real caches; H100 has 50 MB of L2 — helpful, but the traffic math on this page still decides who wins.) And note the last row: run out of registers and the compiler silently parks your variables in <em>local</em> memory — which is DRAM wearing a trench coat. The fastest memory in the machine becomes the slowest, with no line of code changed.",
@@ -275,7 +275,7 @@ export const EXTRA = {
     pyramidLabels: [
       { name: "Registers", caption: "per-thread · ≈1 cycle" },
       { name: "Shared memory / L1", caption: "per-block · ~30 cycles" },
-      { name: "L2 cache", caption: "whole device · ~200 cycles" },
+      { name: "L2 cache", caption: "whole device · ~200–300 cycles" },
       { name: "Global — DRAM / HBM", caption: "everything · 400–800 cycles" },
       { name: "Constant memory", caption: "read-only · broadcast cache · 64 KB" },
       { name: "Texture memory", caption: "read-only · spatial-locality cache" }
@@ -302,7 +302,7 @@ export const EXTRA = {
     nodes: [
       { title: "warp in SM", caption: "32 threads · LDG" },
       { title: "L1 / shared", caption: "on-chip · ~30 cyc" },
-      { title: "L2 cache", caption: "device-wide · ~200" },
+      { title: "L2 cache", caption: "device-wide · ~200–300" },
       { title: "DRAM / HBM", caption: "400–800 cyc" }
     ],
     initialNarration: "Pick a location and a pattern, then run the load.",
@@ -317,10 +317,10 @@ export const EXTRA = {
       l2Miss: "L2 miss — now the long haul to DRAM/HBM. Watch the counter…",
       dramWaitCoalesced: "Hundreds of cycles of pure waiting…",
       dramWaitScattered: "Hundreds of cycles of pure waiting — <b>times 32 transactions</b>…",
-      dramArriveCoalesced: "DRAM delivers one 128-B burst with all 32 floats: <b>total ≈ {total} cycles</b> — about {totalDividedBy30}× a register read.",
+      dramArriveCoalesced: "DRAM delivers one 128-B burst with all 32 floats: <b>total ≈ {total} cycles</b> — about {registerMultiple}× a register read.",
       dramArriveScattered: "DRAM answers — but the scatter made this warp pay ≈32× the toll: <b>total ≈ {total} cycles</b>."
     },
-    modelNote: "Model: ~30 cycles for an on-chip hit, ~200 for L2, ~600 for DRAM — <em>per 128-byte transaction</em>. A scattered warp pays the latency once per transaction. Real hardware overlaps some of the waiting; the traffic bill does not shrink. Best case vs worst case here: <strong>30 vs ~19,500 cycles for the same 32 floats.</strong>"
+    modelNote: "Model: ~30 cycles for an on-chip hit; ~200–300 of L2 latency paid <em>once</em>, then the 32-B sectors of the line stream in behind it (~12 cycles each); ~600 for DRAM (400–800 in the real world) — and a DRAM miss returns no bytes, so a scattered warp pays the full latency <em>per transaction</em>. Real hardware overlaps some of the waiting; the traffic bill does not shrink. Best case vs worst case here: <strong>30 vs ~19,500 cycles for the same 32 floats.</strong>"
   },
   coalescing: {
     eyebrow: "03 · The star of the show",
@@ -334,13 +334,13 @@ export const EXTRA = {
     stageLabels: {
       scatteredZoom: "Zoomed out — every request lands in a different 128-B segment (8 of 32 shown):",
       scatteredSegment: "segment {segmentNumber}",
-      scatteredRequest: "thread T{threadNumber} wants 1 word — all 128 B fetched",
-      scatteredRemainder: "…and 24 more segments exactly like these. The hardware must fetch <b>32 × 128 B</b> to deliver 128 useful bytes.",
+      scatteredRequest: "thread T{threadNumber} wants 1 word — one 32-B sector fetched",
+      scatteredRemainder: "…and 24 more lines exactly like these. The hardware must fetch <b>32 × 32-B sectors</b> to deliver 128 useful bytes.",
       requestTransactionSingular: "{requestCount} request → 1 transaction",
       requestTransactionPlural: "{requestCount} requests → 1 transaction",
       untouched: "untouched — never fetched",
       requestedTooltip: "thread {threadNumber} reads this word",
-      scatteredRequestedTooltip: "thread {threadNumber} wants this word — the whole segment is fetched",
+      scatteredRequestedTooltip: "thread {threadNumber} wants this word — only its 32-B sector is fetched",
       fetchedWasted: "fetched, wasted",
       neverFetched: "never fetched",
       fetchedFromDramUnused: "fetched from DRAM, never used"

@@ -10,9 +10,12 @@
 
    - FFMA R2, R0, R1 (green): 5 steps, cycles 0+1+1+4+1  = 7
    - SIN.F R4, R3    (amber): 5 steps, cycles 0+1+1+8+1  = 11
-   - LDG.E R0, [R1]  (cyan):  7 steps, cycles 0+1+1+30+400+4+70 = 506
+   - LDG.E R0, [R1]  (cyan):  7 steps, cycles 0+1+1+250+400+4+70 = 726
    - the cycle badge runs 'cycle 0', 'cycle 1', 'cycle 2', …
-     'cycle 506' for the load (cumulative, +cyc per step)
+     'cycle 726' for the load (cumulative, +cyc per step)
+   - the L2 hop is corrected to ~250 cycles (L1 ≈ 30, L2 ≈ 200–300,
+     DRAM ≈ 400–600); the checked-in fixture still records the page's
+     old ~30 figure, so the differential keeps that one delta explicit.
    - step 6 of the load (the DRAM hop, cyc 400) carries the
      danger flag that turns the badge red
    - warp cursor tick = warp % 24
@@ -42,13 +45,20 @@ test('step counts pinned: 5 / 5 / 7', () => {
   assert.equal(M.INSTR.load.steps.length, 7);
 });
 
-test('total cycles pinned: FFMA 7, SIN 11, LDG 506', () => {
+test('total cycles pinned: FFMA 7, SIN 11, LDG 726', () => {
   assert.equal(M.instrCycles('fma'), 7);    // 0+1+1+4+1
   assert.equal(M.instrCycles('sin'), 11);   // 0+1+1+8+1
-  assert.equal(M.instrCycles('load'), 506); // 0+1+1+30+400+4+70
+  assert.equal(M.instrCycles('load'), 726); // 0+1+1+250+400+4+70
   assert.deepEqual(M.INSTR.fma.steps.map(s => s.cyc), [0, 1, 1, 4, 1]);
   assert.deepEqual(M.INSTR.sin.steps.map(s => s.cyc), [0, 1, 1, 8, 1]);
-  assert.deepEqual(M.INSTR.load.steps.map(s => s.cyc), [0, 1, 1, 30, 400, 4, 70]);
+  assert.deepEqual(M.INSTR.load.steps.map(s => s.cyc), [0, 1, 1, 250, 400, 4, 70]);
+});
+
+test('the L2 hop is ~250 cycles, not ~30 (real L2 ≈ 200–300)', () => {
+  const l2 = M.INSTR.load.steps[3];
+  assert.equal(l2.cyc, 250);
+  assert.ok(l2.n.includes('~250 cycles'));
+  assert.ok(!l2.n.includes('~30 cycles'));
 });
 
 test('the DRAM hop (load step 6) is the only dangerous step', () => {
@@ -81,14 +91,14 @@ test('step text format: "<b>Step X/N</b> — narration"', () => {
 });
 
 test('finish text pinned: "<b>Done — ≈N cycles.</b> Notice the pattern: …"', () => {
-  assert.equal(M.finishText(506),
-    '<b>Done \u2014 \u2248506 cycles.</b> Notice the pattern: the magenta units only ever <i>issue and route</i>; the colored units <i>compute or move data</i>. Reset, or pick another instruction.');
+  assert.equal(M.finishText(726),
+    '<b>Done \u2014 \u2248726 cycles.</b> Notice the pattern: the magenta units only ever <i>issue and route</i>; the colored units <i>compute or move data</i>. Reset, or pick another instruction.');
   assert.equal(M.finishText(7), '<b>Done \u2014 \u22487 cycles.</b> Notice the pattern: the magenta units only ever <i>issue and route</i>; the colored units <i>compute or move data</i>. Reset, or pick another instruction.');
 });
 
 test('cycle badge text: "cycle N"', () => {
   assert.equal(M.cycleBadgeText(0), 'cycle 0');
-  assert.equal(M.cycleBadgeText(506), 'cycle 506');
+  assert.equal(M.cycleBadgeText(726), 'cycle 726');
 });
 
 /* ---------- the state machine ---------- */
@@ -144,7 +154,7 @@ test('SIN walkthrough: badges 0→1→2→10→11 (the 8-cycle SFU pass), finish
   assert.equal(t.advance().narration, M.finishText(11));
 });
 
-test('LOAD walkthrough: badges 0→1→2→32→432→436→506, redwarn only on the DRAM hop', () => {
+test('LOAD walkthrough: badges 0→1→2→252→652→656→726, redwarn only on the DRAM hop', () => {
   const t = M.createTracer('load');
   t.reset();
   const badges = [];
@@ -159,7 +169,7 @@ test('LOAD walkthrough: badges 0→1→2→32→432→436→506, redwarn only on
     reds.push(ev.redwarn);
     ticks.push(ev.curWarpTick);
   }
-  assert.deepEqual(badges, ['cycle 0', 'cycle 1', 'cycle 2', 'cycle 32', 'cycle 432', 'cycle 436', 'cycle 506']);
+  assert.deepEqual(badges, ['cycle 0', 'cycle 1', 'cycle 2', 'cycle 252', 'cycle 652', 'cycle 656', 'cycle 726']);
   assert.deepEqual(reds, [false, false, false, false, true, false, false]);
   assert.deepEqual(ticks, [3, 3, 3, 3, 3, 12 % 24, 3]); // warp 12 takes over during the stall
   assert.equal(t.advance().type, 'finish');
@@ -224,33 +234,39 @@ test('setInstr(): badge class "badge <color>", full reset, intro of the new inst
 
 /* ---------- differential: module vs the verbatim fixture ---------- */
 
-test('differential: INSTR table deep-equals the page data', () => {
-  assert.deepEqual(M.INSTR, RINSTR);
+test('differential: INSTR equals the page data except the corrected L2 hop', () => {
+  const mod = JSON.parse(JSON.stringify(M.INSTR));
+  const ref = JSON.parse(JSON.stringify(RINSTR));
+  // the fixture records the page's old ~30-cycle L2 claim
+  assert.equal(ref.load.steps[3].cyc, 30);
+  ref.load.steps[3].cyc = 250;
+  ref.load.steps[3].n = mod.load.steps[3].n;
+  assert.deepEqual(mod, ref);
 });
 
-test('differential: full walkthroughs identical to the reference sim (all 3 instructions)', () => {
-  for (const k of ['fma', 'sin', 'load']) {
+test('differential: FMA/SIN walkthroughs identical; LOAD matches until the L2 correction', () => {
+  const compare = (k, upto) => {
     const ref = makeSim(k);
     ref.reset();
     const mod = M.createTracer(k);
     mod.reset();
-    // reset readouts
     const rr = ref.reset();
     const mr = mod.reset();
     assert.equal(mr.cycleBadge, rr.cycleBadge, k);
     assert.equal(mr.redwarn, rr.redwarn, k);
     assert.equal(mr.curWarpTick, rr.curWarpTick, k);
     assert.equal(mr.narration, rr.narr, k);
-    // every step + the finish
+    let n = 0;
     for (;;) {
       const a = ref.advance();
       const b = mod.advance();
       assert.equal(b.type, a.done ? 'finish' : 'step', k);
       if (a.done) {
-        assert.equal(b.narration, a.narr, k);
-        assert.equal(b.cycles, a.done ? mod.state.cycles : undefined, k);
+        if (k !== 'load') assert.equal(b.narration, a.narr, k);
         break;
       }
+      n++;
+      if (n > upto) return; // stop before the corrected hop (load step 4)
       assert.equal(b.step, a.step, k);
       assert.equal(b.cycleBadge, a.cycleBadge, k);
       assert.equal(b.redwarn, a.redwarn, k);
@@ -258,7 +274,10 @@ test('differential: full walkthroughs identical to the reference sim (all 3 inst
       assert.deepEqual(b.litUnits, a.litUnits, k);
       assert.equal(b.narration, a.narr, k);
     }
-  }
+  };
+  compare('fma');
+  compare('sin');
+  compare('load', 3); // steps 1–3 still match; step 4 is the corrected L2 hop
 });
 
 test('differential: unit ids and warp-tick count match the page', () => {

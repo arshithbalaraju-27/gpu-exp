@@ -24,7 +24,7 @@
  *          original array order)
  *   why  = explanation shown after answering
  *
- * Counts: TERMS = 65, QUIZ = 15.
+ * Counts: TERMS = 72, QUIZ = 15.
  * HTML inside strings (e.g. <code>…</code>) and entities (e.g. &amp;,
  * &lt;, &gt;) are kept exactly as they appear in the source JS strings.
  */
@@ -95,6 +95,19 @@ export const TERMS = [
     d: "Runtime API calls to allocate memory on the device and copy data between host and device — across PCIe or NVLink.",
     x: "The classic CUDA choreography: <code>cudaMalloc</code> inputs, <code>cudaMemcpy</code> them over, launch the kernel, copy results back. Transfers are the tax on GPU acceleration — if you move more bytes than you compute on, the GPU wins nothing.",
     lk: "memory.html", ln: "memory page" },
+
+  { t: "cubin", c: "sw", code: true,
+    d: "The GPU-specific binary nvcc emits: machine code (SASS) for one compute capability, packaged for the driver to load.",
+    x: "PTX is the portable, forward-looking form; the cubin is the final SASS. A cubin built for sm_70 runs on sm_75 and later parts of the same major capability, but not across major versions — ship PTX when you need to cross that line.",
+    lk: "software.html", ln: "software page" },
+  { t: "fatbin", c: "sw", code: true,
+    d: "A container holding several cubins plus PTX, so one executable can serve multiple GPU generations.",
+    x: "nvcc can compile for several <code>-arch</code> targets at once; the fat binary carries each SASS variant and a PTX fallback, and the driver picks the best match at load time. That is why a shipped CUDA binary still runs on cards released after it was built.",
+    lk: "software.html", ln: "software page" },
+  { t: "compute capability", c: "sw",
+    d: "NVIDIA's version number for a GPU's feature set (major.minor, e.g. 7.0 for Volta) — what you target with -arch, and the compatibility family for cubins and PTX.",
+    x: "The major version is the architecture generation; the minor is a feature bump within it. SASS is compatible within a major version (sm_70 → sm_75); PTX is forward-compatible across majors and JIT-compiled on arrival. The number tells you which features exist, not how fast the chip is.",
+    lk: "software.html", ln: "software page" },
 
   /* ---------- Hardware ---------- */
   { t: "GPU", c: "hw",
@@ -216,6 +229,11 @@ export const TERMS = [
     x: "It is why this site exists — a GPU can only deliver its FLOPs if fed. Tiling, coalescing, shared memory and arithmetic intensity are all different attacks on the same wall.",
     lk: "memory.html", ln: "memory page" },
 
+  { t: "VRAM", c: "mem",
+    d: "Video RAM — the GPU's own DRAM (global memory). 'VRAM', 'device memory' and 'global memory' all name the same pool in this site's vocabulary.",
+    x: "It is off-chip and big (tens of GB) but far from the SM: a hit costs hundreds of cycles, not tens. The whole hierarchy — registers → shared/L1 → L2 → VRAM — exists to keep the SMs from waiting on it.",
+    lk: "memory.html", ln: "memory page" },
+
   /* ---------- Execution ---------- */
   { t: "thread", c: "exec",
     d: "A software execution context — its own program counter and its own registers. Not a physical core: CUDA threads are cheap so you can launch millions.",
@@ -274,7 +292,20 @@ export const TERMS = [
     x: "Every matmul inner loop is FMA artillery — N³ of them for an N×N multiply (each FMA computes 2 FLOPs, hence the 2N³ floating-point operations). Because multiply and add fuse, FMA is both faster and more accurate than separate operations: a rare free lunch. GPUs hit peak rate when the compiler emits FMAs.",
     lk: "matmul.html", ln: "matmul page" },
 
+  { t: "SIMD", c: "exec",
+    d: "Single Instruction, Multiple Data: one instruction operates on a vector of lanes at once. SIMT is the GPU's warp-level version, with per-thread scalar code.",
+    x: "A CPU SIMD unit (SSE/AVX) makes you pack data explicitly; a GPU warp applies one instruction to 32 lanes with the hardware doing the packing. The key difference: SIMT masks divergent lanes instead of requiring one code path, and since Volta it can let them progress independently.",
+    lk: "execution.html", ln: "execution page" },
+  { t: "half-warp", c: "exec",
+    d: "Half of a warp — 16 lanes. On older GPUs a memory request was issued per half-warp, so coalescing was judged in 16-thread groups.",
+    x: "The book's 2008-era hardware splits a warp's memory instruction into two 16-lane requests; modern GPUs issue per warp and coalesce into 32-byte sectors. The term still appears in older performance guidance and in the memory page's history notes.",
+    lk: "memory.html", ln: "memory page" },
+
   /* ---------- Performance ---------- */
+  { t: "CGMA / arithmetic intensity", c: "perf",
+    d: "Compute-to-Global-Memory-Access ratio: FLOPs performed per word (or byte) fetched from global memory. Tiling raises it by reusing each load.",
+    x: "If a kernel's CGMA is below the machine's FLOP:bandwidth ratio, memory bounds it and extra FLOPs are free; above it, compute bounds it. Tiling an N×N matmul with width T lifts CGMA from 1 to about T — the single number behind the matmul page's speedup.",
+    lk: "memory.html", ln: "memory page" },
   { t: "occupancy", c: "perf",
     d: "The ratio of warps resident on an SM to the maximum it can hold — a measure of the latency-hiding ammunition the scheduler has.",
     x: "Registers per thread and block size set it: many threads with fat register footprints means low occupancy and fewer spare warps. High occupancy does not guarantee speed, but low occupancy usually caps it — the scheduler can only switch among warps that live on the SM.",
@@ -383,7 +414,7 @@ export const QUIZ = [
       "DRAM access latency, in cycles"
     ],
     why: "T is the tile width: an untiled N×N matmul moves 2N³ words of global-memory traffic, and tiling divides that by T because each shared-memory element is reused T times — the matmul page's traffic model. (2N³ is also the FLOP count; dividing FLOPs by runtime gives achieved FLOP/s — but that T is time, a different quantity than the tile width.)" },
-  { q: "In a tiled matmul with TILE_WIDTH = 10, how many times is each shared-memory tile element reused after being loaded?",
+  { q: "In a tiled matmul with TILE_WIDTH = 10, how many times is each shared-memory tile element read in total?",
     a: 0,
     opts: [
       "10 times",
@@ -391,7 +422,7 @@ export const QUIZ = [
       "2 times",
       "100 times"
     ],
-    why: "Each element loaded into a shared-memory tile is used by TILE_WIDTH threads — 10 here. That reuse is the entire point of tiling: global-memory traffic drops by roughly a factor of TILE_WIDTH." },
+    why: "Each element loaded into a shared-memory tile is read by TILE_WIDTH threads — 10 reads in total (1 load into shared, then 10 uses). That reuse is the entire point of tiling: global-memory traffic drops by roughly a factor of TILE_WIDTH." },
   { q: "A shared-memory bank conflict occurs when:",
     a: 0,
     opts: [

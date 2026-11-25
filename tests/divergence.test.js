@@ -83,13 +83,15 @@ test('all five narrations match the page byte-for-byte', () => {
     't16–t31 take B (amber). One warp, two camps — but only ONE instruction stream.');
   assert.equal(D.narration(1),
     '<b>path A:</b> the scheduler issues A() for the whole warp. Lanes 16–31 are masked off (grey) — they ' +
-    'idle through the issue slot. In SIMT, inactive lanes cannot skip ahead.');
+    'idle through the issue slot. In the pre-Volta SIMT model this demo follows, inactive lanes cannot skip ' +
+    'ahead — one program counter per warp.');
   assert.equal(D.narration(2),
     '<b>path B:</b> now the else path executes, lanes 0–15 masked. The warp walked BOTH branches serially — ' +
     'divergence means paying for both.');
   assert.equal(D.narration(3),
-    '<b>reconverge:</b> all 32 lanes together again. Score: 2 issue slots burned for one if/else. Had every ' +
-    'thread chosen the same path, it would have been 1 — that is the throughput cost of divergence.');
+    '<b>reconverge:</b> in this classic pre-Volta model all 32 lanes come together again (typical, not ' +
+    'guaranteed on Volta+). Score: 2 issue slots burned for one if/else. Had every thread chosen the same path, ' +
+    'it would have been 1 — that is the throughput cost of divergence.');
 });
 
 /* ---------- semantic lane model ---------- */
@@ -160,7 +162,7 @@ test('Reset: back to −1 with the Ready narration', () => {
 
 /* ---------- differential: module vs the verbatim fixture ---------- */
 
-test('differential: full view equals the original divRender for every phase', () => {
+test('differential: lanes/slots match the original divRender; only the era qualifier is new', () => {
   for (const ph of [-1, 0, 1, 2, 3]) {
     const cap = R.divSet(ph);             // runs the ORIGINAL divRender
     const v = D.view(ph);
@@ -168,7 +170,13 @@ test('differential: full view equals the original divRender for every phase', ()
     assert.equal(v.issueSlots.is0, cap.is0, 'ph=' + ph);
     assert.equal(v.issueSlots.is1, cap.is1, 'ph=' + ph);
     assert.deepEqual(v.phasePills, cap.pills, 'ph=' + ph);
-    assert.equal(v.narration, cap.narr, 'ph=' + ph);
+    if (ph === 1 || ph === 3) {
+      // the classic pre-Volta model is now stated in the narration
+      assert.notEqual(v.narration, cap.narr, 'ph=' + ph + ' must carry the era qualifier');
+      assert.ok(v.narration.includes('pre-Volta'), 'ph=' + ph);
+    } else {
+      assert.equal(v.narration, cap.narr, 'ph=' + ph);
+    }
   }
 });
 
@@ -182,6 +190,7 @@ test('differential: the Step-button sequence matches the original divGo cycle', 
     assert.equal(v.ph, expected);
     assert.equal(v.ph, R.DIV.ph);
     assert.deepEqual(v.laneClasses, cap.lanes, 'ph=' + v.ph);
-    assert.equal(v.narration, cap.narr, 'ph=' + v.ph);
+    if (v.ph === 1 || v.ph === 3) assert.ok(v.narration.includes('pre-Volta'), 'ph=' + v.ph);
+    else assert.equal(v.narration, cap.narr, 'ph=' + v.ph);
   }
 });

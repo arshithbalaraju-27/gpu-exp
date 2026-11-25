@@ -13,9 +13,10 @@
    - C[r][c] = Σᵢ (r+i)(2i−c) = 2Σi² + (2r−c)Σi − 100rc
      → C[32][23] = 656700 + 41·4950 − 73600 = 786,050.
    - cMin = C[99][99] = C[0][99] = 166,650; cMax = C[99][0] = 1,636,800.
-   - The site pairs the phase-0 protagonist LOADS A[32][3]=35 and
-     B[2][23]=−19 (matmul.html lines 189/406: "Thread(2,3) will need
-     A[32][3] = 35 and B[2][23] = −19 in phase 0"; 35 × −19 = −665).
+   - The site pairs the protagonist's k=3 MAC row as the phase-0
+     product call-out: A[32][3]=35 and B[3][23]=−17 → 35 × −17 = −595
+     (the phase-0 LOADS are still As[2][3]=35 and Bs[2][3]=−19, i.e.
+     B[2][23] — the hand-check fold texts stay with those).
      The MAC row pairings are As[2][2]×Bs[2][3] = 34 × −19 = −646
      and As[2][3]×Bs[3][3] = 35 × −17 = −595.
    ============================================================ */
@@ -38,8 +39,8 @@ test('constants: TILE_WIDTH=10, N=100, 10 phases, 141 step indices', () => {
 
 test('A[i][j]=i+j and B[i][j]=2i−j (the deterministic data)', () => {
   assert.equal(E.aVal(32, 3), 35);   // A[32][3] = 35
-  assert.equal(E.bVal(2, 23), -19);  // B[2][23] = −19
-  assert.equal(E.aVal(32, 3) * E.bVal(2, 23), -665); // the phase-0 load pair the site calls out
+  assert.equal(E.bVal(2, 23), -19);  // B[2][23] = −19 (the phase-0 Bs[2][3] load)
+  assert.equal(E.aVal(32, 3) * E.bVal(3, 23), -595); // the phase-0 product the site calls out: 35 × −17
   assert.equal(E.aVal(32, 2), 34);
   assert.equal(E.bVal(3, 23), -17);
   assert.equal(E.aVal(32, 2) * E.bVal(2, 23), -646); // actual MAC row k=2

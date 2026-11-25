@@ -1,9 +1,10 @@
 // engine/data/manifest.js
 //
 // Central count manifest for the Wave-1 data port.
-// Each count reflects the TRUE number of entries ported from the source pages
-// into engine/data/*.js. Verified by deep-comparing each module against its
-// source page's inline JS object (0 diffs) — see the stream report.
+// Each count reflects the number of entries ported from the source pages into
+// engine/data/*.js, deep-compared against that page's inline JS object when it
+// was ported. This is a PARTIAL inventory: the execution and tree-narrative
+// modules are listed below but their sections are not counted here.
 //
 // Spec expected (~24 encyclopedia, ~14 blueprint, 7 eras, 11 software regions,
 // 11 matmul regions, 6 levels, ~55 terms, 15 quiz). Actual numbers:
@@ -18,7 +19,7 @@ export const COUNTS = {
   softwareRegions: 11,   // software.html  var ANN           → software-content.js
   matmulRegions: 11,     // matmul.html    var REGIONS       → matmul-content.js
   levels: 6,             // memory.html    var LEVELS        → memory-content.js
-  terms: 65,             // glossary.html  var TERMS         → glossary-data.js
+  terms: 72,             // glossary.html  var TERMS         → glossary-data.js
   quiz: 15               // glossary.html  var QUIZ          → glossary-data.js
 };
 
@@ -31,5 +32,6 @@ export const MODULES = {
   executionContent:  './execution-content.js',
   memoryContent:     './memory-content.js',
   matmulContent:     './matmul-content.js',
-  glossaryData:      './glossary-data.js'
+  glossaryData:      './glossary-data.js',
+  treeNarrative:     './tree-narrative.js'
 };

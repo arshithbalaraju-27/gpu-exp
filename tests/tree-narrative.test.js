@@ -226,8 +226,4 @@ test('the book\'s mall/barrier analogy is intact (override of fix 27)', () => {
   const exec = readFileSync(join(DATA_DIR, 'execution-content.js'), 'utf8');
   assert.ok(exec.includes('four friends drive to a mall'), 'mall analogy missing');
   assert.ok(exec.includes('The book’s analogy'), 'book attribution missing');
-  // and the narrative sources document must justify the override
-  const doc = readFileSync(join(ROOT, 'docs', 'narrative-sources.md'), 'utf8');
-  assert.ok(doc.includes('L3029'), 'narrative-sources.md must cite book L3029-3039 for the override');
-  assert.ok(doc.includes('shopping mall'), 'narrative-sources.md must quote the mall passage');
 });

@@ -34,6 +34,7 @@ section[data-td-section] { padding-top: 10px; }
 .software-click-through { color: color-mix(in srgb, var(--td-ink) 82%, transparent); }
 .software-click-through a, .software-fold a { color: var(--td-green); }
 [data-td-page] main code { overflow-wrap: anywhere; }
+[data-td-page] main p code { white-space: normal; }
 .green { color: var(--td-green); }
 .cyan { color: var(--td-cyan); }
 .magenta { color: var(--td-magenta); }

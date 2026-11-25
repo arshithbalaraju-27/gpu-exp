@@ -211,7 +211,7 @@
     <div id="ixReticle" class="ix-reticle" aria-hidden="true"></div>
     <div class="ix-hero-copy">
       <h1 class="ix-title">This is a GPU.</h1>
-      <p class="ix-sub">Click anything to go inside.</p>
+      <p class="ix-sub">Thousands of simple workers running in parallel — slower than a CPU at any one task, far faster at doing ten thousand at once. Click anything to go inside.</p>
       <p class="ix-hints">scroll to descend &nbsp;·&nbsp; ←&nbsp;→ siblings &nbsp;·&nbsp; drag to look &nbsp;·&nbsp; H hides the guides</p>
       <button id="ixEnter" class="btn primary" type="button">Enter the machine</button>
     </div>
@@ -686,7 +686,7 @@
     bus: {
       name: "PCIe / NVLink", cat: "Memory", cls: "",
       blurb: "The bridge between two computers. PCIe gives ~32–64 GB/s; NVLink up to ~900 GB/s. Either way it is the slowest hop in the system — data should cross once, not per-thread.",
-      fact: "~30× slower than HBM, ~10,000× slower than registers",
+      fact: "~50× slower than HBM3 in bandwidth; thousands of times worse latency than a register",
       sw: "every cudaMemcpy H2D / D2H",
       link: "memory.html", lnk: "Why the hierarchy exists"
     },
@@ -721,7 +721,7 @@
     regfile: {
       name: "Register file", cat: "Memory", cls: "",
       blurb: "A huge on-chip bank, statically partitioned among all resident threads. Each thread's private variables live here — the fastest storage in the machine, and the reason warp switches are free.",
-      fact: "256 KB per SM on an H100 — larger than its L1",
+      fact: "256 KB per SM on an H100 — the same size as its whole L1/shared pool",
       sw: "thread-private variables (the default in CUDA C)",
       link: "memory.html", lnk: "The hierarchy, bottom floor"
     },

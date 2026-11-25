@@ -176,7 +176,7 @@ export function journeyScenario(cachedKey, coalesced) {
     l2Hit: fillTemplate(T.l2Hit, { total: totalText }),
     dramArriveCoalesced: fillTemplate(T.dramArriveCoalesced, {
       total: totalText,
-      totalDividedBy30: trafficFmt(total / 30),
+      registerMultiple: trafficFmt(total), // a register read ≈ 1 cycle, so the multiple is the total itself
     }),
     dramArriveScattered: fillTemplate(T.dramArriveScattered, { total: totalText }),
   };

@@ -316,8 +316,11 @@ for (let i = 0; i < 6; i++) {
     hint: { dir: [0, 0.55, 1], dist: 6, fov: 38 },
     meta: { teaching: true, scaleStaged: true },
   });
+}
 
-  const side = i < 3 ? -1 : 1; // memctrl/hbm 0-2 sit west, 3-5 east
+// 5 HBM3 stacks / 5 controllers on H100 SXM (3 west + 2 east = 5120-bit)
+for (let i = 0; i < 5; i++) {
+  const side = i < 3 ? -1 : 1; // memctrl/hbm 0-2 sit west, 3-4 east
 
   node({
     id: `memctrl.${i}`, parentId: 'gpu', role: 'memory-controller',

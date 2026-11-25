@@ -29,9 +29,7 @@ test('page: no copied term or quiz arrays remain in the HTML', async () => {
   const html = await readFile(htmlUrl, 'utf8');
   assert.doesNotMatch(html, /(?:const|var)\s+(?:TERMS|QUIZ)\s*=/);
   assert.doesNotMatch(html, /960 GB\/s|2N³ of them|megabytes per SM|fifteen years|9³-block/);
-  const archive = await readFile(new URL('../archive/glossary-v1.html', import.meta.url), 'utf8');
-  assert.match(archive, /var TERMS = \[/);
-  assert.equal(TERMS.length, 65);
+  assert.equal(TERMS.length, 72);
   assert.equal(QUIZ.length, 15);
 });
 

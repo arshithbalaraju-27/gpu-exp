@@ -438,7 +438,7 @@ details.fold .body { padding: 0 16px 14px; }
 .two-d-mem-lane-label.is-cyan { fill: var(--td-cyan); }
 
 /* ---------------- scope table (#scope) ---------------- */
-.two-d-mem-table-wrap { overflow-x: auto; margin: 1rem 0; }
+.two-d-mem-table-wrap { overflow-x: auto; max-width: 100%; margin: 1rem 0; }
 .two-d-mem-scope-table { width: 100%; border-collapse: collapse; min-width: 640px; }
 .two-d-mem-scope-table th {
   font-size: 0.72rem;

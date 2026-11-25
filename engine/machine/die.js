@@ -1,8 +1,8 @@
 /**
  * die.js — the GPU die: 8 GPCs (each = raster engine + 6 SM blocks),
  * the full-width crossbar/NoC with 48 instanced SM ports, 6 L2 slices,
- * 6 memory controllers on the edges facing 6 HBM stacks (3 left + 3 right,
- * on the interposer around the die edge — H100-style).
+ * 5 memory controllers on the edges facing 5 HBM3 stacks (3 west + 2 east,
+ * on the interposer around the die edge — H100 SXM has 5 × 1024-bit = 5120-bit).
  */
 
 import * as THREE from 'three';
@@ -91,35 +91,37 @@ export function buildDie(ctx) {
     });
   }
 
-  // ---- memory controllers on the left/right edges ------------------------------------
+  // ---- memory controllers on the left/right edges (one per HBM stack) ----------------
+  let mci = 0;
   for (let side = 0; side < 2; side++) {
-    for (let z = 0; z < 3; z++) {
-      const i = side * 3 + z;
+    for (const mcz of L.memctrl.zs[side]) {
       addPart(ctx, {
-        id: `memctrl.${i}`, name: `Memory controller / PHY ${i}`, tag: 'Memory', sem: 'data', hint: 'memctrl',
+        id: `memctrl.${mci}`, name: `Memory controller / PHY ${mci}`, tag: 'Memory', sem: 'data', hint: 'memctrl',
         size: [L.memctrl.size.w, L.memctrl.size.h, L.memctrl.size.d],
-        pos: [L.memctrl.x[side], L.memctrl.size.h / 2, L.memctrl.zs[z]], mat: M.data, group: g,
+        pos: [L.memctrl.x[side], L.memctrl.size.h / 2, mcz], mat: M.data, group: g,
       });
+      mci++;
     }
   }
 
-  // ---- 6 HBM stacks around the die edge: dark base + ONE instanced layer set ----------
+  // ---- 5 HBM3 stacks around the die edge (3 west + 2 east, 5120-bit total): dark base + ONE instanced layer set ----
   const packageTop = L.package.y + L.package.h / 2;   // -2.0, the interposer surface
   const layerPlaces = [];
+  let hi = 0;
   for (let side = 0; side < 2; side++) {
-    for (let z = 0; z < 3; z++) {
-      const i = side * 3 + z;
-      const hx = L.hbm.x[side], hz = L.hbm.zs[z];
+    for (const hz of L.hbm.zs[side]) {
+      const hx = L.hbm.x[side];
       const baseY = packageTop + L.hbm.base.h / 2;      // seated ON the interposer
       const stackTop = baseY + L.hbm.base.h / 2;        // first DRAM layer sits on the base
       addPart(ctx, {
-        id: `hbm.${i}`, name: `HBM3 stack ${i}`, tag: 'Memory', sem: 'data', hint: 'hbm',
+        id: `hbm.${hi}`, name: `HBM3 stack ${hi}`, tag: 'Memory', sem: 'data', hint: 'hbm',
         size: [L.hbm.base.w, L.hbm.base.h, L.hbm.base.d], pos: [hx, baseY, hz], mat: M.tray, group: g,
         anchorPos: [hx, stackTop + 2.0, hz],
       });
       for (let k = 0; k < L.hbm.layer.n; k++) {
         layerPlaces.push([hx, stackTop + L.hbm.layer.h / 2 + k * (L.hbm.layer.h + L.hbm.layer.gap), hz]);
       }
+      hi++;
     }
   }
   addInstanced(ctx, {

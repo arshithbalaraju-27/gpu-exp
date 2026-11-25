@@ -27,8 +27,8 @@
 //     comment); static fragments surrounding placeholders are verbatim.
 //
 // COUNTS
-//   SCHEDULER_NARRATION: 9 event templates, 4 strip templates, 4 issue-label
-//     templates, 4 constants, 4 instruction names, 1 util-threshold record.
+//   SCHEDULER_NARRATION: 10 event templates, 4 strip templates, 4 issue-label
+//     templates, 6 constants, 4 instruction names, 1 util-threshold record.
 //   EXPERIMENTS: 3. BARRIER_PHASES: 9 (incl. mall-analogy section intro).
 //   DIVERGENCE_PHASES: 5. RECAP_CARDS: 4. ENTITY_TABLE: 4 rows.
 //   NOTES: 11 strings (heading + 2 handoffs, 6 float-note callouts,
@@ -59,14 +59,14 @@
 //    CSS `.ubar-fill.low` is red while the default fill is green.
 // --------------------------------------------------------------------------
 export const SCHEDULER_NARRATION = {
-  constants: { WARP: 32, LAT: 20, NSM: 2, NSLOT: 4 },
+  constants: { WARP: 32, LAT: 20, NSM: 2, NSLOT: 4, ISSUE_WINDOW: 4, ISSUE_LAT: 4 },
   instructionNames: ["FADD", "FMUL", "FMAD", "LD.GLOBAL"],
   joiner: " · ",
   events: [
     {
       id: "kernel-launch",
       p: 0,
-      template: "kernel launched — {blocks} blocks queued; the hardware grabs {resident} for {nsm} SMs in arbitrary order (blocks are independent: any block fits any SM).",
+      template: "kernel launched — {blocks} blocks queued; the hardware grabs {resident} for {nsm} SMs in arbitrary order (blocks are independent: any block may go to any SM that has room for it).",
     },
     {
       id: "load-data-arrived",
@@ -92,6 +92,11 @@ export const SCHEDULER_NARRATION = {
       id: "queued-block-takes-slot",
       p: 0,
       template: "SM{si}: queued block B{b} takes the slot — any SM, any order (transparent scalability)",
+    },
+    {
+      id: "no-ready-warp",
+      p: 4,
+      template: "SM{si}: no READY warp at this dispatch window — lanes IDLE; more resident warps would hide this",
     },
     {
       id: "all-resident-warps-stalled",
@@ -161,7 +166,7 @@ export const SCHEDULER_NARRATION = {
 export const EXPERIMENTS = [
   {
     title: "Collapse the occupancy.",
-    body: "Set warps/block = 1 and relaunch: each SM now holds only 4 resident warps, they all stall on memory at roughly the same time, and the utilization gauge sinks (red). More resident warps = more ways to hide a memory wait (this simulator animates a 20-cycle wait as a stand-in — real book-era global loads stall for hundreds of cycles: the book's worked example uses 200 (Ch. 6.4), and this site's memory page models DRAM at ~600).",
+    body: "Set warps/block = 1 and relaunch: each SM now holds only 4 resident warps, so when they stall on memory at roughly the same time the utilization gauge dips — the 4-cycle dispatch window leaves the SM with no one else to issue. More resident warps = more ways to hide a memory wait (this simulator animates a 20-cycle wait as a stand-in — real book-era global loads stall for hundreds of cycles: the book's worked example uses 200 (Ch. 6.4), and this site's memory page models DRAM at ~600).",
   },
   {
     title: "Watch a LOAD become a stall.",
@@ -238,7 +243,7 @@ export const DIVERGENCE_PHASES = [
   },
   {
     phase: "path-a",
-    text: "<b>path A:</b> the scheduler issues A() for the whole warp. Lanes 16–31 are masked off (grey) — they idle through the issue slot. In SIMT, inactive lanes cannot skip ahead.",
+    text: "<b>path A:</b> the scheduler issues A() for the whole warp. Lanes 16–31 are masked off (grey) — they idle through the issue slot. In the pre-Volta SIMT model this demo follows, inactive lanes cannot skip ahead — one program counter per warp.",
   },
   {
     phase: "path-b",
@@ -246,7 +251,7 @@ export const DIVERGENCE_PHASES = [
   },
   {
     phase: "reconverge",
-    text: "<b>reconverge:</b> all 32 lanes together again. Score: 2 issue slots burned for one if/else. Had every thread chosen the same path, it would have been 1 — that is the throughput cost of divergence.",
+    text: "<b>reconverge:</b> in this classic pre-Volta model all 32 lanes come together again (typical, not guaranteed on Volta+). Score: 2 issue slots burned for one if/else. Had every thread chosen the same path, it would have been 1 — that is the throughput cost of divergence.",
   },
 ];
 
@@ -266,7 +271,7 @@ export const RECAP_CARDS = [
   },
   {
     title: "zero-overhead switching",
-    text: "Registers are statically partitioned among all resident warps the moment blocks are assigned. A warp switch repoints the scheduler — nothing is saved, restored or flushed. The flip side: a launch gets fewer resident blocks per SM if its blocks together ask for more registers than the SM can partition — and is rejected outright only when even a single block cannot fit.",
+    text: "Registers are statically partitioned among all resident warps the moment blocks are assigned. A warp switch repoints the scheduler — nothing is saved, restored or flushed. But registers are only one ceiling: shared memory, warp slots and block slots bound occupancy too (and the 2048-thread/SM cap); for tiled kernels, shared memory is usually the killer. A launch is rejected outright only when even a single block cannot fit.",
   },
   {
     title: "SIMT — one instruction, 32 lanes",
@@ -294,7 +299,7 @@ export const ENTITY_TABLE = [
     entity: "Warp",
     whoCreates: "the HARDWARE — sliced from a block",
     size: "32 consecutive threads (implementation detail)",
-    canSyncWith: "nothing — it is the execution unit",
+    canSyncWith: "only itself — __syncwarp(), votes and shuffles",
     livesIn: "in the warp scheduler of one SM",
     meaning: "unit of scheduling and execution: one instruction, 32 lanes",
   },
@@ -310,7 +315,7 @@ export const ENTITY_TABLE = [
     entity: "Grid",
     whoCreates: "you — 1st launch parameter",
     size: "all blocks of one launch",
-    canSyncWith: "nothing — no grid-wide barrier; sync = kernel boundary",
+    canSyncWith: "only via a cooperative launch (or a kernel boundary)",
     livesIn: "spread across all SMs of the device",
     meaning: "one kernel launch",
   },
@@ -327,15 +332,15 @@ export const ENTITY_TABLE = [
 // --------------------------------------------------------------------------
 export const NOTES = [
   "The two silent handoffs",
-  "1 — Blocks are assigned to SMs. The runtime maintains a list of blocks and hands whole blocks to streaming multiprocessors (SMs) (tour one here), any block to any SM, in any order. As resident blocks finish, the runtime feeds new ones in (the GT200 design could hold up to 8 blocks and 1024 threads per SM). No block ever waits for another — that’s the whole point.",
-  "2 — Blocks are sliced into warps. The instant a block lands on an SM, the SM’s hardware cuts it into warps: groups of 32 consecutive threads. Threads 0–31 form warp 0, threads 32–63 form warp 1, and so on. From this moment the warp — not the thread — is the atom of GPU life: the SM’s warp scheduler issues one instruction to one ready warp at a time — one dispatch every 4 clock cycles on the GT200 this page models (one pass per SP pair), one per clock per scheduler on Fermi-class and later SMs — and all 32 threads execute it together.",
+  "1 — Blocks are assigned to SMs. The runtime maintains a list of blocks and hands whole blocks to streaming multiprocessors (SMs) (tour one here), any block to any SM that has room for it, in any order. As resident blocks finish, the runtime feeds new ones in (the GT200 design could hold up to 8 blocks and 1024 threads per SM). No block ever waits for another — that’s the whole point.",
+  "2 — Blocks are sliced into warps. The instant a block lands on an SM, the SM’s hardware cuts it into warps: groups of 32 consecutive threads. Threads 0–31 form warp 0, threads 32–63 form warp 1, and so on. From this moment the warp — not the thread — is the atom of GPU life: the SM’s warp scheduler issues one instruction to one ready warp at a time — one dispatch every 4 clock cycles on the GT200 this page models (one pass of 8 lanes through 8 SPs; 32 lanes ÷ 8 = 4 passes), one per clock per scheduler on Fermi-class and later SMs — and all 32 threads execute it together.",
   "You never declare warps. The hardware does. Your CUDA code creates threads, blocks and grids — warps appear silently when a block is assigned to an SM. The book is blunt about it: “warps are not part of the CUDA specification… The warp is the unit of thread scheduling in SMs” (Ch. 4.5). You can write correct CUDA without knowing warps exist. You cannot write fast CUDA without them.",
   "Why switching warps costs nothing here. Every resident warp owns a pre-partitioned, permanent slice of the SM’s register file. “Switching” is just the scheduler pointing at a different warp — there is no state to save, no context to restore, no pipeline to flush. The book calls this zero-overhead thread scheduling.",
-  "A barrier inside divergent code is a deadlock. Every thread of the block must reach the same __syncthreads(). Put one in each branch of an if/else and the two camps wait at different barrier points — each camp waits for the other forever. The hardware cannot rescue you: this is a hang, not a slowdown.",
+  "A barrier inside divergent code is undefined behaviour. Every thread of the block must reach the same __syncthreads(). Put one in each branch of an if/else and the two camps wait at different barrier points — the result is undefined: it may hang, or silently corrupt what follows. Never rely on it. (On Volta+ the hardware often completes it anyway, which is worse: the bug can hide.)",
   "The barrier ends at the block’s edge. The hardware never synchronizes across blocks — that’s exactly what lets it run blocks in any order on any number of SMs. If you need grid-wide sync, the classic answer is a kernel boundary (finish the kernel, launch the next); on modern GPUs, a cooperative launch can do it in one kernel.",
   "Modern nuance — Volta’s independent thread scheduling (2017). Since Volta, every thread in a warp has its own program counter and can be scheduled independently, so diverged threads interleave more finely and things like producer–consumer patterns inside one warp became possible. But the cost didn’t vanish: one warp still can’t do two things at once — divergence still trades throughput, and reconvergence is no longer guaranteed at a fixed point (use __syncwarp() where you relied on it).",
   "Look at the warp row again — it’s the only one you never write. Threads, blocks and grids appear in your code and your brain. Warps exist only in the hardware’s: “warps are not part of the CUDA specification”, but they are the unit the SM schedules (Ch. 4.5). Every performance question on this page — latency hiding, occupancy, divergence — is really a question about warps.",
-  "Real numbers for scale (GT200, 2008): 30 SMs × up to 8 blocks each = 240 blocks resident at once; 1024 threads per SM = 32 warps per SM. An H100 SM holds 64 warps. The ratios grew — the machinery didn’t.",
+  "Real numbers for scale (GT200, 2008): 30 SMs × up to 8 block slots each = 240 block slots — not 240 concurrent full blocks, because the thread cap binds first (512-thread blocks ⇒ only 2 per SM); 1024 threads per SM = 32 warps per SM. An H100 SM holds 64 warps. The ratios grew — the machinery didn’t.",
   "SPMD ≠ SIMD In SPMD (single program, multiple data), every processing unit runs the same program but not necessarily the same instruction at the same instant — threads can take different branches. In SIMD, all units execute the identical instruction at every clock. CUDA's programming model is SPMD; the SIMD-ness happens later, hidden inside warps.",
 ];
 
@@ -362,9 +367,9 @@ export const EXTRA = {
   },
   heroFlow: [
     { node: "kernel launch", text: "host queues the launch; the CPU does not wait" },
-    { node: "blocks → SMs", text: "whole blocks assigned — any SM, any order" },
+    { node: "blocks → SMs", text: "whole blocks assigned — any SM with room, any order" },
     { node: "blocks → warps", text: "hardware slices 32 consecutive threads" },
-    { node: "warp scheduler", text: "each dispatch window: pick a READY warp and walk it through the execution units — 4 clock cycles per warp instruction on the GT200 this page models (one pass per SP pair), 1 per clock per scheduler on Fermi-class and later SMs" },
+    { node: "warp scheduler", text: "each dispatch window: pick a READY warp and walk it through the execution units — 4 clock cycles per warp instruction on the GT200 this page models (one pass of 8 lanes through 8 SPs; 32 lanes ÷ 8 = 4 passes), 1 per clock per scheduler on Fermi-class and later SMs" },
     { node: "cores execute", text: "32 lanes, one instruction — SIMT" },
     { node: "block retires", text: "slot frees → next block flows in; repeat until the grid is done" },
   ],
@@ -373,8 +378,8 @@ export const EXTRA = {
     paragraphs: [
       "The host side is boring: the runtime packages your kernel, its arguments and the launch dimensions into a work descriptor and pushes it onto the device queue. Kernel launch is asynchronous — after that, your program never touches the hardware again.",
       "The device side is where the magic lives, and it happens in two steps nobody’s code asks for:",
-      "1 — Blocks are assigned to SMs. The runtime maintains a list of blocks and hands whole blocks to streaming multiprocessors (SMs) (tour one here), any block to any SM, in any order. As resident blocks finish, the runtime feeds new ones in (the GT200 design could hold up to 8 blocks and 1024 threads per SM). No block ever waits for another — that’s the whole point.",
-      "2 — Blocks are sliced into warps. The instant a block lands on an SM, the SM’s hardware cuts it into warps: groups of 32 consecutive threads. Threads 0–31 form warp 0, threads 32–63 form warp 1, and so on. From this moment the warp — not the thread — is the atom of GPU life: the SM’s warp scheduler issues one instruction to one ready warp at a time — one dispatch every 4 clock cycles on the GT200 this page models (one pass per SP pair), one per clock per scheduler on Fermi-class and later SMs — and all 32 threads execute it together.",
+      "1 — Blocks are assigned to SMs. The runtime maintains a list of blocks and hands whole blocks to streaming multiprocessors (SMs) (tour one here), any block to any SM that has room for it, in any order. As resident blocks finish, the runtime feeds new ones in (the GT200 design could hold up to 8 blocks and 1024 threads per SM). No block ever waits for another — that’s the whole point.",
+      "2 — Blocks are sliced into warps. The instant a block lands on an SM, the SM’s hardware cuts it into warps: groups of 32 consecutive threads. Threads 0–31 form warp 0, threads 32–63 form warp 1, and so on. From this moment the warp — not the thread — is the atom of GPU life: the SM’s warp scheduler issues one instruction to one ready warp at a time — one dispatch every 4 clock cycles on the GT200 this page models (one pass of 8 lanes through 8 SPs; 32 lanes ÷ 8 = 4 passes), one per clock per scheduler on Fermi-class and later SMs — and all 32 threads execute it together.",
     ],
     sliceDemo: {
       caption: "A block of 64 threads (blockDim.x = 64) is sliced by hardware into two warps:",
@@ -383,7 +388,7 @@ export const EXTRA = {
   },
   schedulerSection: {
     heading: "The engine room, live",
-    lead: "Two SMs side by side, four resident block slots each, eight core lanes behind every issue port. Press LAUNCH and watch the hardware work your queue: blocks land in arbitrary slots, warps flash green on the lanes, turn red when memory makes them wait — and the magenta scheduler cursor keeps finding someone else to keep the lanes fed.",
+    lead: "Two SMs side by side, four resident block slots each, eight core lanes behind every issue port — one warp starts every 4 clocks. Press LAUNCH and watch the hardware work your queue: blocks land in arbitrary slots, warps flash green on the lanes, turn red when memory makes them wait — and the magenta scheduler cursor keeps finding someone else to keep the lanes fed.",
     simTitle: "Warp scheduler playground",
     simBadge: "live simulator",
     legend: [
@@ -396,7 +401,7 @@ export const EXTRA = {
       "stalled @mem",
       "scheduler cursor",
     ],
-    legendNote: "each stripe = one warp = 32 consecutive threads · chip states: READY / ▶ RUNNING / @mem countdown / ✓ done · 8 lanes ≈ one execution unit (a GT200 SM walked one warp in 4 passes; modern SMs do it in 1)",
+    legendNote: "each stripe = one warp = 32 consecutive threads · chip states: READY / ▶ RUNNING / @mem countdown / ✓ done · 4 slots = scaled-down stand-in for the GT200's 8 · one dispatch window = 4 clocks, so the SM starts one warp instruction every 4 cycles (8 lanes × 4 passes; modern SMs do it in 1) · the gauge = windows that issued a warp",
     experimentsFoldoutLabel: "Experiments to run",
   },
   barrierSection: {
@@ -406,22 +411,28 @@ export const EXTRA = {
     barrierTrackCaption: "__syncthreads() — all warps wait here",
     warpTags: ["W0", "W1", "W2", "W3"],
     codeLines: [
-      "__shared__ float tile[16][16];",
+      "__shared__ float tile[16][8];",
       "",
-      "// phase 1 — each warp loads its",
-      "// own slice into shared memory",
-      "tile[ty][tx] = A[row*N + col];",
+      "// 16×8 = 128 threads = 4 warps",
+      "__global__ void stage(const float* A,",
+      "                    float* out, int N) {",
+      "  int tx = threadIdx.x, ty = threadIdx.y;",
+      "  int row = blockIdx.y * 16 + ty;",
+      "  int col = blockIdx.x * 8 + tx;",
       "",
-      "__syncthreads();  // the barrier",
+      "  // phase 1 — each warp loads its slice",
+      "  tile[ty][tx] = A[row*N + col];",
       "",
-      "// phase 2 — read data written",
-      "// by OTHER threads of the block",
-      "out[row*N + col] = tile[tx][ty];",
+      "  __syncthreads();  // the barrier",
+      "",
+      "  // phase 2 — the block reads the tile",
+      "  out[row*N + col] = tile[ty][tx];",
+      "}",
     ],
   },
   divergenceSection: {
     heading: "When 32 lanes disagree: warp divergence",
-    intro: "A warp has one instruction stream for 32 threads. So what happens when if (threadIdx.x % 32 < 16) sends half the warp one way and half the other? The warp executes both paths, serially: first A() with the B-lanes masked off, then B() with the A-lanes masked off. Throughput on that stretch is halved — and it’s why divergence is colored red site-wide.",
+    intro: "In the pre-Volta SIMT model this demo follows (before 2017), a warp has one instruction stream for 32 threads. So what happens when if (threadIdx.x % 32 < 16) sends half the warp one way and half the other? The warp executes both paths, serially: first A() with the B-lanes masked off, then B() with the A-lanes masked off. Throughput on that stretch is halved — and it’s why divergence is colored red site-wide. Volta+ gives each thread its own program counter, so this is the classic behaviour, not a law.",
     simTitle: "One warp meets an if/else",
     simBadge: "SIMT",
     phasePills: [
@@ -442,12 +453,15 @@ export const EXTRA = {
     ],
     issueSlotsNote: "Same warp, two passes. A warp where every thread took the same path would have needed one slot.",
     codeLines: [
+      "__device__ float A(int t) { /* … */ }",
+      "__device__ float B(int t) { /* … */ }",
+      "",
       "__global__ void split(float* x) {",
       "  int t = threadIdx.x;",
       "  if (t % 32 < 16)",
-      "    A(t);   // lanes t0..t15",
+      "    x[t] = A(t);   // lanes t0..t15",
       "  else",
-      "    B(t);   // lanes t16..t31",
+      "    x[t] = B(t);   // lanes t16..t31",
       "  // the WARP runs A() then B(),",
       "  // serially — both paths paid",
       "}",
@@ -489,7 +503,7 @@ export const EXTRA = {
     },
     {
       term: "masked off",
-      tip: "Masked / predicated off: the lane carries the instruction through the pipeline but writes nothing and computes nothing — it can't skip ahead, because the warp has a single program counter.",
+      tip: "Masked / predicated off: the lane carries the instruction but writes nothing. Pre-Volta: one PC per warp, so no skipping ahead; Volta+ schedules threads independently.",
     },
     {
       term: "SIMT",

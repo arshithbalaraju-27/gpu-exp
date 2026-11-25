@@ -3,8 +3,9 @@
  *
  * Units are arbitrary but *proportions are real*: the die is 64×52 units
  * (H100-ish rectangle), each GPC holds 6 SMs + 1 raster engine, L2 is a
- * 6-slice strip behind the full-width crossbar, 6 HBM stacks flank the
- * die on the interposer, the host board floats far left with DRAM beside
+ * 6-slice strip behind the full-width crossbar, 5 HBM3 stacks flank the
+ * die on the interposer (3 west + 2 east = 5120-bit, H100 SXM-style), the
+ * host board floats far left with DRAM beside
  * it, one cyan bridge spans host→die.
  *
  * Axis convention: +X right, +Y up, +Z toward the default camera.
@@ -47,16 +48,17 @@ export const L = {
   },
 
   // ---- memory controllers: on the die's left/right edges facing the HBM ------
+  // One controller per HBM3 stack: 3 on the west edge, 2 on the east.
   memctrl: {
     size: { w: 2.2, h: 0.55, d: 3.2 },
     x:    [-30.3, 30.3],
-    zs:   [-16, 0, 16],
+    zs:   [[-16, 0, 16], [-8, 8]],
   },
 
-  // ---- HBM stacks: 3 left + 3 right, seated on the interposer 1.2 off the die
+  // ---- HBM stacks: 3 west + 2 east (5 × 1024-bit = the 5120-bit H100 SXM bus) --
   hbm: {
     x:  [-36, 36],
-    zs: [-16, 0, 16],
+    zs: [[-16, 0, 16], [-8, 8]],
     base:   { w: 5.5, h: 0.7, d: 12 },
     layer:  { w: 5.0, h: 0.42, d: 11.4, n: 4, gap: 0.14 },    // stacked DRAM dies
   },
@@ -88,7 +90,7 @@ export const L = {
     part:  { w: 8.4, h: 0.6, d: 15 },// partition slab
     sched: { w: 1.7, h: 1.1, d: 2.0, dx: -2.9, dz: 5.4 },
     disp:  { w: 1.2, h: 0.9, d: 1.6, dx: -1.0, dz: 5.4 },
-    fp32:  { w: 0.72, h: 0.5, d: 0.72, cols: 8, rows: 2, x0: -3.4, dx: 0.92, z: 2.2, dz: 1.0 },  // 16/partition
+    fp32:  { w: 0.38, h: 0.5, d: 0.72, cols: 16, rows: 2, x0: -3.5, dx: 0.44, z: 2.2, dz: 1.0 },  // 32/partition, 128/SM
     int32: { w: 0.72, h: 0.5, d: 0.72, cols: 8, rows: 2, x0: -3.4, dx: 0.92, z: -0.6, dz: 1.0 }, // 16/partition
     tensor:{ w: 2.6, h: 1.4, d: 2.6, dx: 2.6, dz: 1.6 },
     sfu:   { w: 0.8, h: 0.7, d: 0.8, n: 4, x0: 1.1, dx: 1.1, z: 4.4 },

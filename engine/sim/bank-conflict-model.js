@@ -17,7 +17,6 @@
    - the cell markup: class 'bk bk{h}', title
      'bank {b}: {h} simultaneous request(s)', span shows the hit
      count or an en-dash when the bank is idle
-   - both verdict strings, verbatim
    - the padding-fix prescription (page float-note):
      column-major access through a T×T float tile gives stride T;
      T = 32 lands every request in the same bank (a 32-way
@@ -26,8 +25,13 @@
 
    The page only renders strides 1 and 2, but the counting loop
    hits[(t·n) % 32]++ generalizes to any stride — the module
-   keeps that (so stride 32 models the prose's worst case). The
-   verdict text follows the page's exact ternary (n === 1 ? A : B).
+   keeps that (so stride 32 models the prose's worst case).
+
+   CORRECTED — the verdict text is now generated from the computed
+   service cycles (resultTextFor), so stride 32 says "32-way …
+   32 cycles" instead of echoing the stride-2 sentence. The 2-way
+   case no longer prescribes padding: padding cannot help lanes
+   reading 2·i; it is the fix for stride-32 column access.
    Adjacent page prose (the broadcast note) stays in the page.
    ============================================================ */
 
@@ -43,8 +47,23 @@ export const BASE_NARRATION =
 
 export const RESULT_TEXT = {
   conflictFree: "Thread i reads word i → every bank gets exactly one request → <b class='green'>all 32 words served in 1 cycle</b>. Conflict-free.",
-  conflict: "Thread i reads word 2·i → every even bank gets two requests → <b class='red'>2-way bank conflict — serialized into 2 cycles</b>. Pad the tile (<code>tile[T][T+1]</code>) to break the pattern."
+  conflict: "Thread i reads word 2·i → every even bank gets two requests → <b class='red'>2-way bank conflict — serialized into 2 cycles</b>. Odd banks idle, so half the bandwidth is wasted. Padding cannot fix this one — see the note below."
 };
+
+/* verdict for any stride the counting loop can produce — generated
+   from the computed service cycles so stride 32 never prints the
+   2·i story (it is a 32-way conflict, not a 2-way one) */
+export function resultTextFor(stride, cycles) {
+  if (cycles === 1) return RESULT_TEXT.conflictFree;
+  if (stride === 2) return RESULT_TEXT.conflict;
+  var body = "<b class='red'>" + cycles + "-way bank conflict \u2014 serialized into " + cycles + " cycles</b>.";
+  if (stride % BANK_COUNT === 0) {
+    return 'Thread i reads word ' + stride + '\u00b7i \u2192 every request lands in the <em>same bank</em> \u2192 ' + body +
+      ' Declaring <code>float tile[T][T+1]</code> shifts each row by one word and scatters the requests across banks.';
+  }
+  return 'Thread i reads word ' + stride + '\u00b7i \u2192 each bank in the pattern gets ' + cycles + ' requests \u2192 ' + body +
+    ' Padding the row stride (<code>float tile[T][T+1]</code>) breaks the pattern.';
+}
 
 export const PADDING_TITLE = 'Padding, the classic fix';
 export const PADDING_TEXT =
@@ -98,7 +117,7 @@ export function bankConflictModel(stride) {
     cycles: cycles,                  // serialized service cycles for the warp
     conflictWay: cycles,
     conflictFree: cycles === 1,
-    resultText: stride === 1 ? RESULT_TEXT.conflictFree : RESULT_TEXT.conflict,
+    resultText: resultTextFor(stride, cycles),
     cells: cells
   };
 }

@@ -204,7 +204,7 @@ test('matmul-2d parity: whole-matrix traffic 2,000,000 vs 200,000', () => {
   assert.equal(tr.loadsN, 2000000);
   assert.equal(tr.loadsT, 200000);
   assert.equal(tr.reduction, 10);
-  assert.equal(tr.sharedBytes, 800);
+  assert.equal(tr.sharedBytes, 880); // padded tile 2·10·11·4
 });
 
 /* ================================================================

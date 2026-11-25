@@ -9,12 +9,17 @@
      Engine for the warp-scheduler playground (makeState, doLaunch,
      step) is deliberately DOM-free so it can be tested headlessly.
 
-   Everything is kept identical to the page on purpose — same
-   constants (WARP/LAT/NSM/NSLOT), same LCG seeds (1234 for the
-   block queue, 99 for the launch slot order), same per-warp
-   synthetic programs, same event narration templates, same
-   priorities, same top-3 event slice, same utilization math and
-   red threshold (< 35%). 3D is a new skin, never new physics.
+   Same constants (WARP/LAT/NSM/NSLOT), same LCG seeds (1234 for
+   the block queue, 99 for the launch slot order), same per-warp
+   synthetic programs, same narration templates, same priorities,
+   same top-3 event slice, same utilization math and red threshold
+   (< 35%).
+
+   One deliberate physics correction over the original inline engine:
+   the GT200 SM now has a real 4-cycle dispatch window (ISSUE_WINDOW)
+   and a dispatched warp stays busy for ISSUE_LAT cycles, instead of
+   issuing a warp every clock and making it READY on the next cycle.
+   That is why a lone warp can no longer read 100% utilization.
 
    State is plain serializable data (JSON-safe). step(S) mutates S
    exactly like the page did and returns S.events — the same
@@ -22,6 +27,17 @@
    ============================================================ */
 
 export const WARP = 32, LAT = 20, NSM = 2, NSLOT = 4;
+
+/* GT200-class dispatch window: the SM starts one warp instruction every 4
+   clock cycles (8 lanes per pass through 8 SPs; 32 lanes ÷ 8 = 4 passes).
+   A dispatched instruction also occupies the warp for ISSUE_LAT cycles, so a
+   lone warp cannot refill every window — occupancy buys issue slots. */
+export const ISSUE_WINDOW = 4;
+export const ISSUE_LAT = 4;
+
+/* NSLOT = 4 is a deliberately scaled-down stand-in for the GT200's 8 block
+   slots (this playground keeps the stage readable); it is not the hardware
+   limit. The 4-cycle issue window above IS the GT200 number. */
 
 /* Same threshold the DOM used for the red utilization bar:
    wsRender(): `pct < 35 ? ' low' : ''` (only when tot > 0). */
@@ -60,12 +76,12 @@ export function makeState(cfg) {
   for (si = 0; si < NSM; si++) {
     slots = [];
     for (i = 0; i < NSLOT; i++) slots.push(null);
-    sms.push({ slots: slots, cursor: 0, cursorKey: '', issued: 0, idle: 0, cur: null });
+    sms.push({ slots: slots, cursor: 0, cursorKey: '', issued: 0, idle: 0, cur: null, dispCd: 0 });
   }
   for (i = 0; i < cfg.g * cfg.g; i++) {
     var warps = [];
     for (w = 0; w < cfg.wpb; w++) {
-      warps.push({ w: w, st: 'ready', pc: 0, cd: 0, prog: makeProg(w) });
+      warps.push({ w: w, st: 'ready', pc: 0, cd: 0, readyAt: 0, prog: makeProg(w) });
     }
     blocks.push({ id: i, st: 'queued', sm: -1, slot: -1, warps: warps });
   }
@@ -104,7 +120,7 @@ export function doLaunch(S) {
   }
   S.launched = true;
   S.events = [{ p: 0, m: 'kernel launched — ' + S.blocks.length + ' blocks queued; the hardware grabs ' + n +
-    ' for ' + NSM + ' SMs in arbitrary order (blocks are independent: any block fits any SM).' }];
+    ' for ' + NSM + ' SMs in arbitrary order (blocks are independent: any block may go to any SM that has room for it).' }];
   return S.events;
 }
 
@@ -129,26 +145,71 @@ export function step(S) {
         }
       }
     }
-    /* (b) resolve the instruction issued last cycle */
-    if (sm.cur) {
-      w = sm.cur.w;
-      var ins = sm.cur.ins;
-      if (w.st === 'running') {
-        w.pc++;
-        if (w.pc >= w.prog.length) {
-          w.st = 'done';
-          evs.push({ p: 3, m: 'SM' + si + ': B' + sm.cur.b + '/W' + w.w + ' finished its last instruction — warp DONE' });
-        } else if (ins.t === 'L') {
-          w.st = 'stalled';
-          w.cd = LAT;
-          evs.push({ p: 1, m: 'SM' + si + ': B' + sm.cur.b + '/W' + w.w + ' waits on GLOBAL memory — STALLED for ' + LAT + ' cycles (red)' });
+    /* (b) dispatch window: a GT200 SM starts one warp instruction every
+       ISSUE_WINDOW clock cycles. The window is "used" when it finds a READY
+       warp; it is idle when it does not. Cycles inside the window are spent
+       executing, not waiting for the scheduler, so utilization counts
+       windows — not clocks. */
+    sm.dispCd--;
+    if (sm.dispCd <= 0) {
+      sm.dispCd = ISSUE_WINDOW;
+      var res = residentWarps(S, si);
+      if (res.length === 0) {
+        sm.idle++;
+        sm.cursorKey = '';
+      } else {
+        var pick = -1, idx;
+        for (k = 0; k < res.length; k++) {
+          idx = (sm.cursor + k) % res.length;
+          if (res[idx].w.st === 'ready') { pick = idx; break; }
+        }
+        if (pick < 0) {
+          sm.idle++;
+          var allStalled = true;
+          for (k = 0; k < res.length; k++) if (res[k].w.st !== 'stalled') { allStalled = false; break; }
+          evs.push({ p: 4, m: 'SM' + si + ': ' + (allStalled
+            ? 'ALL ' + res.length + ' resident warps are stalled'
+            : 'no READY warp at this dispatch window') + ' — lanes IDLE; more resident warps would hide this' });
         } else {
-          w.st = 'ready';
+          var e = res[pick];
+          var instr = e.w.prog[e.w.pc];
+          e.w.st = 'running';
+          e.w.readyAt = S.cycle + ISSUE_LAT;
+          sm.cur = { w: e.w, b: e.b.id, ins: instr, cycle: S.cycle };
+          sm.issued++;
+          sm.cursor = (pick + 1) % res.length;
+          var nk = res[sm.cursor];
+          sm.cursorKey = nk ? (nk.b.id + '/' + nk.w.w) : '';
+          evs.push({ p: 3, m: 'SM' + si + ': scheduler picks B' + e.b.id + '/W' + e.w.w + ' — issues ' + instr.n + ' ×32 lanes (SIMT)' });
         }
       }
-      sm.cur = null;
     }
-    /* (c) retire finished blocks, refill from queue */
+    /* (c) retire instructions that have held the warp for ISSUE_LAT cycles.
+       This runs after the window, so a warp that completes on this cycle is
+       READY for the NEXT window — never the one that just ran. */
+    for (sl = 0; sl < NSLOT; sl++) {
+      b = sm.slots[sl];
+      if (!b) continue;
+      for (i = 0; i < b.warps.length; i++) {
+        w = b.warps[i];
+        if (w.st === 'running' && S.cycle >= w.readyAt) {
+          var doneIns = w.prog[w.pc];
+          w.pc++;
+          if (w.pc >= w.prog.length) {
+            w.st = 'done';
+            evs.push({ p: 3, m: 'SM' + si + ': B' + b.id + '/W' + w.w + ' finished its last instruction — warp DONE' });
+          } else if (doneIns.t === 'L') {
+            w.st = 'stalled';
+            w.cd = LAT;
+            evs.push({ p: 1, m: 'SM' + si + ': B' + b.id + '/W' + w.w + ' waits on GLOBAL memory — STALLED for ' + LAT + ' cycles (red)' });
+          } else {
+            w.st = 'ready';
+          }
+          if (sm.cur && sm.cur.w === w) sm.cur = null;
+        }
+      }
+    }
+    /* (d) retire finished blocks, refill from queue */
     for (sl = 0; sl < NSLOT; sl++) {
       b = sm.slots[sl];
       if (b && allDone(b)) {
@@ -162,32 +223,6 @@ export function step(S) {
           evs.push({ p: 0, m: 'SM' + si + ': queued block B' + nb.id + ' takes the slot — any SM, any order (transparent scalability)' });
         }
       }
-    }
-    /* (d) schedule: pick one ready warp, round-robin */
-    var res = residentWarps(S, si);
-    if (res.length === 0) {
-      sm.idle++;
-      sm.cursorKey = '';
-      continue;
-    }
-    var pick = -1, idx;
-    for (k = 0; k < res.length; k++) {
-      idx = (sm.cursor + k) % res.length;
-      if (res[idx].w.st === 'ready') { pick = idx; break; }
-    }
-    if (pick < 0) {
-      sm.idle++;
-      evs.push({ p: 4, m: 'SM' + si + ': ALL ' + res.length + ' resident warps are stalled — lanes IDLE; more resident warps would hide this' });
-    } else {
-      var e = res[pick];
-      var instr = e.w.prog[e.w.pc];
-      e.w.st = 'running';
-      sm.cur = { w: e.w, b: e.b.id, ins: instr };
-      sm.issued++;
-      sm.cursor = (pick + 1) % res.length;
-      var nk = res[sm.cursor];
-      sm.cursorKey = nk ? (nk.b.id + '/' + nk.w.w) : '';
-      evs.push({ p: 3, m: 'SM' + si + ': scheduler picks B' + e.b.id + '/W' + e.w.w + ' — issues ' + instr.n + ' ×32 lanes (SIMT)' });
     }
   }
   /* (e) kernel finished? */

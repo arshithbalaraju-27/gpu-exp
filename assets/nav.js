@@ -2,8 +2,8 @@
 (function () {
   var PAGES = [
     ["index.html", "Overview"],
-    ["hardware.html", "Hardware"],
     ["software.html", "Software"],
+    ["hardware.html", "Hardware"],
     ["execution.html", "Execution"],
     ["memory.html", "Memory"],
     ["matmul.html", "MatMul"],

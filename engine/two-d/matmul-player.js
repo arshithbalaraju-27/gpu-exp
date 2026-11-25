@@ -127,7 +127,7 @@ function makeStatResolver() {
   engDone.runAll();
   const tr = computeTraffic(100, 10, 'g80');
   const r = eng.row(), c = eng.col();
-  const av = aVal(r, 3), bv = bVal(2, c);
+  const av = aVal(r, 3), bv = bVal(3, c); // k=3: As[2][3]=35 × Bs[3][23]=−17 = −595 — the phase-0 product stat
   return {
     'row':           () => String(r),
     'col':           () => String(c),
@@ -567,7 +567,7 @@ export function registerMatmulComponents() {
 
     function play() {
       if (playing) return;
-      if (ctx.reducedMotion()) {
+      if (ctx.reducedMotion) {
         /* reduced: jump phase-by-phase */
         if (eng.state.sub === 'done') return;
         eng.advanceToNextPhase();
@@ -663,7 +663,7 @@ export function registerMatmulComponents() {
     /* ----- reduced-motion live re-check ----- */
     if (ctx.onMotionPref) {
       ctx.onMotionPref(() => {
-        if (ctx.reducedMotion()) stop();
+        if (ctx.reducedMotion) stop();
       });
     }
 
@@ -696,7 +696,7 @@ export function registerMatmulComponents() {
           path,
           color,
           duration: isShared ? choreo.durations.sharedMs : choreo.durations.dramMs,
-          reducedMotion: ctx.reducedMotion(),
+          reducedMotion: ctx.reducedMotion,
         })
       };
     });
@@ -737,7 +737,7 @@ export function registerMatmulComponents() {
 
     function play() {
       if (playing) return;
-      if (ctx.reducedMotion()) {
+      if (ctx.reducedMotion) {
         for (const tr of Object.values(traces)) {
           tr.count = tr.max;
           tr.handle.step(tr.max);
@@ -780,7 +780,7 @@ export function registerMatmulComponents() {
 
     if (ctx.onMotionPref) {
       ctx.onMotionPref(() => {
-        if (ctx.reducedMotion()) stop();
+        if (ctx.reducedMotion) stop();
       });
     }
 

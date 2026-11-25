@@ -261,7 +261,7 @@ export const NARRATIVE = {
     links: [['execution.html#recap', 'zero-overhead switching'], ['memory.html', 'registers and occupancy']],
     sources: [
       'Kirk&Hwu Ch.4 L3213 (zero-overhead thread scheduling)',
-      'Kirk&Hwu Ch.5 L3898 (G80: 8K registers per SM, 128 KB)',
+      'Kirk&Hwu Ch.5 L3898 (G80: 8K registers per SM, 32 KB)',
       'Kirk&Hwu Ch.6.4 L4620–4671 (dynamic partitioning; 8192 limit; 1/3 residency loss)',
       'Kirk&Hwu Table B.1 L9404 (Registers per SM 8192)',
       'site: memory-content.js (corrected 8192 G80 / 16384 GT200 era-split); modern H100 256 KB'
@@ -386,13 +386,13 @@ export const NARRATIVE = {
   'fp32-row': {
     what: 'The partition\'s FP32 CUDA-core lane row.',
     why: [
-      'These 16 lanes (32 per 32-lane partition pair on the site\'s H100-class diagram) are the point of the entire machine: single-precision multiply-add, one per lane per clock, for every lane of the warp. The decision is to make each lane minimal — an FMA pipe and nothing else — and buy more lanes instead of smarter ones. A CPU core with deep speculation and a big cache might dedicate its area to one brilliant thread; this row dedicates it to 32 dumb ones.',
+      'These 32 lanes (one full warp\'s worth, on the site\'s H100-class diagram) are the point of the entire machine: single-precision multiply-add, one per lane per clock, for every lane of the warp. The decision is to make each lane minimal — an FMA pipe and nothing else — and buy more lanes instead of smarter ones. A CPU core with deep speculation and a big cache might dedicate its area to one brilliant thread; this row dedicates it to 32 dumb ones.',
       'That is also why there is no branch prediction here: a predictor, a reorder buffer, a big cache — every one of those transistors is a lane you did not buy. Divergence is handled by serializing masked paths (SIMT), not by guessing which path wins; the bet is that throughput code mostly agrees with itself.',
       'The cost of the minimal lane shows up as programmer-visible regularity: coalesced accesses, uniform branches, tile-shaped reuse. The hardware optimizes for the case where all 32 lanes do the same thing to 32 adjacent data items — and punishes the case where they do not.'
     ],
     tradeoffs: ['smarter core → more FMA lanes', 'branch prediction → nothing (area buys lanes)', 'per-lane flexibility → SIMT regularity tax'],
     numbers: [
-      { label: 'lanes per partition (site diagram)', value: '16 FP32 lanes (32-lane warp per 2 clocks or 1)', era: 'H100-class (site diagram)' },
+      { label: 'lanes per partition (site diagram)', value: '32 FP32 lanes (128 per SM)', era: 'H100-class (site diagram)' },
       { label: 'G80 SP', value: '8 SPs per SM, 1 MAD + 1 MUL each', era: 'G80 (2006)' },
       { label: 'G80 chip peak', value: '>500 GFLOPS (128 SPs)', era: 'G80 (2006)' }
     ],
@@ -621,13 +621,13 @@ export const NARRATIVE = {
     why: [
       'One controller per stack keeps the electrical problem local: a 1024-bit-wide interface cannot run across the die to a central memory brain, so scheduling lives next to the pins. The alternative — one global memory scheduler — is the CPU-chipset design and it dies at GPU bandwidths.',
       'The scheduler\'s real job is reordering: DRAM serves row-buffer hits cheaply and row conflicts expensively, so the controller resequences the queue of warp requests to keep the row buffers busy. Under load this adds the ~50–100 cycles of queueing the hardware page quotes — the difference between a round trip and a wait-for-your-turn.',
-      'The decision also explains why bandwidth aggregates: 6 controllers on the site diagram feed 6 stacks in parallel, summing to 3.35 TB/s. Parallelism at every level — warps, lanes, banks, channels — is the one idea this machine repeats.'
+      'The decision also explains why bandwidth aggregates: 5 controllers on the site diagram feed 5 HBM3 stacks in parallel (three on one edge, two on the other), summing to 3.35 TB/s. Parallelism at every level — warps, lanes, banks, channels — is the one idea this machine repeats.'
     ],
     tradeoffs: ['central scheduler → per-stack PHY+sched', 'fairness → row-buffer efficiency', 'queueing delay → sustained bandwidth'],
     numbers: [
       { label: 'interface width', value: '1024-bit per stack (site diagram)', era: 'modern (post-book)' },
       { label: 'queueing under load', value: '~50–100 cycles', era: 'site model' },
-      { label: 'controllers (site diagram)', value: '6, one per HBM stack', era: 'H100-class (site diagram)' }
+      { label: 'controllers (site diagram)', value: '5, one per HBM3 stack', era: 'H100-class (site diagram)' }
     ],
     scenarios: ['coalesce-32', 'hbm-l2-bw'],
     links: [['memory.html', 'the DRAM floor'], ['hardware.html#die', 'controllers on the die']],
@@ -661,14 +661,14 @@ export const NARRATIVE = {
     what: 'One HBM stack on the interposer beside the die.',
     why: [
       'The stack exists because bandwidth-per-watt wants short, wide wires: vertical DRAM dies joined by through-silicon vias, sitting millimetres from the GPU on a silicon interposer. The rejected alternative is the book\'s own GT200 layout — DRAM packages on a circuit board, ~150 GB/s and rising losses with every millimetre. HBM turns the distance problem into a packaging problem, and packaging scales better than board wires.',
-      'Height is the trick: instead of spreading DRAM out sideways (board area), the dies stack upward and speak through TSVs — thousands of tiny vertical wires with tiny capacitance. The result on H100: 3.35 TB/s aggregate, ~24× the book\'s chip, with the stacks surrounding the die so every edge of silicon is close to memory.',
+      'Height is the trick: instead of spreading DRAM out sideways (board area), the dies stack upward and speak through TSVs — thousands of tiny vertical wires with tiny capacitance. The result on H100: 3.35 TB/s aggregate, ~24× the book\'s chip, from five stacks flanking the die — three along one long edge, two along the other — so the memory sits as close to the silicon as packaging allows.',
       'The trade: capacity is fixed at assembly (you buy 80 GB and keep 80 GB), heat from the stacks joins the die thermal budget, and the interposer is a costly extra part. For a machine whose entire reason to exist is feeding thousands of lanes, that is the correct trade — the memory page\'s pyramid exists because the trip to DRAM is the only trip that matters.'
     ],
     tradeoffs: ['board DRAM → on-interposer stacks', 'capacity upgradability → bandwidth-per-watt', 'assembly cost → 24× bandwidth'],
     numbers: [
       { label: 'H100 SXM HBM3', value: '80 GB at 3.35 TB/s aggregate', era: 'modern (post-book)' },
       { label: 'vs book-era GT200', value: '~24× bandwidth', era: 'modern vs GT200' },
-      { label: 'stack count', value: 'contested — omitted per content audit', era: 'modern (post-book)' }
+      { label: 'stack count', value: '5 stacks (5120-bit total) on H100 SXM', era: 'modern (post-book)' }
     ],
     scenarios: ['hbm-l2-bw', 'tiling-traffic'],
     links: [['hardware.html#die', 'the stacks around the die'], ['memory.html', 'why DRAM latency rules']],
