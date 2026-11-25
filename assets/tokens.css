@@ -1,0 +1,48 @@
+/* ============================================================
+   GPU Explorer v2 — tokens.css
+   Single source of truth for the "Lab Notebook" design language.
+   Contract: docs/v2-architecture.md §1. Light paper only.
+   ============================================================ */
+
+@import url('fonts/fonts.css');
+
+:root {
+  /* paper grounds */
+  --paper:      #FBF7EF;   /* page ground — warm cream */
+  --paper-2:    #F5EFE3;   /* raised panel ground */
+  --paper-3:    #EEE6D6;   /* sunken/inset ground */
+  --card:       #FFFDF8;   /* card surface */
+
+  --ink:        #2B2620;   /* primary text — warm near-black */
+  --ink-2:      #5C544A;   /* secondary text */
+  --ink-3:      #8A8073;   /* captions, labels */
+
+  /* pastel annotation inks (functional, not decorative) */
+  /* coral = expensive/slow · gold = on-chip/reuse · teal = fast/good
+     blue  = control/flow   · pink = human annotation/highlight        */
+  --coral:      #E8604C;
+  --coral-soft: #FFD9CF;
+  --gold:       #D9A441;
+  --gold-soft:  #F7E8C8;
+  --teal:       #2E8C7F;
+  --teal-soft:  #CFEDE6;
+  --blue:       #3E6FB0;
+  --blue-soft:  #D6E4F7;
+  --pink:       #D96A9B;
+  --pink-soft:  #F9DCE9;
+
+  --line:       #E2D8C6;   /* hairline borders */
+  --line-2:     #CFC3AC;   /* stronger borders */
+
+  --font-display: "Fraunces", Georgia, serif;
+  --font-body:    "Karla", "Helvetica Neue", sans-serif;
+  --font-mono:    "JetBrains Mono", "SF Mono", monospace;
+
+  --radius:    14px;
+  --radius-sm:  9px;
+  --radius-lg: 22px;
+  --wrap:     1120px;
+
+  /* motion */
+  --ease: cubic-bezier(.22,.61,.36,1);
+}

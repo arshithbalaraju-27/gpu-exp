@@ -1,0 +1,371 @@
+/* ============================================================
+   GPU Explorer v2 — diagrams.js
+   The shared diagram engine. Plain script (no modules, no build
+   step, works offline from file://). Attaches three globals:
+
+     GPUFlow       — dash "pulse" animation on .flow SVG paths,
+                     speed/pause control, code↔diagram binding.
+     GPUScrubber   — the one transport bar (play/pause, step,
+                     speed cycle, seekable track) that drives a
+                     page timeline [{label, dur, at}].
+     GPUStep       — tiny state machine for fetch→issue→execute→
+                     writeback style cycles.
+
+   Scrubber step contract: at(t01, stepIndex, globalT) fires each
+   frame while the step is active — t01 is 0→1 WITHIN the step,
+   globalT across the whole timeline. `at` must draw absolutely
+   from t01 (never incrementally) so seeking backwards is free.
+   ============================================================ */
+(function () {
+  'use strict';
+
+  var REDUCED = window.matchMedia &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+  /* ============================================================
+     GPUFlow
+     ============================================================ */
+  var flowRegistry = new WeakMap(); // svg -> controller
+  var flowBase = new WeakMap();     // path -> base duration (s)
+
+  function baseDur(path) {
+    var b = flowBase.get(path);
+    if (b == null) {
+      var raw = parseFloat(getComputedStyle(path).getPropertyValue('--flow-dur'));
+      var attr = parseFloat(path.getAttribute('data-dur'));
+      b = isFinite(attr) && attr > 0 ? attr
+        : (isFinite(raw) && raw > 0 ? raw : 1.2);
+      flowBase.set(path, b);
+    }
+    return b;
+  }
+
+  /* Start (or reconfigure) dash-pulse animation on every .flow path
+     inside an SVG. Safe to call repeatedly on the same svg — returns
+     the same controller, updated.
+     GPUFlow.pulse('#mySvg', { speed: 1, paused: false })
+       -> { play, pause, setSpeed, destroy } */
+  function pulse(target, opts) {
+    opts = opts || {};
+    var svg = typeof target === 'string' ? document.querySelector(target) : target;
+    if (!svg) { return null; }
+
+    var existing = flowRegistry.get(svg);
+    if (existing) {
+      if (opts.speed) { existing.setSpeed(opts.speed); }
+      if (opts.paused != null) { opts.paused ? existing.pause() : existing.play(); }
+      return existing;
+    }
+
+    var paths = Array.prototype.slice.call(svg.querySelectorAll('.flow'));
+    var speed = opts.speed || 1;
+    var paused = opts.paused != null ? opts.paused : REDUCED;
+
+    function paint() {
+      paths.forEach(function (p) {
+        p.style.setProperty('--flow-dur', (baseDur(p) / speed).toFixed(3) + 's');
+        p.style.animationPlayState = paused ? 'paused' : 'running';
+      });
+    }
+    paint();
+
+    var ctrl = {
+      play: function () { paused = false; paint(); },
+      pause: function () { paused = true; paint(); },
+      setSpeed: function (s) { speed = s > 0 ? s : speed; paint(); },
+      destroy: function () {
+        paths.forEach(function (p) {
+          p.style.removeProperty('--flow-dur');
+          p.style.removeProperty('animation-play-state');
+        });
+        flowRegistry.delete(svg);
+      }
+    };
+    flowRegistry.set(svg, ctrl);
+    return ctrl;
+  }
+
+  /* --- Code ↔ diagram binding: hovering (or focusing) any [data-bind]
+     element inside codeEl toggles .lit on matching [data-bind] elements
+     inside diagramEl — and vice versa. --- */
+  function bindCode(diagramEl, codeEl) {
+    if (!diagramEl || !codeEl) { return; }
+    function setLit(scope, id, on) {
+      var nodes = scope.querySelectorAll('[data-bind="' + id + '"]');
+      for (var i = 0; i < nodes.length; i++) { nodes[i].classList.toggle('lit', on); }
+    }
+    /* Wire one direction; called twice for bidirectionality. */
+    function watch(fromEl, toEl) {
+      function handle(e, on) {
+        var t = e.target && e.target.closest ? e.target.closest('[data-bind]') : null;
+        if (t) { setLit(toEl, t.getAttribute('data-bind'), on); }
+      }
+      ['mouseover', 'focusin'].forEach(function (t) {
+        fromEl.addEventListener(t, function (e) { handle(e, true); });
+      });
+      ['mouseout', 'focusout'].forEach(function (t) {
+        fromEl.addEventListener(t, function (e) { handle(e, false); });
+      });
+    }
+    watch(codeEl, diagramEl);
+    watch(diagramEl, codeEl);
+  }
+
+  window.GPUFlow = { pulse: pulse, bindCode: bindCode };
+
+  /* ============================================================
+     GPUScrubber
+     ============================================================ */
+  var SPEEDS = [0.5, 1, 2, 4];
+
+  var GLYPH = {
+    play: '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 2l9 5-9 5z"/></svg>',
+    pause: '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 2h3v10H3zM8 2h3v10H8z"/></svg>',
+    back: '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M12 2L5 7l7 5zM2 2h2v10H2z"/></svg>',
+    fwd: '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2l7 5-7 5zM10 2h2v10h-2z"/></svg>'
+  };
+
+  /* GPUScrubber.create(container, timeline, opts)
+       timeline: [{ label: 'Fetch tile A', dur: 1.2, at: fn(t01, i, gT) }, …]
+       opts:     { label, loop, autoplay }
+     Returns { play, pause, toggle, seek, speed, destroy, el }. */
+  function create(container, timeline, opts) {
+    if (!container || !timeline || !timeline.length) { return null; }
+    opts = opts || {};
+
+    /* --- normalize timeline --- */
+    var steps = timeline.map(function (s) {
+      return {
+        label: s.label || '',
+        dur: (isFinite(s.dur) && s.dur > 0) ? s.dur : 1,
+        at: typeof s.at === 'function' ? s.at : null
+      };
+    });
+    var bounds = [0];
+    steps.forEach(function (s) { bounds.push(bounds[bounds.length - 1] + s.dur); });
+    var total = bounds[bounds.length - 1];
+
+    /* --- state --- */
+    var time = 0;            // seconds on the logical timeline
+    var playing = false;     // reduced motion: start paused
+    var speedIdx = 1;        // 1×
+    var raf = 0;
+    var lastTs = 0;
+    var activeIdx = -1;
+    var destroyed = false;
+
+    /* --- DOM --- */
+    var root = document.createElement('div');
+    root.className = 'scrub';
+    root.setAttribute('role', 'group');
+    root.setAttribute('aria-label', opts.label || 'Diagram playback controls');
+
+    function mkBtn(cls, aria) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = cls;
+      b.setAttribute('aria-label', aria);
+      return b;
+    }
+    var btnPlay = mkBtn('scrub-btn', 'Play');
+    var btnBack = mkBtn('scrub-btn', 'Step back one phase');
+    var btnFwd = mkBtn('scrub-btn', 'Step forward one phase');
+    var btnSpeed = mkBtn('scrub-speed', 'Playback speed');
+    btnBack.innerHTML = GLYPH.back;
+    btnFwd.innerHTML = GLYPH.fwd;
+
+    var track = document.createElement('div');
+    track.className = 'scrub-track';
+    [['role', 'slider'], ['tabindex', '0'], ['aria-label', 'Timeline position'],
+     ['aria-valuemin', '0'], ['aria-valuemax', '100']].forEach(function (kv) {
+      track.setAttribute(kv[0], kv[1]);
+    });
+    var fill = document.createElement('div');
+    fill.className = 'scrub-fill';
+    var thumb = document.createElement('div');
+    thumb.className = 'scrub-thumb';
+    track.appendChild(fill);
+    track.appendChild(thumb);
+
+    var stepOut = document.createElement('div');
+    stepOut.className = 'scrub-step';
+    stepOut.setAttribute('aria-live', 'polite');
+
+    [btnPlay, btnBack, btnFwd, btnSpeed, track, stepOut].forEach(function (n) {
+      root.appendChild(n);
+    });
+    container.appendChild(root);
+
+    /* --- timeline math --- */
+    function locate(tSec) {
+      var i = steps.length - 1;
+      for (var k = 0; k < steps.length; k++) {
+        if (tSec < bounds[k + 1]) { i = k; break; }
+      }
+      return { i: i, t01: clamp((tSec - bounds[i]) / steps[i].dur, 0, 1) };
+    }
+
+    function render() {
+      var g = total ? time / total : 0;
+      var pct = (g * 100).toFixed(2) + '%';
+      fill.style.width = pct;
+      thumb.style.left = pct;
+      track.setAttribute('aria-valuenow', Math.round(g * 100));
+
+      var loc = locate(time);
+      if (loc.i !== activeIdx) {
+        activeIdx = loc.i;
+        stepOut.textContent = steps[loc.i].label;
+      }
+      if (steps[loc.i].at) { steps[loc.i].at(loc.t01, loc.i, g); }
+    }
+
+    /* --- transport --- */
+    function setPlayGlyph() {
+      btnPlay.innerHTML = playing ? GLYPH.pause : GLYPH.play;
+      btnPlay.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+    }
+
+    function tick(ts) {
+      if (!playing) { return; }
+      var dt = lastTs ? (ts - lastTs) / 1000 : 0;
+      lastTs = ts;
+      time += dt * SPEEDS[speedIdx];
+      if (time >= total) {
+        if (opts.loop) {
+          time = 0;
+        } else {
+          time = total;
+          render();
+          pause();
+          return;
+        }
+      }
+      render();
+      raf = requestAnimationFrame(tick);
+    }
+
+    function play() {
+      if (playing || destroyed || total <= 0) { return; }
+      if (time >= total) { time = 0; } // replay from the top at the end
+      playing = true;
+      lastTs = 0;
+      setPlayGlyph();
+      raf = requestAnimationFrame(tick);
+    }
+
+    function pause() {
+      playing = false;
+      cancelAnimationFrame(raf);
+      setPlayGlyph();
+    }
+
+    function toggle() { playing ? pause() : play(); }
+
+    function seek(t01) { // seek by global 0→1 progress; re-renders active step
+      time = clamp(t01, 0, 1) * total;
+      render();
+    }
+
+    function speed(v) { // no-arg cycles 0.5×→1×→2×→4×; a number sets that speed
+      if (typeof v === 'number' && v > 0) {
+        var best = 0;
+        for (var i = 0; i < SPEEDS.length; i++) {
+          if (Math.abs(SPEEDS[i] - v) < Math.abs(SPEEDS[best] - v)) { best = i; }
+        }
+        speedIdx = best;
+      } else {
+        speedIdx = (speedIdx + 1) % SPEEDS.length;
+      }
+      btnSpeed.textContent = SPEEDS[speedIdx] + '×';
+    }
+
+    function destroy() {
+      destroyed = true;
+      pause();
+      if (root.parentNode) { root.parentNode.removeChild(root); }
+    }
+
+    /* --- events --- */
+    btnPlay.addEventListener('click', toggle);
+    btnBack.addEventListener('click', function () {
+      seek(bounds[Math.max(activeIdx, 0)] / total); // start of current phase
+    });
+    btnFwd.addEventListener('click', function () {
+      seek(bounds[Math.min(activeIdx + 1, steps.length)] / total);
+    });
+    btnSpeed.addEventListener('click', function () { speed(); });
+
+    /* click / drag to seek */
+    var dragging = false;
+    function seekFromEvent(e) {
+      var r = track.getBoundingClientRect();
+      seek((e.clientX - r.left) / r.width);
+    }
+    track.addEventListener('pointerdown', function (e) {
+      dragging = true;
+      track.setPointerCapture(e.pointerId);
+      seekFromEvent(e);
+    });
+    track.addEventListener('pointermove', function (e) { if (dragging) { seekFromEvent(e); } });
+    ['pointerup', 'pointercancel'].forEach(function (t) {
+      track.addEventListener(t, function () { dragging = false; });
+    });
+
+    /* keyboard: space toggles when focus is anywhere in the bar,
+       arrows nudge when the track itself is focused */
+    root.addEventListener('keydown', function (e) {
+      if (e.code === 'Space') { e.preventDefault(); toggle(); }
+    });
+    track.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowRight') { e.preventDefault(); seek(time / total + 0.02); }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); seek(time / total - 0.02); }
+    });
+
+    /* --- boot --- */
+    speed(SPEEDS[speedIdx]); // paint the "1×" label
+    setPlayGlyph();
+    render(); // draw step 0 so the diagram starts in a known state
+    if (opts.autoplay && !REDUCED) { play(); } // reduced motion stays paused
+
+    return { play: play, pause: pause, toggle: toggle, seek: seek, speed: speed, destroy: destroy, el: root };
+  }
+
+  window.GPUScrubber = { create: create };
+
+  /* ============================================================
+     GPUStep — tiny state machine for cycle simulations
+     GPUStep.machine(['fetch','issue','execute','writeback'], 'fetch')
+       -> { get, go, on, next, order }
+     on(name, fn) fires on every transition INTO name; next()
+     walks the declared order (wraps around).
+     ============================================================ */
+  function machine(states, initial) {
+    var order = Array.isArray(states) ? states.slice() : Object.keys(states || {});
+    var cur = initial != null ? initial : order[0];
+    var handlers = {};
+    return {
+      order: order.slice(),
+      get: function () { return cur; },
+      go: function (name) {
+        if (name === cur) { return cur; }
+        cur = name;
+        var fns = handlers[name] || [];
+        for (var i = 0; i < fns.length; i++) { fns[i](name); }
+        return cur;
+      },
+      on: function (name, fn) {
+        (handlers[name] = handlers[name] || []).push(fn);
+        return this;
+      },
+      next: function () {
+        var i = order.indexOf(cur);
+        return this.go(order[(i + 1) % order.length]);
+      }
+    };
+  }
+
+  window.GPUStep = { machine: machine };
+})();

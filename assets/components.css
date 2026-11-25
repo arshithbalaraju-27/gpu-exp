@@ -1,0 +1,265 @@
+/* ============================================================
+   GPU Explorer v2 — components.css
+   Only what pages can't do inline: the shared SVG diagram
+   classes consumed by diagrams.js and page markup, the scrubber
+   transport bar, the redacted-kernel mechanic, the die-shot map.
+   Color semantics are LAW: coral=slow · gold=on-chip · teal=fast
+   · blue=control · pink=highlight. No violet. No gradients.
+   ============================================================ */
+
+/* ------------------------------------------------------------
+   Diagram container
+   ------------------------------------------------------------ */
+.diag {
+  width: 100%;
+  height: auto;
+  font-family: var(--font-body);
+}
+
+/* ------------------------------------------------------------
+   SVG shape classes — "memory is shelves, machines are round"
+   All shapes use rx="10" in markup; CSS owns fill/stroke only.
+   ------------------------------------------------------------ */
+.d-shelf { fill: var(--coral-soft); stroke: var(--coral); stroke-width: 1.5; } /* global memory, DRAM, slow paths */
+.d-box    { fill: var(--gold-soft);  stroke: var(--gold);  stroke-width: 1.5; } /* shared memory, tiles, cache */
+.d-reg    { fill: var(--teal-soft);  stroke: var(--teal);  stroke-width: 1.5; } /* registers, lanes, fast stuff */
+.d-ctl    { fill: var(--blue-soft);  stroke: var(--blue);  stroke-width: 1.5; } /* schedulers, warps, control */
+.d-note   { fill: var(--pink-soft);  stroke: var(--pink);  stroke-width: 1.5; } /* annotations, callouts */
+
+.d-lbl    { font-family: var(--font-body); font-size: 13px; fill: var(--ink); }
+.d-lbl-sm { font-family: var(--font-body); font-size: 11px; fill: var(--ink-3); }
+.d-num    { font-family: var(--font-mono); font-size: 11px; fill: var(--ink-2); }
+
+/* ------------------------------------------------------------
+   Flow pulses — data moving along paths
+   Markup: <path class="flow" d="…"/>
+   Optional per-path pacing: style="--flow-dur:2s" or data-dur="2".
+   ------------------------------------------------------------ */
+.flow {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 6 8;
+  animation: dashpulse var(--flow-dur, 1.2s) linear infinite;
+}
+@keyframes dashpulse {
+  to { stroke-dashoffset: -14; }
+}
+.flow-rev { animation-direction: reverse; }
+
+/* Pause everything animated inside a scope (svg or container):
+   JS adds .paused — e.g. a scrubber pausing its diagram. */
+.paused * { animation-play-state: paused !important; }
+
+/* ------------------------------------------------------------
+   Stall hatching — "stall regions are hatched coral"
+   Pages paste this <pattern> inside their SVG <defs>, then use
+   <rect class="d-stall" …/>:
+
+   <defs>
+     <pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse"
+              patternTransform="rotate(45)">
+       <rect width="7" height="7" fill="var(--coral-soft)"/>
+       <line x1="0" y1="0" x2="0" y2="7" stroke="var(--coral)"
+             stroke-width="2" opacity=".55"/>
+     </pattern>
+   </defs>
+   ------------------------------------------------------------ */
+.d-stall {
+  fill: url(#hatch);
+  stroke: var(--coral);
+  stroke-width: 1;
+}
+
+/* ------------------------------------------------------------
+   Interactivity: hover + code↔diagram binding
+   ------------------------------------------------------------ */
+.d-hover { cursor: pointer; }
+.d-hover:hover { stroke-width: 3; }
+
+[data-bind] { cursor: pointer; }
+
+/* .lit is toggled by GPUFlow.bindCode() on hover/focus of a
+   matching [data-bind] token in the paired code block. */
+.lit {
+  stroke: var(--pink) !important;
+  stroke-width: 3 !important;
+  filter: drop-shadow(0 0 2px var(--pink));
+}
+
+/* ------------------------------------------------------------
+   Scrubber — the one transport bar every animated diagram uses
+   Rendered by GPUScrubber.create() into a page container.
+   ------------------------------------------------------------ */
+.scrub {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--paper-2);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 8px 12px;
+}
+
+.scrub-btn {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--line-2);
+  background: var(--card);
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: border-color .15s var(--ease), transform .15s var(--ease);
+}
+.scrub-btn:hover { border-color: var(--ink); }
+.scrub-btn:active { transform: scale(.94); }
+.scrub-btn svg { width: 14px; height: 14px; fill: currentColor; }
+
+.scrub-speed {
+  flex: none;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  background: var(--card);
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color .15s var(--ease);
+}
+.scrub-speed:hover { border-color: var(--ink); color: var(--ink); }
+
+.scrub-track {
+  position: relative;
+  flex: 1;
+  min-width: 80px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--paper-3);
+  border: 1px solid var(--line);
+  cursor: pointer;
+  touch-action: none;
+}
+.scrub-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 0%;
+  border-radius: 999px;
+  background: var(--blue);
+}
+.scrub-thumb {
+  position: absolute;
+  top: 50%;
+  left: 0%;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--card);
+  border: 2px solid var(--blue);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.scrub-step {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.scrub-btn:focus-visible,
+.scrub-speed:focus-visible,
+.scrub-track:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+@media (max-width: 520px) {
+  .scrub { flex-wrap: wrap; }
+  .scrub-step { flex-basis: 100%; order: 5; }
+}
+
+/* ------------------------------------------------------------
+   Redacted kernel — the site-wide progress mechanic
+   ------------------------------------------------------------ */
+.redacted {
+  position: relative;
+  background: var(--ink);
+  color: transparent;
+  border-radius: 3px;
+  cursor: help;
+  user-select: none;
+  transition: background .4s var(--ease), color .4s var(--ease);
+}
+.redacted[data-open] {
+  background: var(--gold-soft);
+  color: var(--ink);
+}
+.redacted:hover::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%);
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.4;
+  padding: 4px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+  z-index: 10;
+  pointer-events: none;
+}
+
+/* ------------------------------------------------------------
+   Die-shot progress map — "your GPU" fills in per completed act
+   Generic cells; the home page lays out the die itself.
+   ------------------------------------------------------------ */
+.die {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.die-cell {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--paper-2);
+  transition: background .3s var(--ease), border-color .3s var(--ease);
+}
+.die-cell.done {
+  background: var(--teal-soft);
+  border-color: var(--teal);
+}
+.die-cell[data-label]::after {
+  content: attr(data-label);
+  position: absolute;
+  top: calc(100% + 3px);
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------
+   Reduced motion: freeze all pulses
+   ------------------------------------------------------------ */
+@media (prefers-reduced-motion: reduce) {
+  .flow { animation: none; }
+}
