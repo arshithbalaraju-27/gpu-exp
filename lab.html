@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script>try{var t=localStorage.getItem('gpux2-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
   <title>The Lab — GPU Explorer</title>
   <meta name="description" content="Six cumulative Colab notebooks and the local path — run every idea from the acts yourself.">
   <link rel="stylesheet" href="assets/tokens.css">
@@ -99,7 +100,7 @@
   <!-- ================= hook ================= -->
   <header class="hero">
     <div class="wrap">
-      <span class="kicker">RUN IT</span>
+      <span class="kicker">RUN IT · TRACKS PMPP CH. 1–9</span>
       <h1>Six notebooks. One kernel, growing.</h1>
       <div class="hero-rule" aria-hidden="true"></div>
       <p class="lede">
@@ -133,8 +134,8 @@
           </div>
           <h3>First light — vector addition</h3>
           <p class="nb-do"><span class="nb-tag">you'll do</span>
-            Write your first <code>__global__</code> kernel, launch it with
-            <code>&lt;&lt;&lt;grid, block&gt;&gt;&gt;</code>, and move data with
+            Write your first <code>__global__</code> kernel, launch it with the
+            <code>&lt;&lt;&lt;grid, block&gt;&gt;&gt;</code> execution configuration, and move data with
             <code>cudaMalloc</code> / <code>cudaMemcpy</code> / <code>cudaFree</code>.</p>
           <p class="nb-see"><span class="nb-tag">you'll see</span>
             One thread add two floats, then 65,536 of them — and the host↔device copies
@@ -178,7 +179,7 @@
             <span class="kicker">NOTEBOOK n·4 · BUILDS ON n·3 · ACTS 06–07</span>
             <span class="nb-ready" aria-live="polite"></span>
           </div>
-          <h3>Forks &amp; rulers — divergence and coalescing</h3>
+          <h3>Forks &amp; rulers — control divergence and memory coalescing</h3>
           <p class="nb-do"><span class="nb-tag">you'll do</span>
             Time a divergent reduction against a contiguous one; stride a warp down columns
             and across rows of a row-major matrix.</p>

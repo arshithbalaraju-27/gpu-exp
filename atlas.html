@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script>try{var t=localStorage.getItem('gpux2-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
   <title>The Atlas — GPU Explorer</title>
   <meta name="description" content="The searchable reference: vocabulary, tables, formula cards, and one thread's whole life — everything from the acts as lookup cards.">
   <link rel="stylesheet" href="assets/tokens.css">
@@ -19,7 +20,7 @@
     /* sticky search bar — the atlas is a lookup page, keep the filter at hand */
     .atlas-tools {
       position: sticky; top: 53px; z-index: 40;
-      background: rgba(251, 247, 239, .94);
+      background: rgba(var(--nav-bg), .94);
       -webkit-backdrop-filter: blur(6px);
       backdrop-filter: blur(6px);
       border-bottom: 1px solid var(--line);
@@ -159,20 +160,20 @@
     <!-- ================= § 1 — vocabulary ================= -->
     <section data-section id="vocabulary">
       <div class="wrap">
-        <span class="kicker">§ 1 — VOCABULARY</span>
+        <span class="kicker">§ 1 — VOCABULARY · PMPP CH. 3–7</span>
         <h2>The words, defined once</h2>
         <dl class="vocab">
           <div class="term" data-search="spmd single program multiple data one kernel millions of threads same code different data">
             <dt>SPMD</dt>
             <dd>One kernel function, thousands to millions of lightweight threads. Every thread runs the same code on different data — the parallelism comes from the launch, not from writing different programs.</dd>
           </div>
-          <div class="term" data-search="grid all blocks of one launch largest unit hierarchy">
+          <div class="term" data-search="grid all thread blocks of one launch largest unit hierarchy">
             <dt>Grid</dt>
-            <dd>All the blocks of a single kernel launch — the largest unit in CUDA's hierarchy. One launch, one grid.</dd>
+            <dd>All the thread blocks of a single kernel launch — the largest unit in CUDA's hierarchy. One launch, one grid of thread blocks.</dd>
           </div>
-          <div class="term" data-search="block group of threads 512 early 1024 modern one sm shared memory syncthreads">
+          <div class="term" data-search="thread block group of threads 512 early 1024 modern one sm shared memory syncthreads">
             <dt>Block</dt>
-            <dd>A 1D, 2D, or 3D group of threads (up to 512 early, 1024 modern) that lands on one SM together. Threads in a block can share memory and synchronize with each other.</dd>
+            <dd>A 1D, 2D, or 3D thread block (up to 512 threads early, 1024 modern) that lands on one SM together. Threads in a block can share memory and synchronize with each other.</dd>
           </div>
           <div class="term" data-search="thread smallest unit of execution threadidx private registers one output element">
             <dt>Thread</dt>
@@ -184,11 +185,11 @@
           </div>
           <div class="term" data-search="simt single instruction multiple threads lanes masked branch">
             <dt>SIMT</dt>
-            <dd>Single Instruction, Multiple Threads: one instruction drives 32 lanes at once. Lanes that take a different branch get masked off for that pass.</dd>
+            <dd>Single-instruction, multiple-thread (SIMT) execution: one instruction drives 32 lanes at once. Lanes that take a different branch get masked off for that pass.</dd>
           </div>
           <div class="term" data-search="sm streaming multiprocessor cuda cores warp schedulers registers shared memory hosts blocks">
             <dt>SM</dt>
-            <dd>Streaming Multiprocessor: the GPU's working village — CUDA cores, warp schedulers, registers, and shared memory. It hosts several blocks at once, as resources allow.</dd>
+            <dd>Streaming multiprocessor (SM): the GPU's working village — CUDA cores (the book's streaming processors, SPs), warp schedulers, registers, and shared memory. It hosts several blocks at once, as resources allow.</dd>
           </div>
           <div class="term" data-search="cuda core streaming processor sp arithmetic lane inside sm">
             <dt>CUDA core</dt>
@@ -218,9 +219,9 @@
             <dt>Coalescing</dt>
             <dd>When 32 lanes read consecutive aligned addresses, the hardware merges them into one (or few) DRAM burst transactions of 64–128B. Free speed — if you lay out the access correctly.</dd>
           </div>
-          <div class="term" data-search="divergence lanes same warp different branch paths serialized sum of both paths per-warp">
+          <div class="term" data-search="control divergence lanes same warp different branch paths serialized sum of both paths per-warp">
             <dt>Divergence</dt>
-            <dd>Lanes in the <em>same</em> warp taking different branch paths: the hardware serializes both, so warp time = the sum of the paths. Different warps taking different paths is not divergence.</dd>
+            <dd>Control divergence — lanes in the <em>same</em> warp taking different branch paths: the hardware serializes both, so warp time = the sum of the paths. Different warps taking different paths is not divergence.</dd>
           </div>
           <div class="term" data-search="occupancy fraction of sm resources resident warps thread slots registers shared memory latency hiding">
             <dt>Occupancy</dt>
@@ -257,7 +258,7 @@
     <!-- ================= § 2 — tables ================= -->
     <section class="sec-2" data-section id="tables">
       <div class="wrap">
-        <span class="kicker">§ 2 — TABLES</span>
+        <span class="kicker">§ 2 — TABLES · PMPP CH. 5 &amp; 7</span>
         <h2>The four tables worth pinning up</h2>
 
         <div class="ref-card" data-search="memory hierarchy registers shared global constant texture scope lifetime latency">
@@ -378,7 +379,7 @@
     <!-- ================= § 3 — formula cards ================= -->
     <section data-section id="formulas">
       <div class="wrap">
-        <span class="kicker">§ 3 — FORMULA CARDS</span>
+        <span class="kicker">§ 3 — FORMULA CARDS · PMPP CH. 3–6</span>
         <h2>Five cards, memorized by doing</h2>
         <div class="fgrid">
 
@@ -437,7 +438,7 @@ Col = blockIdx.x*blockDim.x + threadIdx.x</code></pre>
     <!-- ================= § 4 — a thread's life ================= -->
     <section class="sec-2" data-section id="thread-life">
       <div class="wrap">
-        <span class="kicker">§ 4 — A THREAD'S LIFE</span>
+        <span class="kicker">§ 4 — A THREAD'S LIFE · PMPP CH. 3–6</span>
         <h2>From launch to retire, one row</h2>
         <figure class="fig" data-search="a thread's life timeline launch block sm warp issue stall sync retire scene grammar">
           <div class="life-scroll">

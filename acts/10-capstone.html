@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <script>try{var t=localStorage.getItem('gpux2-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <title>10 · The Replay — GPU Explorer</title>
 <meta name="description" content="Capstone: one electrostatics kernel climbs from 186 to 863 GFLOPS using every trick from the nine acts.">
 <link rel="stylesheet" href="../assets/tokens.css">
@@ -13,7 +14,7 @@
 <!-- ============ HOOK ============ -->
 <section class="sec-2">
   <div class="wrap">
-    <p class="kicker">ACT 10 · CAPSTONE</p>
+    <p class="kicker">ACT 10 · CAPSTONE · PMPP CH. 9</p>
     <h1>The Replay</h1>
     <p class="lede">Nine lenses, one kernel. Watch the same problem climb from
     <strong>186 to 863 GFLOPS</strong>.</p>
@@ -26,7 +27,7 @@
   <div class="wrap">
     <div class="ledger">
       <div class="ledger-row"><span class="ltag ltag-coral">Constraint</span>
-        <p class="ledger-text">The problem: electrostatic potential maps for molecular docking. <code>Potential<sub>j</sub> = Σ<sub>i</sub> Charge<sub>i</sub> / r<sub>ij</sub></code> — M atoms × N grid points, O(M·N), hundreds of billions of FLOPs for one realistic biomolecule.</p></div>
+        <p class="ledger-text">The problem: electrostatic potential maps in <strong>Visual Molecular Dynamics (VMD)</strong> — placing ions into a protein structure in preparation for molecular dynamics simulation. <code>Potential<sub>j</sub> = Σ<sub>i</sub> Charge<sub>i</sub> / r<sub>ij</sub></code> — M atoms × N grid points, O(M·N), hundreds of billions of FLOPs for one realistic biomolecule. Traditionally a batch job; the goal is to make it fast enough for interactive use.</p></div>
       <div class="ledger-row"><span class="ltag ltag-blue">Design</span>
         <p class="ledger-text"><strong>Gather</strong> + constant memory + coalescing + multi-GPU: every version asks "what does this thread need?" instead of "where does this value go?".</p></div>
       <div class="ledger-row"><span class="ltag ltag-gold">Tax</span>
@@ -41,8 +42,8 @@
 <section class="sec-2">
   <div class="wrap">
     <p class="kicker">THE REPLAY</p>
-    <h2>DCS kernel, four rungs</h2>
-    <p>Direct Coulomb Summation, the same kernel rewritten four times. Bars are
+    <h2>Direct Coulomb Summation (DCS) — four rungs</h2>
+    <p>The same DCS kernel, rewritten four times. Bars are
     GFLOPS. Under each bar: the act that unlocked the rung.</p>
 
     <figure class="fig">
@@ -57,7 +58,7 @@
 
         <text class="d-num" id="replayCaption" x="60" y="366"></text>
       </svg>
-      <figcaption>Fig. 1 — 186 → 259 → 291 on one GPU, then 863 across three. Every rung is an act you've already read. <!-- VERIFY: bar values per source doc §10 --></figcaption>
+      <figcaption>Fig. 1 — 186 → 259 → 291 on one GPU, then 863 across three. Every rung is an act you've already read. <!-- VERIFY: 186/259/291/863 GFLOPS confirmed vs book Ch 9 §9.3–§9.6 (DCS Kernel Versions 1–3 + multi-GPU task pool) --></figcaption>
     </figure>
   </div>
 </section>
@@ -69,13 +70,13 @@
     <h2>Each rung, in one breath</h2>
     <div class="ledger">
       <div class="ledger-row"><span class="ltag ltag-teal">V1 · 186</span>
-        <p class="ledger-text"><strong>Grid-centric gather</strong>: 1 thread = 1 grid point, accumulating in a <strong>private register</strong> — no scatter, no atomics. Atom coordinates &amp; charges live in <code>__constant__</code> memory (64&nbsp;KB chunks): every thread in a warp reads the <em>same</em> atom → broadcast + cache reuse. <a href="../acts/05-tile.html">05 · The Tile</a></p></div>
+        <p class="ledger-text"><strong>Grid-centric gather</strong>: 1 thread = 1 grid point, accumulating in a <strong>private register</strong> — no scatter, no atomics. The base C code's three nested loops compile straight down: the outer two become the 2D thread grid, the innermost loop body becomes each thread's code. Atom coordinates &amp; charges live in <code>__constant__</code> memory (64&nbsp;KB chunks): every thread in a warp reads the <em>same</em> atom → broadcast + cache reuse. <a href="../acts/05-tile.html">05 · The Tile</a></p></div>
       <div class="ledger-row"><span class="ltag ltag-teal">V2 · 259</span>
         <p class="ledger-text"><strong>Thread granularity</strong>: each thread computes <strong>4 adjacent row points</strong>; the per-thread invariants (dy²+dz², the charge) are hoisted into registers. Instructions per 4 points: <strong>48 → 25</strong>. <a href="../acts/08-cliff.html">08 · The Cliff</a></p></div>
       <div class="ledger-row"><span class="ltag ltag-teal">V3 · 291</span>
-        <p class="ledger-text"><strong>Half-warp coalescing</strong>: 16 consecutive threads per row segment, stride 16; <strong>grid padding</strong> so every row lands on a 16-word boundary; global reads/writes deferred to the end of the kernel — register relief → occupancy. <a href="../acts/07-ruler.html">07 · The Ruler</a> + <a href="../acts/08-cliff.html">08 · The Cliff</a></p></div>
+        <p class="ledger-text"><strong>Half-warp coalescing</strong>: 16 consecutive threads cover a row segment, stride 16, and each thread widens to <strong>8 grid points</strong> (the G80's sweet spot); <strong>grid padding</strong> so every row lands on a 16-word boundary (x-dim padded to a multiple of 8×16 = 128 elements); global reads/writes deferred to the end of the kernel — register relief → occupancy. <a href="../acts/07-ruler.html">07 · The Ruler</a> + <a href="../acts/08-cliff.html">08 · The Cliff</a></p></div>
       <div class="ledger-row"><span class="ltag ltag-blue">Multi · 863</span>
-        <p class="ledger-text"><strong>Pipeline across GPUs</strong>: CPU p-threads run a task pool of 2D grid slices over 3 GPUs. <strong>131×</strong> a single core; a month-long batch becomes a <strong>2-hour interactive</strong> run.</p></div>
+        <p class="ledger-text"><strong>Pipeline across GPUs</strong>: CPU p-threads — one per GPU — run a task pool of 2D grid slices over 3 GPUs. <strong>131×</strong> a single core; experiments that took a month on a PC box now take a <strong>few hours</strong>.</p></div>
     </div>
   </div>
 </section>
@@ -122,11 +123,11 @@
   <div class="wrap">
     <p class="kicker">NUMBERS</p>
     <h2>The ladder, end to end</h2>
-<pre><code>single-core CPU   ·  baseline              →  V1 is already <span class="tk-num">~30×</span> ahead
-V1  gather + __constant__   <span class="tk-num">186</span> GFLOPS    <span class="tk-cm">// 1 thread = 1 grid point</span>
-V2  + 4 points/thread       <span class="tk-num">259</span> GFLOPS    <span class="tk-cm">// 48 → 25 instructions per 4 points</span>
-V3  + coalescing + padding  <span class="tk-num">291</span> GFLOPS    <span class="tk-cm">// half-warp = 16-word aligned rows</span>
-3 GPUs, task pool           <span class="tk-num">863</span> GFLOPS    <span class="tk-cm">// 131× single-core · month → 2 hours</span>
+<pre><code>single-core CPU (SSE3)  ·  baseline        →  V1 is already <span class="tk-num">~15×</span> ahead; the ladder tops out at <span class="tk-num">44×</span>
+V1  gather + __constant__   <span class="tk-num">186</span> GFLOPS    <span class="tk-cm">// 1 thread = 1 grid point · 18.6 B atom evals/s</span>
+V2  + 4 points/thread       <span class="tk-num">259</span> GFLOPS    <span class="tk-cm">// 48 → 25 instructions per 4 points · 33.4 B evals/s</span>
+V3  + coalescing + padding  <span class="tk-num">291</span> GFLOPS    <span class="tk-cm">// 8 pts/thread, 16-word rows · 39.5 B evals/s</span>
+3× GeForce 8800 GTX         <span class="tk-num">863</span> GFLOPS    <span class="tk-cm">// 131× single-core · 117 B evals/s · month → a few hours</span>
 
 <span class="tk-hl">186 → 863 = 4.6× — without changing the physics by one line of math</span></code></pre>
   </div>
@@ -301,7 +302,7 @@ document.querySelectorAll('.check-btn').forEach(function(b){
     'V1 · 1 thread = 1 grid point · accumulator in a private register · atoms in __constant__ (64 KB) → warp broadcast',
     'V2 · each thread computes 4 adjacent points · dy²+dz² and charge hoisted to registers · 48 → 25 instructions / 4 pts',
     'V3 · half-warp coalescing, 16 threads per row segment · grid padded to 16-word rows · deferred reads/writes → occupancy',
-    'MULTI-GPU · CPU p-threads feed a task pool of 2D slices to 3 GPUs · 131× single-core · month-long batch → 2 hours'
+    'MULTI-GPU · CPU p-threads feed a task pool of 2D slices to 3 GPUs · 131× single-core · month on a PC box → a few hours'
   ];
 
   var steps = defs.map(function(d, i){

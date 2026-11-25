@@ -1,7 +1,9 @@
 /* ============================================================
    GPU Explorer v2 — tokens.css
    Single source of truth for the "Lab Notebook" design language.
-   Contract: docs/v2-architecture.md §1. Light paper only.
+   Contract: docs/v2-architecture.md §1.
+   Two themes: light paper (default) and dark ink ("Night Lab").
+   Theme is set on <html data-theme="light|dark"> — see nav.js.
    ============================================================ */
 
 @import url('fonts/fonts.css');
@@ -34,6 +36,11 @@
   --line:       #E2D8C6;   /* hairline borders */
   --line-2:     #CFC3AC;   /* stronger borders */
 
+  /* shadow ink (figure & button shadows; transparent in dark) */
+  --shadow:     43, 38, 32;
+  /* nav ground (slightly translucent paper) */
+  --nav-bg:     251, 247, 239;
+
   --font-display: "Fraunces", Georgia, serif;
   --font-body:    "Karla", "Helvetica Neue", sans-serif;
   --font-mono:    "JetBrains Mono", "SF Mono", monospace;
@@ -45,4 +52,37 @@
 
   /* motion */
   --ease: cubic-bezier(.22,.61,.36,1);
+}
+
+/* ============================================================
+   NIGHT LAB — the dark theme. Same semantics, warmer and dimmer.
+   Grounds go dark-warm (never blue-black); pastels brighten so
+   pulses and shelves keep their contrast on the dark paper.
+   ============================================================ */
+:root[data-theme="dark"] {
+  --paper:      #191612;
+  --paper-2:    #211D17;
+  --paper-3:    #2A251D;
+  --card:       #232019;
+
+  --ink:        #EDE5D6;
+  --ink-2:      #B3A78F;
+  --ink-3:      #837862;
+
+  --coral:      #F07B66;
+  --coral-soft: #46281F;
+  --gold:       #E3B45B;
+  --gold-soft:  #3D331C;
+  --teal:       #56B8A8;
+  --teal-soft:  #1E3A34;
+  --blue:       #7FA8DC;
+  --blue-soft:  #253450;
+  --pink:       #E08BB4;
+  --pink-soft:  #43293A;
+
+  --line:       #3A3428;
+  --line-2:     #4C4433;
+
+  --shadow:     0, 0, 0;
+  --nav-bg:     25, 22, 18;
 }

@@ -134,8 +134,8 @@ figure.fig {
   border-radius: var(--radius-lg);
   padding: 22px;
   box-shadow:
-    0 1px 0 rgba(43, 38, 32, .04),
-    0 12px 32px -24px rgba(43, 38, 32, .25);
+    0 1px 0 rgba(var(--shadow), .05),
+    0 12px 32px -24px rgba(var(--shadow), .25);
   margin: 0;
 }
 
@@ -174,8 +174,8 @@ figcaption {
   border-radius: var(--radius-lg);
   overflow: hidden;
   box-shadow:
-    0 1px 0 rgba(43, 38, 32, .04),
-    0 12px 32px -24px rgba(43, 38, 32, .25);
+    0 1px 0 rgba(var(--shadow), .05),
+    0 12px 32px -24px rgba(var(--shadow), .25);
 }
 .ledger-head {
   padding: 18px 22px 12px;
@@ -304,7 +304,7 @@ figcaption {
 .btn:hover,
 .check-btn:hover {
   transform: translateY(-1px);
-  box-shadow: 0 8px 18px -10px rgba(43, 38, 32, .5);
+  box-shadow: 0 8px 18px -10px rgba(var(--shadow), .5);
 }
 .btn:active,
 .check-btn:active { transform: translateY(0); box-shadow: none; }
@@ -330,11 +330,24 @@ a:focus-visible {
   position: sticky;
   top: 0;
   z-index: 50;
-  background: rgba(251, 247, 239, .92);
+  background: rgba(var(--nav-bg), .92);
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--line);
 }
+
+/* ---------- theme toggle (Night Lab switch) ---------- */
+.theme-toggle {
+  width: 34px; height: 34px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--line); border-radius: 999px;
+  background: var(--card); color: var(--ink-2);
+  cursor: pointer; flex: none;
+  transition: border-color .15s var(--ease), color .15s var(--ease), transform .15s var(--ease);
+}
+.theme-toggle:hover { border-color: var(--line-2); color: var(--ink); transform: translateY(-1px); }
+.theme-toggle:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
 .site-nav .wrap {
   display: flex;
   align-items: center;
@@ -418,7 +431,7 @@ a:focus-visible {
 .act-link:hover {
   border-color: var(--line-2);
   transform: translateY(-1px);
-  box-shadow: 0 6px 14px -10px rgba(43, 38, 32, .35);
+  box-shadow: 0 6px 14px -10px rgba(var(--shadow), .35);
 }
 .act-link .kicker { font-size: 10px; margin-bottom: 0; }
 .act-title {

@@ -13,6 +13,7 @@
 .diag {
   width: 100%;
   height: auto;
+  max-height: min(500px, 75vh); /* no figure towers over a screen; viewBox ratio letterboxes via xMidYMid */
   font-family: var(--font-body);
 }
 

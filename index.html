@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script>try{var t=localStorage.getItem('gpux2-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
   <title>GPU Explorer — a field guide to the silicon</title>
   <meta name="description" content="One small CUDA kernel, read nine ways — an illustrated course on how GPUs are designed and how to program them.">
   <link rel="stylesheet" href="assets/tokens.css">
@@ -222,7 +223,7 @@ matmulTiled<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §
   <!-- ============ TWO MACHINES — why a second machine exists ============ -->
   <section class="sec-2" id="two-machines">
     <div class="wrap">
-      <span class="kicker">BEFORE ACT 01 · THE PREMISE</span>
+      <span class="kicker">BEFORE ACT 01 · THE PREMISE · PMPP CH. 1–2</span>
       <h2>Every computer is two machines.</h2>
 
       <div style="max-width:720px; margin-bottom:36px;">
@@ -235,7 +236,7 @@ matmulTiled<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §
         </p>
         <p>
           The GPU spends the same transistor budget the other way. It is a grid of
-          Streaming Multiprocessors, each a herd of small arithmetic units that share
+          streaming multiprocessors (SMs), each a herd of small arithmetic units that share
           one control logic and one instruction cache. Each thread is slow. Nobody
           cares — there are thousands of others in flight, so the machine stays busy
           and <em>throughput</em> is what you feel.

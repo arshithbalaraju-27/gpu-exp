@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <script>try{var t=localStorage.getItem('gpux2-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <title>05 · The Tile — GPU Explorer</title>
 <meta name="description" content="Blocks stage tiles of data on-chip and turn 2N³ memory visits into 2N³/16.">
 <link rel="stylesheet" href="../assets/tokens.css">
@@ -12,9 +13,9 @@
 
 <!-- ============ HOOK ============ -->
 <section class="sec-3" id="hook">
-  <p class="kicker">Act 05 · The Tile</p>
+  <p class="kicker">Act 05 · The Tile · PMPP Ch. 5</p>
   <h1>Bring the data to you</h1>
-  <p class="lede">Every element your kernel needs is 800 cycles away. Unless the block already brought it.</p>
+  <p class="lede">Every element your kernel needs is 800 cycles away. Unless the thread block already brought it.</p>
   <p>A naive matmul touches global memory for <em>every</em> multiply. The fix isn't a faster bus — it's a
   change of plan: each block stages a square <strong>tile</strong> of A and a tile of B into on-chip shared
   memory <em>once</em>, then computes the whole chunk from there.</p>
@@ -45,8 +46,10 @@
 <!-- ============ THE POKE ============ -->
 <section class="sec-2" id="poke">
   <p class="kicker">The Poke</p>
-  <h2>One tile cycle, four phases</h2>
-  <p class="lede">Scrub it. Every pass of the <code>m</code>-loop is the same loop: pull tiles in, bar the door, multiply on-chip, step to the next tile.</p>
+  <h2>One tile cycle, four steps</h2>
+  <p class="lede">Scrub it. The book calls each pass of the <code>m</code>-loop a <strong>phase</strong> — a dot
+  product of width N runs N/TILE_WIDTH of them, and "the creation of these phases is key" to cutting global
+  traffic. Every phase is the same four steps: pull tiles in, bar the door, multiply on-chip, step to the next tile.</p>
 
   <figure class="fig">
     <svg id="poke-svg" class="diag" viewBox="0 0 760 420" width="100%" role="img" aria-label="Tiled matmul cycle: DRAM shelves load tiles into shared memory, a barrier, then compute into registers, then advance to the next tile">
@@ -130,8 +133,9 @@
   </figure>
 
   <div class="figrow">
-    <p class="margin-note">Hover the highlighted lines of the kernel below — the matching hardware in the diagram lights up.
-    The loop runs <span class="d-num">N/16</span> times; each pass repeats these exact four phases.</p>
+    <p class="margin-note">Hover the highlighted lines of the kernel below — the matching hardware in the diagram lights
+    up. All of it lives inside one <strong>streaming multiprocessor (SM)</strong>: the loop runs <span class="d-num">N/16</span>
+    times, and each pass repeats these exact four steps.</p>
   </div>
 </section>
 
@@ -203,7 +207,11 @@
       <figcaption>Fig. 1 — The reuse fan: one element fetched over the slow bus is consumed TILE_WIDTH=16 times on-chip. Shared memory turned one 800-cycle errand into sixteen 1-cycle reads.</figcaption>
     </figure>
     <p class="margin-note">This is the whole trick. Shared memory doesn't make DRAM faster — it makes DRAM
-    <em>rare</em>. Every element you stage is amortized across the full width of the tile.</p>
+    <em>rare</em>. The book's derivation: every element of M loaded into shared is <strong>reused TILE_WIDTH
+    times</strong>, because each staged value satisfies the overlapping input needs of TILE_WIDTH different threads
+    in the block (in the book's 2×2 walkthrough each staged value is read twice; at 16×16, sixteen). This focused
+    access behavior is what the book names <strong>locality</strong> — the property that lets a small, fast memory
+    serve most of the accesses and take them off the global bus.</p>
   </div>
 </section>
 
@@ -211,9 +219,10 @@
 <section class="sec-2" id="edges">
   <p class="kicker">Boundary Conditions</p>
   <h2>The grid doesn't fit — pad it with zeros</h2>
-  <p>A 100×100 matrix with 16-wide tiles doesn't divide evenly. Grids launch as <strong>full rectangles</strong> —
-  you cannot launch half a block — so you round up: <code>ceil(100/16) = 7</code> blocks per axis →
-  <strong>7×7 = 49 blocks</strong>, <strong>112×112 = 12,544 threads</strong>. Threads with indices 100–111
+  <p>The book's tiled kernel (its Figure 5.7) assumes the matrix width divides evenly by TILE_WIDTH. Real grids
+  don't cooperate. A 100×100 matrix with 16-wide tiles doesn't divide evenly, and grids launch as <strong>full
+  rectangles</strong> — you cannot launch half a block — so you round up: <code>ceil(100/16) = 7</code> blocks per
+  axis → <strong>7×7 = 49 blocks</strong>, <strong>112×112 = 12,544 threads</strong>. Threads with indices 100–111
   hang over every row and column.</p>
   <div class="figrow">
     <figure class="fig">
@@ -270,14 +279,25 @@
 global reads  tiled  = 2N³/16   =   125,000      <span class="tk-cm">// 16× less DRAM traffic</span>
 per block, per pass   = 2 tiles × 16×16 floats = 512 staged values
                                         → feed 16×16×16 = 4,096 multiplies</code></pre>
+  <p>The book grounds the same arithmetic in silicon: "For matrix multiplication, the global memory accesses are
+  reduced by a factor of TILE_WIDTH. If one uses 16×16 tiles, we can reduce the global memory accesses by a factor
+  of 16." On the book's G80, that lets the <strong>86.4-GB/s</strong> global memory bandwidth support
+  (86.4/4) × 16 = <strong>345.6 gigaflops</strong> — very close to the G80's peak floating-point rate. Global memory
+  bandwidth effectively stops being the major limiting factor of matrix multiplication.</p>
   <h2>Static or dynamic shared</h2>
+  <!-- 1st-edition note: dynamic shared memory is not covered in this edition's Ch. 5; block kept per owner's notes §4 -->
   <pre><code><span class="tk-kw">__shared__</span> <span class="tk-kw">float</span> tileA[<span class="tk-num">16</span>][<span class="tk-num">16</span>];                    <span class="tk-cm">// static: size fixed at compile time</span>
 <span class="tk-kw">extern</span> <span class="tk-kw">__shared__</span> <span class="tk-kw">float</span> tile[];                  <span class="tk-cm">// dynamic: sized at launch…</span>
 kernel&lt;&lt;&lt;grid, block, <span class="tk-hl">bytes</span>&gt;&gt;&gt;(...);               <span class="tk-cm">// …via the third launch argument</span></code></pre>
   <h2>The shared budget bites back</h2>
-  <p>Shared memory is a <strong>finite SM resource</strong>. A configuration demanding 32KB of shared per block on an
-  SM with 64KB total fits only <strong>2 resident blocks</strong> — fewer blocks in flight means less latency to hide,
-  and occupancy drops. Grow the tile for reuse and you may shrink the machine that runs it. (Act 08 goes over the cliff.)</p>
+  <p>Shared memory is a <strong>finite streaming multiprocessor (SM) resource</strong>, and the book's own example
+  shows the bite: the G80 SM carries <strong>16 kB</strong> of shared and hosts up to 8 blocks — so each block must
+  stay under 2 kB. A 16×16 tiled matmul spends exactly that budget: <strong>1 kB for Mds + 1 kB for Nds</strong>. At
+  that tile size shared memory isn't the limiter — the SM's 768-thread hardware cap holds the block count to 3. But
+  grow the tile and the floor drops fast: 5 kB per block → 3 blocks; a configuration demanding 32 kB per block on a
+  64 kB SM fits only <strong>2 resident blocks</strong>. Fewer blocks in flight means less latency to hide, and
+  <strong>occupancy</strong> — the ratio of resident warps to the maximum the hardware can hold — drops. Grow the
+  tile for reuse and you may shrink the machine that runs it. (Act 08 goes over the cliff.)</p>
 </section>
 
 <!-- ============ TRAP / FIX ============ -->
@@ -287,10 +307,10 @@ kernel&lt;&lt;&lt;grid, block, <span class="tk-hl">bytes</span>&gt;&gt;&gt;(...)
   <div class="pair">
     <div class="trap">
       <p class="pair-tag">Trap</p>
-      <p>Skip guard #1 and the overhang threads read past the row end: thread (row=105, ac=100) fetches
-      <code>A[105*100 + 100]</code> — an address 5 rows deep into whatever bytes live there. That garbage lands in the
-      shared tile, survives the barrier, and gets multiplied into <em>every</em> dot product in the block. Results are
-      silently wrong; nothing crashes, nothing warns.</p>
+      <p>Skip guard #1 and the overhang threads read past the row end: thread (row=45, ac=100) fetches
+      <code>A[45*100 + 100]</code> — the first element of row 46. That address is <em>in bounds</em> for the allocation,
+      so nothing faults: a wrong value lands in the shared tile, survives the barrier, and gets multiplied into
+      <em>every</em> dot product in the block. Results are silently wrong; nothing crashes, nothing warns.</p>
     </div>
     <div class="fix">
       <p class="pair-tag">Fix</p>

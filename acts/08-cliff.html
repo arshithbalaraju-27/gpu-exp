@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <script>try{var t=localStorage.getItem('gpux2-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <title>08 · The Cliff — GPU Explorer</title>
 <meta name="description" content="One extra register per thread can drop an SM from 3 resident blocks to 2 — a 33% parallelism cliff.">
 <link rel="stylesheet" href="../assets/tokens.css">
@@ -13,7 +14,7 @@
 <!-- ============ HOOK ============ -->
 <section class="sec-2">
   <div class="wrap">
-    <p class="kicker">ACT 08 · RESOURCES &amp; OCCUPANCY</p>
+    <p class="kicker">ACT 08 · RESOURCES &amp; OCCUPANCY · PMPP CH. 6</p>
     <h1>The Cliff</h1>
     <p class="lede">You added ONE register per thread. Your kernel got a third
     slower. Nothing else changed.</p>
@@ -64,7 +65,7 @@
 
         <text class="d-lbl-sm" x="60" y="280">each slab = one resident block (256 threads) · hatched coral = registers that don't exist</text>
       </svg>
-      <figcaption>Fig. 1 — 10 regs/thread → 2,560 per block → 3 fit (7,680 ≤ 8,192). 11 regs/thread → 2,816 per block → 3 would need 8,448. The third block falls off the cliff.</figcaption>
+      <figcaption>Fig. 1 — 10 regs/thread → 2,560 per block → 3 fit (7,680 ≤ 8,192). 11 regs/thread → 2,816 per block → 3 would need 8,448. The third block falls off — the book's “performance cliff”: slightly more resource usage, dramatically less parallelism.</figcaption>
     </figure>
   </div>
 </section>

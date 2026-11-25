@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <script>try{var t=localStorage.getItem('gpux2-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <title>04 · The Ladder — GPU Explorer</title>
 <meta name="description" content="Registers, shared, global, constant: every value lives on a rung of the memory ladder, and the rungs cost wildly different cycle counts.">
 <link rel="stylesheet" href="../assets/tokens.css">
@@ -13,7 +14,7 @@
 <!-- ============ HOOK ============ -->
 <section>
   <div class="wrap">
-    <span class="kicker">Act 04 · Chapter 5</span>
+    <span class="kicker">Act 04 · The Ladder · PMPP Ch. 5</span>
     <h1>The Ladder</h1>
     <p class="lede">One shelf is <strong>800× more expensive</strong> than another. A naive kernel
     visits it <strong>2N³ times</strong>. CUDA's memory hierarchy is a ladder of rungs between the
@@ -254,8 +255,9 @@
         pays. <!-- VERIFY: exact per-arch split of the 48–96KB range varies; book uses 64KB-era figures --></p>
         <h3>The tiling preview</h3>
         <p>Partition the matrices into <strong class="tk-num">TILE_WIDTH × TILE_WIDTH</strong>
-        tiles (e.g. 16). The block cooperatively loads its tile to shared, barriers, computes
-        partial dot products from on-chip, then slides. Every loaded element is reused
+        tiles (e.g. 16). The block cooperatively loads its tile to shared, holds the
+        block-wide barrier (<code>__syncthreads()</code>), computes partial dot
+        products from on-chip, then slides. Every loaded element is reused
         <strong class="tk-num">TILE_WIDTH</strong> times: <strong class="tk-num">2N³ → 2N³/16</strong>.</p>
       </div>
       <div>

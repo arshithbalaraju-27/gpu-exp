@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <script>try{var t=localStorage.getItem('gpux2-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <title>07 · The Ruler — GPU Explorer</title>
 <meta name="description" content="DRAM moves in bursts: coalescing turns 32 memory reads into one.">
 <link rel="stylesheet" href="../assets/tokens.css">
@@ -13,7 +14,7 @@
 <!-- ============ HOOK ============ -->
 <section class="sec-2">
   <div class="wrap">
-    <p class="kicker">ACT 07 · COALESCING</p>
+    <p class="kicker">ACT 07 · MEMORY COALESCING</p>
     <h1>The Ruler</h1>
     <p class="lede">Same instruction, same 32 lanes — one version costs 32× more.
     Only the <em>direction</em> differs.</p>
@@ -47,7 +48,7 @@
 
     <figure class="fig">
       <div id="rulerScrub"></div>
-      <svg id="rulerSvg" class="diag" viewBox="0 0 760 330" width="100%" role="img" aria-label="DRAM burst diagram: row access coalesces into one burst, column access causes 32 separate reads">
+      <svg id="rulerSvg" class="diag" viewBox="0 0 760 400" width="100%" style="max-height:none" role="img" aria-label="DRAM burst diagram: row access coalesces into one burst, column access causes 32 separate reads">
         <text class="d-lbl" x="90" y="40">Row-major M · byte = 4 × (row·8 + col)</text>
         <text class="d-num" id="rulerCountA" x="640" y="40" text-anchor="end"></text>
         <text class="d-num" id="rulerCountB" x="740" y="40" text-anchor="end"></text>
@@ -60,8 +61,8 @@
         <!-- MODE A: across the row -->
         <g id="rulerA" opacity="0">
           <g id="rulerAChips"></g>
-          <rect id="rulerBurst" class="d-shelf" x="90" y="252" width="0" height="18" rx="3"/>
-          <text id="rulerBurstLbl" class="d-lbl" x="90" y="292" fill="var(--coral)"></text>
+          <rect id="rulerBurst" class="d-shelf" x="90" y="306" width="0" height="18" rx="3"/>
+          <text id="rulerBurstLbl" class="d-lbl" x="90" y="348" fill="var(--coral)"></text>
         </g>
 
         <!-- MODE B: down the column -->
@@ -71,7 +72,7 @@
           <text id="rulerBLbl" class="d-lbl" x="620" y="120" fill="var(--coral)"></text>
         </g>
 
-        <text class="d-lbl-sm" x="90" y="322">teal chips = the 32 lanes' addresses (8 drawn) · coral = DRAM traffic</text>
+        <text class="d-lbl-sm" x="90" y="388">teal chips = the 32 lanes' addresses (8 drawn) · coral = DRAM traffic</text>
       </svg>
       <figcaption>Fig. 1 — The burst ruler. Across a row: consecutive addresses merge into ONE transaction. Down a column: 32 separate fetches, each dragging home a full burst.</figcaption>
     </figure>
@@ -249,7 +250,7 @@ document.querySelectorAll('.check-btn').forEach(function(b){
 (function(){
   var svg = document.getElementById('rulerSvg');
   var NS = 'http://www.w3.org/2000/svg';
-  var X0 = 90, Y0 = 62, CW = 80, CH = 34, COLS = 8, ROWS = 5;
+  var X0 = 90, Y0 = 62, CW = 80, CH = 44, COLS = 8, ROWS = 5;
 
   function el(tag, attrs, parent, txt){
     var n = document.createElementNS(NS, tag);

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <script>try{var t=localStorage.getItem('gpux2-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <title>06 · The Fork — GPU Explorer</title>
 <meta name="description" content="A warp is 32 lanes under one instruction. Divergence serializes both paths — shape predicates so whole warps agree.">
 <link rel="stylesheet" href="../assets/tokens.css">
@@ -12,12 +13,13 @@
 
 <!-- ============ HOOK ============ -->
 <section class="sec-3" id="hook">
-  <p class="kicker">Act 06 · The Fork</p>
+  <p class="kicker">Act 06 · The Fork · PMPP Ch. 6</p>
   <h1>One instruction, thirty-two opinions</h1>
   <p class="lede">Thirty-two lanes, one instruction. What happens when they disagree?</p>
   <p>A warp executes <em>one instruction at a time</em> for all 32 of its lanes. There is no per-lane program
-  counter. So when lanes fork onto different branches, the hardware can't do both at once — it does them
-  <em>in sequence</em>, and half the machine sits idle each pass.</p>
+  counter. So when lanes fork onto different branches, the hardware can't do both at once — it runs the paths
+  <em>in sequence</em>: one pass for the threads that take the then path, another pass for those that take the
+  else path. The book calls this <strong>thread divergence</strong>, and half the machine sits idle each pass.</p>
 </section>
 
 <!-- ============ THE TRADE ============ -->
@@ -32,7 +34,8 @@
     <div class="ledger-row"><span class="ltag ltag-blue">Design</span>
       <p class="ledger-text">When lanes in the <em>same</em> warp take different paths, the hardware
       <strong>serializes both passes</strong>: first the then-pass (diverging lanes masked off), then the else-pass.
-      Execution stays correct — each lane only commits its own path.</p></div>
+      Execution stays correct — each lane only commits its own path. Any control flow construct can fork a warp this
+      way: threads in a loop iterating 6, 7, or 8 times finish the first 6 together, then split for the 7th and 8th.</p></div>
     <div class="ledger-row"><span class="ltag ltag-coral">Tax</span>
       <p class="ledger-text">A divergent warp pays <strong>BOTH paths</strong>. Warp time = T<sub>then</sub> + T<sub>else</sub>
       — up to 2× the work for the same 32 lanes, with idle lanes burning slots in every pass.</p></div>
@@ -51,7 +54,7 @@
   then-pass with odd lanes hatched idle, then the else-pass with even lanes idle. Time is the <em>sum</em>.</p>
 
   <figure class="fig">
-    <svg id="fork-svg" class="diag" viewBox="0 0 760 300" width="100%" role="img" aria-label="32 lane dots fork on a modulo predicate; a ruler below shows the then-pass and else-pass played in sequence">
+    <svg id="fork-svg" class="diag" viewBox="0 0 760 300" width="100%" style="max-width:840px;margin-inline:auto;display:block" role="img" aria-label="32 lane dots fork on a modulo predicate; a ruler below shows the then-pass and else-pass played in sequence">
       <text x="20" y="28" class="d-lbl">warp · 32 lanes · one instruction stream</text>
       <text x="20" y="48" class="d-num">if (threadIdx.x % 2 == 0) → then-pass   ·   else → else-pass</text>
       <g id="lanes"></g>
@@ -79,9 +82,38 @@
 <section class="sec-2" id="reduction">
   <p class="kicker">The Classic Case</p>
   <h2>Tree reduction: two predicates, two fates</h2>
-  <p>A 512-thread block = <strong>16 warps</strong>. At each stride the reduction keeps threads where
-  <code>tid &lt; stride</code> and each adds <code>in[tid + stride]</code>. The predicate you write decides which
-  warps show up to work. Here both maps are drawn at <strong>stride 16</strong>:</p>
+  <p>The book pictures a parallel reduction as a soccer tournament — pairs play, winners advance, and even 60,000
+  teams need only 16 rounds, provided you have enough fields for 30,000 simultaneous games. The kernel is that
+  tournament. The book builds it in two steps. The first kernel has the even threads add their <em>right-hand
+  neighbor</em> while the stride doubles each round — and it "clearly has thread divergence." The revised kernel
+  doesn't remove the <code>if</code>; it changes <em>which threads</em> the <code>if</code> selects: start the stride
+  at half the section size and halve it each round, so the active threads stay packed at the front. "The answer lies
+  in the positions of threads that execute the add relative to those that do not." A thread block of 512 threads =
+  <strong>16 warps</strong>.</p>
+
+  <figure class="fig">
+    <svg class="diag" viewBox="0 0 700 260" width="100%" role="img" aria-label="Two 8-lane reduction timelines: neighbor-pair scheme scatters active threads, half-section scheme packs them at the front">
+      <!-- BAD panel: neighbor pairs, stride doubles -->
+      <text x="20" y="24" class="d-lbl" fill="var(--coral)">BAD — neighbor pairs, stride doubles</text>
+      <text x="20" y="40" class="d-lbl-sm">round 1: threads 0,2,4,6 add their right-hand neighbor</text>
+      <!-- 3 rounds x 8 lanes, gold = executes the add -->
+      <g id="evo-bad"></g>
+      <text x="20" y="228" class="d-num">active lanes 4 → 2 → 1, scattered — every warp splits</text>
+      <!-- GOOD panel: half-section, stride halves -->
+      <text x="380" y="24" class="d-lbl" fill="var(--teal)">GOOD — half a section away, stride halves</text>
+      <text x="380" y="40" class="d-lbl-sm">round 1: threads 0–3 add elements half a section away</text>
+      <g id="evo-good"></g>
+      <text x="380" y="228" class="d-num">active lanes 4 → 2 → 1, packed — whole warps agree</text>
+      <text x="20" y="252" class="d-lbl-sm">each panel: 8 threads (columns) × 3 rounds (rows) · gold = executes the add · dim = skips</text>
+    </svg>
+    <figcaption>Fig. 1 — The book's two reduction kernels, side by side (8 threads instead of 512). Same rounds, same
+    number of active lanes — but the neighbor scheme interleaves them (every other lane), while the half-section
+    scheme keeps them contiguous at the front. Positions, not counts, decide divergence.</figcaption>
+  </figure>
+
+  <p>The predicate you write decides which
+  warps show up to work. Here both maps are drawn at <strong>stride 16</strong> — the round where the bad predicate's
+  active lanes sit exactly 32 apart, one per warp:</p>
   <div class="figrow">
     <figure class="fig">
       <svg class="diag" viewBox="0 0 700 380" width="100%" role="img" aria-label="Two lane maps of 16 warps by 32 lanes: modulo predicate scatters one active lane per warp; comparison predicate packs active lanes into warp 0 only">
@@ -89,25 +121,28 @@
         <text x="20" y="26" class="d-lbl" fill="var(--coral)">BAD — if (threadIdx.x % 32 == 0)</text>
         <g id="map-bad"></g>
         <text x="400" y="60" class="d-lbl-sm">one active lane in EVERY warp</text>
-        <text x="400" y="78" class="d-lbl-sm">→ all 16 warps run the pass,</text>
-        <text x="400" y="94" class="d-lbl-sm">each with 31 of 32 lanes masked</text>
-        <text x="400" y="118" class="d-num">16 warp-executions · 16 useful lanes</text>
+        <text x="400" y="78" class="d-lbl-sm">→ all 16 warps are split: each runs</text>
+        <text x="400" y="94" class="d-lbl-sm">the add-pass AND the skip-pass</text>
+        <text x="400" y="118" class="d-num">16 warps × 2 passes · 16 useful lanes</text>
         <!-- GOOD panel -->
         <text x="20" y="216" class="d-lbl" fill="var(--teal)">GOOD — if (threadIdx.x &lt; 16)</text>
         <g id="map-good"></g>
         <text x="400" y="250" class="d-lbl-sm">active lanes packed contiguously</text>
-        <text x="400" y="268" class="d-lbl-sm">→ warp 0 works, warps 1–15 skip</text>
-        <text x="400" y="284" class="d-lbl-sm">the instruction entirely</text>
-        <text x="400" y="308" class="d-num">1 warp-execution · 16 useful lanes</text>
+        <text x="400" y="268" class="d-lbl-sm">→ warp 0 runs (split 16/16),</text>
+        <text x="400" y="284" class="d-lbl-sm">warps 1–15 skip the instruction entirely</text>
+        <text x="400" y="308" class="d-num">1 warp × 2 passes · 16 useful lanes</text>
         <text x="20" y="366" class="d-num">each panel: 16 warps (rows) × 32 lanes · gold = runs the pass · dim = skips · stride = 16</text>
       </svg>
-      <figcaption>Fig. 1 — Lane maps for a 512-thread reduction at stride 16. Same useful work, same lanes — but the
-      modulo predicate spreads it one lane per warp, so every warp pays; the comparison predicate packs it into one
-      warp, and fifteen warps skip for free. Sweep strides 256→1 and this gap persists at every step.</figcaption>
+      <figcaption>Fig. 2 — Lane maps for a 512-thread reduction at stride 16. Same useful work, same lanes — but the
+      modulo predicate spreads it one lane per warp, so every warp splits and pays both passes; the comparison
+      predicate packs it into one warp, and fifteen warps skip for free. Sweep strides 256→1 and this gap persists at
+      every step — only in the last five iterations (fewer than 32 active threads: 16, 8, 4, 2, 1) does even the good
+      kernel split a warp.</figcaption>
     </figure>
     <p class="margin-note">At stride 256 the good predicate activates threads 0–255: <strong>warps 0–7 work while warps
-    8–15 skip entirely</strong>. The bad predicate never produces whole idle warps — there is always a straggler lane
-    keeping its warp on the clock.</p>
+    8–15 skip entirely</strong> — "because all of the threads in each warp take the same path, there is no thread
+    divergence!" The bad predicate never does better than scattered stragglers: wherever its active lanes land, that
+    warp runs a full pass with 31 of 32 lanes masked, and a split warp pays both passes.</p>
   </div>
 </section>
 
@@ -115,14 +150,17 @@
 <section class="sec-2" id="numbers">
   <p class="kicker">The Numbers</p>
   <h2>Warp-time accounting, stride by stride</h2>
-  <pre><code>stride 16 · 512 threads = 16 warps · no else-branch, so one pass per active warp
+  <pre><code>stride 16 · 512 threads = 16 warps · a split warp pays BOTH passes, even with no else-branch
 
-bad   x % 32 == 0 : 16 warps execute · 1 active lane each
-                    512 lane-slots burned for 16 useful lanes  →  3% efficiency
-good  x &lt; 16      :  1 warp executes  · 16 active lanes
-                     32 lane-slots burned for 16 useful lanes  → 50% efficiency
+bad   x % 32 == 0 : every warp is split → add-pass + skip-pass, 16 warps over
+                    2 × 16 × 32 = 1,024 lane-slots for 16 useful lanes  →  ~1.6%
+good  x &lt; 16      : warp 0 split (16/16) → 2 passes; warps 1–15 skip entirely
+                    2 × 1 × 32 = 64 lane-slots for 16 useful lanes  →  25%
 
-with an if / else fork (as in the Poke above), the divergent warp pays BOTH passes:
+at strides 256–32 the good kernel's active threads fill whole warps — no split at all;
+the final 5 iterations (16, 8, 4, 2, 1 threads) are where even it pays both passes.
+
+with an if / else fork (as in the Poke above), the divergent warp pays BOTH paths:
 warp time = T_then + T_else — a clean 2× on that instruction stream</code></pre>
   <p><strong>Divergence is per-warp.</strong> Two threads in <em>different</em> warps taking different branches is not
   divergence at all — the warps were always independent instruction streams, scheduled in any order. Different warps
@@ -138,9 +176,9 @@ warp time = T_then + T_else — a clean 2× on that instruction stream</code></p
     <div class="trap">
       <p class="pair-tag">Trap</p>
       <p><code>if (threadIdx.x % (2*stride) == 0)</code> feels mathematical — every 2·stride-th thread keeps working.
-      But modulo of the <em>linear</em> thread id scatters survivors evenly: at small strides, every warp contains
-      exactly one active lane. All 16 warps stay awake, each running a pass that is 31/32 masked-off dead weight,
-      for the entire reduction.</p>
+      But modulo of the <em>linear</em> thread id scatters survivors evenly: at stride 16, every warp contains exactly
+      one active lane. All 16 warps stay awake, each running a pass that is 31/32 masked-off dead weight — and paying
+      both passes for the privilege, at every stride of the reduction.</p>
     </div>
     <div class="fix">
       <p class="pair-tag">Fix</p>
@@ -217,6 +255,50 @@ document.querySelectorAll('.check-btn').forEach(function(b){
   }
   buildMap('map-bad', 40, function(tid){ return tid % 32 === 0; });
   buildMap('map-good', 230, function(tid){ return tid < 16; });
+})();
+
+/* ---- build the Fig. 1 evolution maps: 8 threads × 3 rounds, gold = executes the add ---- */
+(function(){
+  var NS = 'http://www.w3.org/2000/svg';
+  /* round 0: tid%2==0 (neighbor, stride 1) | tid<4 (half-section, stride 4)
+     round 1: tid%4==0 (stride 2)          | tid<2 (stride 2)
+     round 2: tid%8==0 (stride 4)          | tid<1 (stride 1)  */
+  var badRounds  = [function(t){ return t % 2 === 0; }, function(t){ return t % 4 === 0; }, function(t){ return t % 8 === 0; }];
+  var goodRounds = [function(t){ return t < 4; }, function(t){ return t < 2; }, function(t){ return t < 1; }];
+  var strideLbls = {
+    bad:  ['stride = 1', 'stride = 2', 'stride = 4'],
+    good: ['stride = 4', 'stride = 2', 'stride = 1']
+  };
+  function build(id, x0, y0, rounds, labels){
+    var g = document.getElementById(id);
+    for (var r = 0; r < 3; r++){
+      var lbl = document.createElementNS(NS, 'text');
+      lbl.setAttribute('x', x0); lbl.setAttribute('y', y0 + r * 52 - 8);
+      lbl.setAttribute('class', 'd-num');
+      lbl.textContent = labels[r];
+      g.appendChild(lbl);
+      for (var t = 0; t < 8; t++){
+        var rect = document.createElementNS(NS, 'rect');
+        rect.setAttribute('x', x0 + t * 34);
+        rect.setAttribute('y', y0 + r * 52);
+        rect.setAttribute('width', 26); rect.setAttribute('height', 26);
+        rect.setAttribute('rx', 3);
+        rect.setAttribute('fill', rounds[r](t) ? 'var(--gold)' : 'var(--ink-3)');
+        rect.setAttribute('opacity', rounds[r](t) ? '0.95' : '0.18');
+        g.appendChild(rect);
+        var num = document.createElementNS(NS, 'text');
+        num.setAttribute('x', x0 + t * 34 + 13);
+        num.setAttribute('y', y0 + r * 52 + 18);
+        num.setAttribute('text-anchor', 'middle');
+        num.setAttribute('class', 'd-num');
+        num.setAttribute('opacity', rounds[r](t) ? '1' : '0.35');
+        num.textContent = t;
+        g.appendChild(num);
+      }
+    }
+  }
+  build('evo-bad', 20, 70, badRounds, strideLbls.bad);
+  build('evo-good', 380, 70, goodRounds, strideLbls.good);
 })();
 
 /* ---- Poke: the fork, scrubbed as a timeline ---- */

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <script>try{var t=localStorage.getItem('gpux2-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <title>01 · Two Machines — GPU Explorer</title>
 <meta name="description" content="Why a second machine exists inside your computer: latency machines vs throughput machines.">
 <link rel="stylesheet" href="../assets/tokens.css">
@@ -13,7 +14,7 @@
 <!-- ============ HOOK ============ -->
 <section class="sec-2">
   <div class="wrap">
-    <p class="kicker">Act 01 · Two Machines</p>
+    <p class="kicker">Act 01 · Two Machines · PMPP Ch. 1–2</p>
     <h1>Why does your computer keep a second machine secret inside&nbsp;it?</h1>
     <p class="lede">Your silicon budget is finite. Every square millimeter of the die must be spent
     on <em>something</em>: control logic, cache, or arithmetic. The CPU spends almost everything on
@@ -34,14 +35,14 @@
         <p class="ledger-text">Transistors are finite, and the memory wall is real: DRAM cannot feed
         a fast single stream. A CPU core that waits on memory is an expensive core doing nothing.</p></div>
       <div class="ledger-row"><span class="ltag ltag-blue">Design</span>
-        <p class="ledger-text">The GPU answers with an array of SMs — hundreds of simple cores per
+        <p class="ledger-text">The GPU answers with an array of streaming multiprocessors (SMs) — hundreds of simple cores per
         chip, grouped so each <em>shared</em> instruction cache and control logic serves many lanes
         at once.</p></div>
       <div class="ledger-row"><span class="ltag ltag-gold">Tax</span>
         <p class="ledger-text">You must think in thousands of threads. Fancy control — deep
         prediction, huge caches — is stripped out. Code that leans on it suffers.</p></div>
       <div class="ledger-row"><span class="ltag ltag-teal">Trick</span>
-        <p class="ledger-text">CUDA: plain C with a launch configuration. Write one function in the
+        <p class="ledger-text">CUDA: plain C with an execution configuration. Write one function in the
         SPMD style — <em>same program, many threads</em> — and the hardware fans it out.</p></div>
     </div>
   </div>

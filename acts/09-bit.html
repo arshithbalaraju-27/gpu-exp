@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <script>try{var t=localStorage.getItem('gpux2-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <title>09 · The Bit — GPU Explorer</title>
 <meta name="description" content="IEEE 754: why 2.0 + 0.25 + 0.25 can equal 2.0 on a GPU, and why parallel sums are often MORE accurate.">
 <link rel="stylesheet" href="../assets/tokens.css">
@@ -13,7 +14,7 @@
 <!-- ============ HOOK ============ -->
 <section class="sec-2">
   <div class="wrap">
-    <p class="kicker">ACT 09 · IEEE 754</p>
+    <p class="kicker">ACT 09 · IEEE 754 · PMPP CH. 7</p>
     <h1>The Bit</h1>
     <p class="lede">On a GPU, 2.0 + 0.25 + 0.25 can equal 2.0. Your CPU says 2.5.
     Both are right.</p>
@@ -27,9 +28,9 @@
       <div class="ledger-row"><span class="ltag ltag-coral">Constraint</span>
         <p class="ledger-text">Infinitely many reals, <strong>finitely many bits</strong>. Every float is a rounding of the truth.</p></div>
       <div class="ledger-row"><span class="ltag ltag-blue">Design</span>
-        <p class="ledger-text"><strong>IEEE 754</strong>: value = (−1)<sup>S</sup> × M × 2<sup>E</sup>. Sign bit, biased exponent, mantissa with a <strong>hidden leading 1</strong> — n stored mantissa bits buy n+1 effective bits (float: 8+23 → 24; double: 11+52 → 53).</p></div>
+        <p class="ledger-text"><strong>IEEE 754</strong>: value = (−1)<sup>S</sup> × M × 2<sup>E</sup>, with 1.0₂ ≤ M &lt; 10.0₂ so every number has exactly <em>one</em> legal mantissa (0.5 is 1.0₂×2⁻¹ and nothing else). Sign bit, exponent in excess (biased) representation, mantissa with a <strong>hidden leading 1</strong> — n stored mantissa bits buy n+1 effective bits (float: 8+23 → 24; double: 11+52 → 53).</p></div>
       <div class="ledger-row"><span class="ltag ltag-gold">Tax</span>
-        <p class="ledger-text">Addition is <strong>not associative</strong>, and representable numbers leave <strong>ULP gaps</strong> that widen as magnitudes grow.</p></div>
+        <p class="ledger-text">Addition is <strong>not associative</strong>, and representable numbers leave <strong>unit in the last place (ULP) gaps</strong> that widen as magnitudes grow.</p></div>
       <div class="ledger-row"><span class="ltag ltag-teal">Trick</span>
         <p class="ledger-text"><strong>Tree reductions</strong> — pair small values together before they meet a giant — and <strong>conscious intrinsics</strong>: <code>__sinf</code> when ≥2 ULP is fine, <code>sinf</code> when it isn't.</p></div>
     </div>
@@ -68,7 +69,7 @@
 
         <text class="d-lbl-sm" x="40" y="300">coral bits are exact arithmetic that the 5-bit register cannot keep</text>
       </svg>
-      <figcaption>Fig. 1 — Sequential addition aligns everything to the big exponent, so the small value is right-shifted into the cliff. Tree addition lets small values meet each other first — and lands on 2.5, the CPU's own answer, because 2.25 isn't representable in this 5-bit format at all (it needs three mantissa bits).</figcaption>
+      <figcaption>Fig. 1 — Sequential addition aligns everything to the big exponent, so the small value is right-shifted into the cliff. Tree addition lets small values meet each other first — and lands on 2.5, the CPU's own answer, because 2.25 isn't representable in this 5-bit format at all (it needs three mantissa bits). <!-- VERIFY: 2.0/0.25 values + 1S+2E(excess-1)+2M format match book Ch 7 §7.5 sum-reduction example --></figcaption>
     </figure>
   </div>
 </section>
@@ -99,7 +100,7 @@
         <text class="d-num" x="449" y="174" text-anchor="middle">M × 52 stored</text>
         <text class="d-num" x="650" y="174" fill="var(--pink)">+ hidden 1 → 53</text>
       </svg>
-      <figcaption>Fig. 2 — The hidden bit: the leading 1 of a normalized mantissa is never stored, so 23 stored bits behave like 24. That one bit × 29 exponent bits is why double's error is 2<sup>29</sup> ≈ 500M× smaller than float's.</figcaption>
+      <figcaption>Fig. 2 — The hidden bit: the leading 1 of a normalized mantissa is never stored, so 23 stored bits behave like 24. Double carries 29 more effective bits (53 vs 24), which is why double's error is 2<sup>29</sup> ≈ 500M× smaller than float's.</figcaption>
     </figure>
 
     <div class="figrow">
@@ -129,17 +130,57 @@
       <figure class="fig">
         <div class="ledger">
           <div class="ledger-row"><span class="ltag ltag-coral">E = all 1s · M ≠ 0</span>
-            <p class="ledger-text"><strong>NaN</strong> — quiet NaN propagates through arithmetic. GPUs ship <strong>quiet-only</strong>: signaling NaNs cost too much across thousands of threads.</p></div>
+            <p class="ledger-text"><strong>NaN</strong> — quiet NaN propagates through arithmetic. GPUs ship <strong>quiet-only</strong>: hardware skips signaling NaNs because accurate signaling is too difficult to support during massively parallel execution. (SNaN clears the top mantissa bit; quiet NaN sets it.)</p></div>
           <div class="ledger-row"><span class="ltag ltag-blue">E = all 1s · M = 0</span>
             <p class="ledger-text"><strong>±∞</strong> — overflow's official answer; 1/0 too.</p></div>
           <div class="ledger-row"><span class="ltag ltag-gold">E = 0 · M ≠ 0</span>
-            <p class="ledger-text"><strong>Denormal</strong> — mantissa becomes 0.xx₂, trading precision for graceful underflow.</p></div>
+            <p class="ledger-text"><strong>Denormalized number (denormal)</strong> — the mantissa is read as 0.xx₂ with the exponent value of the <em>previous</em> interval, trading precision for graceful underflow.</p></div>
           <div class="ledger-row"><span class="ltag ltag-teal">E = 0 · M = 0</span>
             <p class="ledger-text"><strong>0.0</strong> — the only way to write zero; there is no implicit 1 here.</p></div>
         </div>
-        <figcaption>Fig. 4 — Special patterns. The biased exponent is why unsigned comparators can order floats by their raw bits.</figcaption>
+        <figcaption>Fig. 4 — Special patterns. The excess (biased) representation of the exponent is why unsigned comparators can order floats by their raw bits.</figcaption>
       </figure>
     </div>
+
+    <p>The book teaches the exponent encoding with a 3-bit exponent and
+    <strong>excess-3</strong> code (bias = 2<sup>n−1</sup> − 1 = 3): take the
+    two's-complement exponent, add 011. Here is the entire code space, sorted
+    the way the hardware sees it — as unsigned numbers:</p>
+
+    <figure class="fig">
+      <svg class="diag" viewBox="0 0 720 170" width="100%" role="img" aria-label="Excess-3 encoding strip: codes 000 through 110 map monotonically to minus 3 through 3 when read as unsigned; 111 is a reserved pattern">
+        <text class="d-lbl" x="20" y="32">3-bit exponent, excess-3 — sorted by unsigned code value</text>
+        <g class="d-reg">
+          <rect x="20"  y="52" width="76" height="64" rx="4"/>
+          <rect x="104" y="52" width="76" height="64" rx="4"/>
+          <rect x="188" y="52" width="76" height="64" rx="4"/>
+          <rect x="272" y="52" width="76" height="64" rx="4"/>
+          <rect x="356" y="52" width="76" height="64" rx="4"/>
+          <rect x="440" y="52" width="76" height="64" rx="4"/>
+          <rect x="524" y="52" width="76" height="64" rx="4"/>
+        </g>
+        <rect x="608" y="52" width="76" height="64" rx="4" fill="none" stroke="var(--coral)" stroke-width="1.5" stroke-dasharray="4 3"/>
+        <text class="d-num" x="58"  y="78" text-anchor="middle">000</text>
+        <text class="d-num" x="142" y="78" text-anchor="middle">001</text>
+        <text class="d-num" x="226" y="78" text-anchor="middle">010</text>
+        <text class="d-num" x="310" y="78" text-anchor="middle">011</text>
+        <text class="d-num" x="394" y="78" text-anchor="middle">100</text>
+        <text class="d-num" x="478" y="78" text-anchor="middle">101</text>
+        <text class="d-num" x="562" y="78" text-anchor="middle">110</text>
+        <text class="d-num" x="646" y="78" text-anchor="middle" fill="var(--coral)">111</text>
+        <text class="d-num" x="58"  y="102" text-anchor="middle">−3</text>
+        <text class="d-num" x="142" y="102" text-anchor="middle">−2</text>
+        <text class="d-num" x="226" y="102" text-anchor="middle">−1</text>
+        <text class="d-num" x="310" y="102" text-anchor="middle">0</text>
+        <text class="d-num" x="394" y="102" text-anchor="middle">1</text>
+        <text class="d-num" x="478" y="102" text-anchor="middle">2</text>
+        <text class="d-num" x="562" y="102" text-anchor="middle">3</text>
+        <text class="d-lbl-sm" x="646" y="102" text-anchor="middle" fill="var(--coral)">reserved</text>
+        <text class="d-lbl-sm" x="20" y="140">top: 3-bit excess-3 code, read as unsigned · bottom: decimal exponent value</text>
+        <text class="d-lbl-sm" x="20" y="158" fill="var(--coral)">111 is the reserved pattern — the all-1s exponent that becomes NaN / ±∞ in the real formats</text>
+      </svg>
+      <figcaption>Fig. 5 — Why the exponent is biased. Read as unsigned numbers, the excess-3 code rises monotonically from −3 to 3, so a plain <em>unsigned</em> comparator — smaller and faster than a signed one — compares any two exponents correctly. Compare 001 with 100 and it answers "smaller than", exactly the relation −2 &lt; 1. <!-- VERIFY: excess-3 table vs book Ch 7 §7.1.2 (Figs 7.1–7.2) --></figcaption>
+    </figure>
   </div>
 </section>
 
@@ -152,12 +193,17 @@
 sequential:  ((2.0f + 0.25f) + 0.25f)   <span class="tk-cm">// small value right-shifted away → 2.0</span>
 tree:        (2.0f + (0.25f + 0.25f))   <span class="tk-cm">// smalls pair to 0.5 → survives → exact</span>
 
-<span class="tk-cm">// error budget</span>
-ideal rounding error:  ≤ 0.5 ULP          <span class="tk-cm">// any correctly-rounded op</span>
-__sinf(x):            ≥ 2 ULP             <span class="tk-cm">// fast intrinsic — 4× looser, much faster</span>
-float vs double:      error × 2^29 ≈ <span class="tk-num">500,000,000</span>  <span class="tk-cm">// 24 vs 53 effective bits</span></code></pre>
+<span class="tk-cm">// error budget — the book's measurements</span>
+ideal rounding error:  ≤ 0.5 ULP          <span class="tk-cm">// any perfectly-rounded op</span>
+G80/GT200 add &amp; sub:   0.5 ULP            <span class="tk-cm">// fully rounded on these parts</span>
+G80/GT200 inversion:   2 ULP              <span class="tk-cm">// iterative approximation, not enough iterations</span>
+__sinf(x):             ≥ 2 ULP             <span class="tk-cm">// fast intrinsic — special function units trade accuracy for speed</span>
+float vs double:       error × 2^29 ≈ <span class="tk-num">500,000,000</span>  <span class="tk-cm">// 24 vs 53 effective bits</span></code></pre>
     <p><strong>ULP</strong> — unit in the last place — is the gap between adjacent
-    representables. It doubles every time you cross a power of two.</p>
+    representables. It doubles every time you cross a power of two. More complex
+    units like division and transcendental functions are built from iterative
+    approximation, so stopping the iterations early is exactly how the fast
+    intrinsics get fast.</p>
   </div>
 </section>
 

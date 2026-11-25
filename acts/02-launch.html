@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <script>try{var t=localStorage.getItem('gpux2-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <title>02 · The Launch — GPU Explorer</title>
 <meta name="description" content="Anatomy of a CUDA kernel launch: grids, blocks, threads, SPMD, and the cost of moving data.">
 <link rel="stylesheet" href="../assets/tokens.css">
@@ -13,12 +14,12 @@
 <!-- ============ HOOK ============ -->
 <section class="sec-2">
   <div class="wrap">
-    <p class="kicker">Act 02 · The Launch</p>
+    <p class="kicker">Act 02 · The Launch · PMPP Ch. 3</p>
     <h1>One line of C, and a million workers show up. Who are&nbsp;they?</h1>
     <p class="lede">CUDA is ANSI C plus a handful of extensions — <code>.cu</code> files go through
     <code>nvcc</code>, which splits your file into host code (compiled by GCC/MSVC, run on the CPU)
     and device code (compiled by nvcc, run on the GPU). The strangest-looking extension is the
-    launch itself: <code>kernel&lt;&lt;&lt;grid, block&gt;&gt;&gt;(args)</code>. Between the triple
+    launch itself — the execution configuration: <code>kernel&lt;&lt;&lt;grid, block&gt;&gt;&gt;(args)</code>. Between the triple
     angle brackets you say how many workers to hire. This act opens that line up.</p>
   </div>
 </section>
@@ -34,8 +35,8 @@
         cannot reach GPU DRAM; the GPU cannot reach yours. Every array a kernel touches must live
         in device memory first.</p></div>
       <div class="ledger-row"><span class="ltag ltag-blue">Design</span>
-        <p class="ledger-text">One launch = one <strong>grid</strong> of <strong>blocks</strong>,
-        each block a squad of <strong>threads</strong>. Every thread runs the same function —
+        <p class="ledger-text">One launch = one <strong>grid</strong> of <strong>thread blocks</strong>,
+        each thread block a squad of <strong>threads</strong>. Every thread runs the same function —
         SPMD: same program, many data.</p></div>
       <div class="ledger-row"><span class="ltag ltag-gold">Tax</span>
         <p class="ledger-text">Nobody hands you a loop index. Each thread must compute its own
@@ -64,7 +65,7 @@
 }
 
 <span class="tk-fn tk-hl" data-bind="kernel">add</span>&lt;&lt;&lt;<span class="tk-kw tk-hl" data-bind="grid">grid</span>, <span class="tk-kw tk-hl" data-bind="block">block</span>&gt;&gt;&gt;(<span class="tk-id tk-hl" data-bind="args">d_a, d_b, d_c, n</span>);</pre>
-      <figcaption>Fig. 1 — The launch line. <code>grid</code> → how many blocks;
+      <figcaption>Fig. 1 — The launch line: the kernel's execution configuration. <code>grid</code> → how many thread blocks;
       <code>block</code> → threads per block; <code>args</code> → device pointers the threads will
       read and write.</figcaption>
     </figure>
