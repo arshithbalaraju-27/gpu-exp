@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>08 · The Cliff — GPU Explorer</title>
+<meta name="description" content="One extra register per thread can drop an SM from 3 resident blocks to 2 — a 33% parallelism cliff.">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/base.css">
+<link rel="stylesheet" href="../assets/components.css">
+</head>
+<body>
+
+<!-- ============ HOOK ============ -->
+<section class="sec-2">
+  <div class="wrap">
+    <p class="kicker">ACT 08 · RESOURCES &amp; OCCUPANCY</p>
+    <h1>The Cliff</h1>
+    <p class="lede">You added ONE register per thread. Your kernel got a third
+    slower. Nothing else changed.</p>
+  </div>
+</section>
+
+<!-- ============ THE TRADE ============ -->
+<section>
+  <div class="wrap">
+    <div class="ledger">
+      <div class="ledger-row"><span class="ltag ltag-coral">Constraint</span>
+        <p class="ledger-text">Every SM owns a <strong>finite</strong> pile of registers, shared memory, and thread/block slots — and it's <strong>partitioned dynamically</strong> among the blocks resident at any moment.</p></div>
+      <div class="ledger-row"><span class="ltag ltag-blue">Design</span>
+        <p class="ledger-text"><strong>Occupancy</strong> = resident blocks × threads per block. More residents = more work available to hide memory latency.</p></div>
+      <div class="ledger-row"><span class="ltag ltag-gold">Tax</span>
+        <p class="ledger-text">Cross a resource boundary and whole blocks stop fitting. One register past the line: <strong>3 blocks → 2 blocks = −33% parallelism</strong>, instantly.</p></div>
+      <div class="ledger-row"><span class="ltag ltag-teal">Trick</span>
+        <p class="ledger-text"><strong>Prefetch</strong> into registers, <code>#pragma unroll</code>, and <strong>thread granularity</strong> — one thread computing several outputs — to buy speed without buying registers.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ POKE: REGISTER PARTITION SCRUBBER ============ -->
+<section class="sec-2">
+  <div class="wrap">
+    <p class="kicker">POKE IT</p>
+    <h2>The register-file partition</h2>
+    <p>An SM with <strong>8,192 registers</strong> runs 16×16 = 256-thread blocks.
+    Press play. First with 10 registers per thread. Then add one.</p>
+
+    <figure class="fig">
+      <div id="cliffScrub"></div>
+      <svg id="cliffSvg" class="diag" viewBox="0 0 760 300" width="100%" role="img" aria-label="Register file bar: 10 registers per thread fits 3 blocks; 11 registers drops to 2 blocks">
+        <text class="d-lbl" x="60" y="36">SM register file — 8,192 registers</text>
+        <text class="d-num" id="cliffCount" x="740" y="36" text-anchor="end"></text>
+
+        <!-- the file -->
+        <rect x="60" y="56" width="640" height="34" rx="4" fill="none" stroke="var(--ink-3)" stroke-width="1.5"/>
+        <text class="d-num" x="60" y="104">0</text>
+        <text class="d-num" x="700" y="104" text-anchor="end">8,192</text>
+
+        <g id="cliffBlocks"></g>
+        <rect id="cliffOverflow" class="d-stall" x="600" y="56" width="60" height="34" opacity="0"/>
+
+        <text id="cliffVerdict" class="d-lbl" x="60" y="160"></text>
+        <text id="cliffVerdict2" class="d-lbl" x="60" y="182"></text>
+        <text id="cliffLoss" class="d-lbl" x="60" y="216" fill="var(--coral)"></text>
+
+        <text class="d-lbl-sm" x="60" y="280">each slab = one resident block (256 threads) · hatched coral = registers that don't exist</text>
+      </svg>
+      <figcaption>Fig. 1 — 10 regs/thread → 2,560 per block → 3 fit (7,680 ≤ 8,192). 11 regs/thread → 2,816 per block → 3 would need 8,448. The third block falls off the cliff.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ============ FIGURES: PREFETCH / UNROLL / GRANULARITY ============ -->
+<section>
+  <div class="wrap">
+    <p class="kicker">THREE LEVERS</p>
+    <h2>Buy speed without buying registers</h2>
+
+    <div class="figrow">
+      <figure class="fig">
+        <svg id="prefetchSvg" class="diag" viewBox="0 0 360 210" width="100%" role="img" aria-label="Prefetch pipeline: loading next tile overlaps computing current tile">
+          <text class="d-lbl-sm" x="10" y="26">cycle ruler →</text>
+          <text class="d-num" x="10" y="66">compute tile k</text>
+          <rect class="d-reg" x="10" y="74" width="150" height="20" rx="3"/>
+          <rect class="d-reg" x="250" y="74" width="100" height="20" rx="3"/>
+          <text class="d-num" x="10" y="126">load tile k+1</text>
+          <rect class="d-shelf" x="160" y="134" width="80" height="20" rx="3"/>
+          <rect class="d-shelf" x="340" y="134" width="14" height="20" rx="3"/>
+          <text class="d-lbl-sm" x="10" y="182" fill="var(--teal)">the load hides INSIDE the</text>
+          <text class="d-lbl-sm" x="10" y="196" fill="var(--teal)">compute — no exposed stall</text>
+        </svg>
+        <figcaption>Fig. 2 — Prefetch: load the NEXT tile into registers while computing the CURRENT one from shared.</figcaption>
+      </figure>
+
+      <figure class="fig">
+        <svg class="diag" viewBox="0 0 360 210" width="100%" role="img" aria-label="Instruction mix: naive loop is two-thirds overhead; unrolled is mostly arithmetic">
+          <text class="d-num" x="10" y="60">naive loop</text>
+          <rect class="d-shelf" x="100" y="44" width="230" height="22" rx="3"/>
+          <rect class="d-reg"  x="100" y="44" width="77"  height="22" rx="3"/>
+          <text class="d-lbl-sm" x="186" y="59">≈ 2/3 overhead (increment, branch, address math)</text>
+          <text class="d-num" x="10" y="120">unrolled</text>
+          <rect class="d-shelf" x="100" y="104" width="230" height="22" rx="3"/>
+          <rect class="d-reg"  x="100" y="104" width="184" height="22" rx="3"/>
+          <text class="d-lbl-sm" x="186" y="119">overhead amortised — FP fraction soars</text>
+          <text class="d-lbl-sm" x="10" y="180">#pragma unroll hands the loop to the</text>
+          <text class="d-lbl-sm" x="10" y="194">compiler; the FMAs stop sharing time with bookkeeping</text>
+        </svg>
+        <figcaption>Fig. 3 — Unrolling: naive loops spend ≈2/3 of instructions on overhead. Unrolling raises the arithmetic fraction.</figcaption>
+      </figure>
+    </div>
+
+    <figure class="fig">
+      <svg class="diag" viewBox="0 0 720 190" width="100%" role="img" aria-label="Thread granularity: one thread computing four adjacent outputs reuses each loaded row four times">
+        <rect class="d-box" x="80" y="40" width="260" height="60" rx="4"/>
+        <text class="d-lbl" x="210" y="66" text-anchor="middle">row loaded ONCE from DRAM</text>
+        <text class="d-num" x="210" y="86" text-anchor="middle">1 coalesced read per thread-row</text>
+        <rect class="d-reg" x="420" y="28" width="60" height="22" rx="3"/>
+        <rect class="d-reg" x="488" y="28" width="60" height="22" rx="3"/>
+        <rect class="d-reg" x="556" y="28" width="60" height="22" rx="3"/>
+        <rect class="d-reg" x="624" y="28" width="60" height="22" rx="3"/>
+        <text class="d-lbl-sm" x="552" y="76" text-anchor="middle">one thread, four outputs (1×4)</text>
+        <text class="d-lbl-sm" x="552" y="92" text-anchor="middle">same row read, 4× the work</text>
+        <text class="d-lbl-sm" x="80" y="150">Granularity: a thread that computes 1×2 or 1×4 rectangular tiles reuses every loaded row —</text>
+        <text class="d-lbl-sm" x="80" y="166">less traffic, less address math, and no extra registers per useful FLOP.</text>
+      </svg>
+      <figcaption>Fig. 4 — Thread granularity: widen the tile each thread owns, reuse each load for several outputs.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ============ NUMBERS ============ -->
+<section class="sec-2">
+  <div class="wrap">
+    <p class="kicker">NUMBERS</p>
+    <h2>The full 10-vs-11 worked example</h2>
+<pre><code><span class="tk-cm">// SM: 8,192 registers · block: 16×16 = 256 threads</span>
+
+<span class="tk-hl">10 registers/thread</span>  →  256 × 10 = <span class="tk-num">2,560</span> regs/block
+   8,192 ÷ 2,560 = 3.2  →  3 blocks  →  3 × 2,560 = <span class="tk-num">7,680 ≤ 8,192</span> ✔
+   resident threads: 768
+
+<span class="tk-num">+1 register</span>          →  256 × 11 = <span class="tk-num">2,816</span> regs/block
+   8,192 ÷ 2,816 = 2.9  →  3 blocks = 3 × 2,816 = <span class="tk-num">8,448 &gt; 8,192</span> ✘
+   resident threads: 512  →  <span class="tk-hl">−33% parallelism, one declaration later</span></code></pre>
+    <p>NVIDIA's <strong>Occupancy Calculator</strong> (in the CUDA toolkit) does
+    this arithmetic for any combination of registers, shared memory, and block
+    shape — check it before you guess.</p>
+  </div>
+</section>
+
+<!-- ============ TRAP / FIX ============ -->
+<section>
+  <div class="wrap">
+    <p class="kicker">TRAP &amp; FIX</p>
+    <div class="pair">
+      <div class="trap">
+        <span class="pair-tag">Trap</span>
+        <p><strong>Chasing 100% occupancy blindly.</strong> Occupancy is headroom,
+        not score. A kernel can sit at 33% occupancy and outrun a bloated
+        100%-occupancy twin, if each thread has enough registers to keep its
+        work in flight. Squeezing registers out can just move the bottleneck
+        back to DRAM.</p>
+      </div>
+      <div class="fix">
+        <span class="pair-tag">Fix</span>
+        <p><strong>Measure, then tune.</strong> Profile the real limiter, try
+        <code>-maxrregcount</code> or <code>__launch_bounds__</code> only if
+        latency hiding is actually starved, and reach for granularity (Fig. 4)
+        before register starvation tricks.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ CHECKPOINT ============ -->
+<section class="sec-2">
+  <div class="wrap">
+    <p class="kicker">CHECKPOINT</p>
+    <h2>Where's the cliff in your kernel?</h2>
+
+    <div class="check">
+      <p>Same SM, same 256-thread blocks, but the kernel now uses
+      <strong>16 shared-memory floats per thread</strong> (float, 4&nbsp;B). The SM
+      has 16,384 B of shared memory. How many blocks fit — and what limits it?</p>
+      <button class="check-btn btn-ghost" type="button">Reveal</button>
+      <div class="check-ans">
+        <p>256 × 16 × 4&nbsp;B = <strong>16,384 B per block</strong> → exactly 1 block
+        fits. Shared memory is the limiter here, not registers — the cliff moves
+        to whichever resource runs out first. Every resource partitions the same
+        way.</p>
+      </div>
+    </div>
+
+    <div class="check">
+      <p>Prefetch "hides" the next tile's load. Why doesn't it hide latency in a
+      kernel that loads and <em>immediately</em> uses the same tile?</p>
+      <button class="check-btn btn-ghost" type="button">Reveal</button>
+      <div class="check-ans">
+        <p>Because there's nothing between the request and the use. Prefetch works
+        by <strong>inserting independent arithmetic into that gap</strong> — compute
+        tile k while tile k+1 is in flight. If you use-what-you-just-requested,
+        the warp stalls at the first instruction that touches the load.</p>
+      </div>
+    </div>
+
+    <div class="check">
+      <p>Your kernel is at 2 blocks/SM and register-bound. Name two moves that
+      raise parallelism <em>without</em> touching the register count.</p>
+      <button class="check-btn btn-ghost" type="button">Reveal</button>
+      <div class="check-ans">
+        <p>(1) <strong>Smaller blocks</strong> — finer partitioning granularity
+        (e.g. 128-thread blocks: 8,192 ÷ (128×11) = 5 blocks = 640 threads).
+        (2) <strong>Thread granularity</strong> — fewer threads, each doing 1×4
+        outputs, so the same work needs fewer resident threads. Both trade shape,
+        not registers.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ RUN IT ============ -->
+<section>
+  <div class="wrap">
+    <div class="runcard">
+      <p class="kicker">RUN IT</p>
+      <h2>Find your own cliff</h2>
+      <p>The lab's occupancy notebook walks the register ladder on a live kernel —
+      add one register at a time and watch for the drop.</p>
+      <a class="btn" href="../lab.html">Open the Lab →</a>
+    </div>
+  </div>
+</section>
+
+<script src="../assets/progress.js"></script>
+<script src="../assets/diagrams.js"></script>
+<script src="../assets/nav.js" data-page="act" data-act="08"
+        data-prev="acts/07-ruler.html|07 · The Ruler"
+        data-next="acts/09-bit.html|09 · The Bit"></script>
+<script>
+document.querySelectorAll('.check-btn').forEach(function(b){
+  b.addEventListener('click', function(){ b.closest('.check').classList.toggle('open'); });
+});
+
+/* ---- register-file partition scrubber ---- */
+(function(){
+  var NS = 'http://www.w3.org/2000/svg';
+  var g = document.getElementById('cliffBlocks');
+  var X = 60, W = 640, REGS = 8192;
+  var pxPerReg = W / REGS;
+
+  function el(tag, attrs, txt){
+    var n = document.createElementNS(NS, tag);
+    for (var k in attrs) n.setAttribute(k, attrs[k]);
+    if (txt != null) n.textContent = txt;
+    g.appendChild(n);
+    return n;
+  }
+
+  var blocks = [];
+  for (var i = 0; i < 3; i++){
+    blocks.push({
+      rect: el('rect', { x:X, y:56, width:0, height:34, rx:4,
+        fill:'var(--teal-soft)', stroke:'var(--teal)', 'stroke-width':1.5 }),
+      lbl:  el('text', { x:X+8, y:78, class:'d-num' }, 'block ' + i)
+    });
+  }
+
+  var count   = document.getElementById('cliffCount');
+  var verdict = document.getElementById('cliffVerdict');
+  var verdict2= document.getElementById('cliffVerdict2');
+  var loss    = document.getElementById('cliffLoss');
+  var over    = document.getElementById('cliffOverflow');
+  var FILE = 640; // px width of the 8,192-reg file
+
+  /* widths: 2560 regs = 200 px, 2816 regs = 220 px */
+  var steps = [
+    { label: '10 regs/thread → 2,560 per block → 3 blocks fit', dur: 3,
+      at: function(t){
+        loss.textContent = '';
+        verdict.textContent = '10 regs/thread · 2,560 regs/block';
+        var shown = Math.min(3, Math.floor(t * 3.3) + (t > 0 ? 1 : 0));
+        for (var i = 0; i < 3; i++){
+          var on = t * 3 >= i;
+          blocks[i].rect.setAttribute('width', on ? 2560 * pxPerReg : 0);
+          blocks[i].rect.setAttribute('fill', 'var(--teal-soft)');
+          blocks[i].rect.setAttribute('stroke', 'var(--teal)');
+          blocks[i].lbl.setAttribute('opacity', on ? 1 : 0);
+          blocks[i].lbl.setAttribute('x', X + i * 2560 * pxPerReg + 8);
+        }
+        verdict2.textContent = Math.min(3, Math.ceil(t * 3)) + ' × 2,560 = '
+          + (Math.min(3, Math.ceil(t * 3)) * 2560) + ' ≤ 8,192 ✔';
+        count.textContent = 'resident threads: ' + Math.min(3, Math.ceil(t * 3)) * 256;
+        over.setAttribute('opacity', 0);
+      } },
+    { label: 'add ONE register → 11 regs/thread → the third block falls', dur: 4,
+      at: function(t){
+        verdict.textContent = '11 regs/thread · 2,816 regs/block';
+        /* first third: widths swell to 2,816 */
+        var w = 2560 + (2816 - 2560) * Math.min(1, t * 3);
+        for (var i = 0; i < 3; i++){
+          blocks[i].rect.setAttribute('width', i < 2 ? w : w);
+          blocks[i].lbl.setAttribute('x', X + i * w + 8);
+        }
+        /* third block attempts to land, then falls */
+        var b3 = t < 0.35 ? t / 0.35 : (t < 0.6 ? 1 : Math.max(0, 1 - (t - 0.6) / 0.2));
+        blocks[2].rect.setAttribute('opacity', b3);
+        blocks[2].rect.setAttribute('fill', t > 0.35 ? 'var(--coral-soft)' : 'var(--teal-soft)');
+        blocks[2].rect.setAttribute('stroke', t > 0.35 ? 'var(--coral)' : 'var(--teal)');
+        blocks[2].lbl.setAttribute('opacity', b3);
+        blocks[2].lbl.textContent = t > 0.35 ? 'doesn\u2019t fit' : 'block 2';
+        /* overflow hatch flashes while 3 blocks are up */
+        over.setAttribute('opacity', (t > 0.35 && t < 0.6) ? (0.4 + 0.4 * Math.sin(t * 40)) : 0);
+        if (t >= 0.8){
+          verdict2.textContent = '3 × 2,816 = 8,448 > 8,192 ✘  →  only 2 blocks fit';
+          loss.textContent = 'resident threads: 768 → 512   ·   −33% parallelism';
+          count.textContent = 'resident threads: 512';
+        } else {
+          verdict2.textContent = 'attempting 3 × 2,816 = 8,448 …';
+          count.textContent = 'resident threads: ' + (t < 0.35 ? 768 : 512);
+        }
+      } }
+  ];
+
+  GPUScrubber.create(document.getElementById('cliffScrub'), steps, { loop:true, autoplay:true, label:'Register partition' });
+  GPUFlow.pulse('#prefetchSvg');
+})();
+</script>
+</body>
+</html>

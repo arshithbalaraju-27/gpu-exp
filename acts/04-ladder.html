@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>04 · The Ladder — GPU Explorer</title>
+<meta name="description" content="Registers, shared, global, constant: every value lives on a rung of the memory ladder, and the rungs cost wildly different cycle counts.">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/base.css">
+<link rel="stylesheet" href="../assets/components.css">
+</head>
+<body>
+
+<!-- ============ HOOK ============ -->
+<section>
+  <div class="wrap">
+    <span class="kicker">Act 04 · Chapter 5</span>
+    <h1>The Ladder</h1>
+    <p class="lede">One shelf is <strong>800× more expensive</strong> than another. A naive kernel
+    visits it <strong>2N³ times</strong>. CUDA's memory hierarchy is a ladder of rungs between the
+    ALU and DRAM — and performance is mostly about knowing, for every variable, which rung it
+    stands on.</p>
+  </div>
+</section>
+
+<!-- ============ THE TRADE ============ -->
+<section class="sec-2">
+  <div class="wrap">
+    <span class="kicker">The Trade</span>
+    <h2>Distance is latency; scope is the contract</h2>
+    <div class="ledger">
+      <div class="ledger-head">
+        <p class="ledger-text" style="color:var(--ink-2)">Memory in four lines: the closer the
+        shelf, the narrower who can see it.</p>
+      </div>
+      <div class="ledger-row">
+        <span class="ltag ltag-coral">Constraint</span>
+        <p class="ledger-text">Global memory sits <strong>100–800 cycles</strong> from the ALU.
+        Every fetch from DRAM is an eternity the hardware won't hide for you by accident.</p>
+      </div>
+      <div class="ledger-row">
+        <span class="ltag ltag-blue">Design</span>
+        <p class="ledger-text">The ladder: <strong>registers</strong> (thread) →
+        <strong>shared</strong> (block, on-chip) → <strong>global</strong> (app, off-chip) →
+        <strong>constant/texture</strong> (read-only, cached). Each rung trades scope for speed.</p>
+      </div>
+      <div class="ledger-row">
+        <span class="ltag ltag-gold">Tax</span>
+        <p class="ledger-text">Automatic arrays and spilled values silently live in
+        <strong>local memory</strong> — which is just private DRAM. Your "fast array" can be on the
+        slowest rung without a single warning.</p>
+      </div>
+      <div class="ledger-row">
+        <span class="ltag ltag-teal">Trick</span>
+        <p class="ledger-text"><code>__shared__</code> + tiling: stage a block's working set
+        on-chip once, then read it many times. And know the qualifier→storage table cold.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ POKE: THE LADDER ============ -->
+<section class="sec-3">
+  <div class="wrap">
+    <span class="kicker">The Poke</span>
+    <h2>Climb the ladder</h2>
+    <p>A thread's value starts in a register, next to the ALU. When it must travel — to be shared
+    with the block, or fetched with the whole grid — it climbs down rungs that get farther and
+    farther from the chip. Watch the pulse make each climb.</p>
+
+    <figure class="fig">
+      <svg id="ladderSvg" class="diag" viewBox="0 0 720 400" width="100%" role="img"
+           aria-label="The memory ladder: registers, shared memory, constant cache, global DRAM, with latency labels.">
+        <!-- distance axis -->
+        <text class="d-lbl-sm" x="330" y="18" text-anchor="middle">← closer to the ALU · farther from the chip →</text>
+
+        <!-- shelf 1: registers (teal = fast) -->
+        <rect class="d-reg" id="shelf0" x="120" y="40" width="420" height="56" rx="10" data-shelf="0"/>
+        <text class="d-lbl" x="140" y="64">registers</text>
+        <text class="d-lbl-sm" x="140" y="82">thread scope · private · on-chip</text>
+        <text class="d-num" x="524" y="74" text-anchor="end">~1 cycle</text>
+
+        <!-- shelf 2: shared (gold = on-chip) -->
+        <rect class="d-box" id="shelf1" x="120" y="128" width="420" height="56" rx="10" data-shelf="1"/>
+        <text class="d-lbl" x="140" y="152">__shared__</text>
+        <text class="d-lbl-sm" x="140" y="170">block scope · on-chip SRAM · 48–96KB/SM</text>
+        <text class="d-num" x="524" y="162" text-anchor="end">~1–2 cycles</text>
+
+        <!-- shelf 3: constant cache (gold = cached/on-chip hit) -->
+        <rect class="d-box" id="shelf2" x="120" y="216" width="420" height="56" rx="10" data-shelf="2"/>
+        <text class="d-lbl" x="140" y="240">__constant__ / texture</text>
+        <text class="d-lbl-sm" x="140" y="258">read-only · cached · all threads</text>
+        <text class="d-num" x="524" y="250" text-anchor="end">fast when cached</text>
+
+        <!-- shelf 4: global (coral = slow) -->
+        <rect class="d-shelf" id="shelf3" x="120" y="304" width="420" height="56" rx="10" data-shelf="3"/>
+        <text class="d-lbl" x="140" y="328">global memory (DRAM)</text>
+        <text class="d-lbl-sm" x="140" y="346">app scope · off-chip · everyone sees it</text>
+        <text class="d-num" x="524" y="338" text-anchor="end">100–800 cycles</text>
+
+        <!-- rungs / flow of a value travelling down -->
+        <path id="climb" class="flow" data-dur="2.4" d="M330 40 V 360" stroke="var(--pink)" opacity=".55"/>
+
+        <!-- the pulse -->
+        <circle id="pulse" cx="330" cy="68" r="9" fill="var(--pink)" stroke="var(--ink)" stroke-width="1.5"/>
+
+        <!-- ALU note -->
+        <rect class="d-note" x="576" y="48" width="120" height="40" rx="8"/>
+        <text class="d-lbl" x="636" y="65" text-anchor="middle">the</text>
+        <text class="d-lbl" x="636" y="82" text-anchor="middle">ALU</text>
+
+        <!-- callout -->
+        <rect id="ladderNote" class="d-note" x="452" y="60" width="0" height="0" rx="0" opacity="0"/>
+        <text id="ladderNoteTxt" class="d-lbl" x="330" y="388" text-anchor="middle" opacity="0"></text>
+      </svg>
+      <figcaption>Fig. 1 — The ladder. Pink pulse = one value on the move. Teal = fast, gold =
+      on-chip/cached, coral = the long trip to DRAM.</figcaption>
+    </figure>
+
+    <div id="ladderBar" style="margin-top:16px"></div>
+  </div>
+</section>
+
+<!-- ============ FIGURE: ARITHMETIC INTENSITY ============ -->
+<section>
+  <div class="wrap">
+    <span class="kicker">Ground Truth</span>
+    <h2>Why the naive kernel drowns</h2>
+    <div class="figrow">
+      <figure class="fig">
+        <svg class="diag" viewBox="0 0 640 280" width="100%" role="img"
+             aria-label="Naive matmul: a flood of global reads from DRAM feeds a tiny amount of arithmetic for each output.">
+          <!-- DRAM shelf -->
+          <rect class="d-shelf" x="20" y="60" width="150" height="180" rx="10"/>
+          <text class="d-lbl" x="95" y="90" text-anchor="middle">global</text>
+          <text class="d-lbl" x="95" y="108" text-anchor="middle">DRAM</text>
+          <text class="d-num" x="95" y="130" text-anchor="middle">every read:</text>
+          <text class="d-num" x="95" y="146" text-anchor="middle">100–800 cyc</text>
+
+          <!-- read flood -->
+          <path class="flow" data-dur="1.2" d="M170 100 H 320" stroke="var(--coral)"/>
+          <path class="flow" data-dur="1.3" d="M170 125 H 320" stroke="var(--coral)"/>
+          <path class="flow" data-dur="1.1" d="M170 150 H 320" stroke="var(--coral)"/>
+          <path class="flow" data-dur="1.4" d="M170 175 H 320" stroke="var(--coral)"/>
+          <path class="flow" data-dur="1.2" d="M170 200 H 320" stroke="var(--coral)"/>
+          <text class="d-lbl" x="245" y="42" text-anchor="middle" fill="var(--coral)">read flood — 2N reads per output</text>
+
+          <!-- ALU: tiny compute -->
+          <rect class="d-reg" x="320" y="118" width="110" height="64" rx="10"/>
+          <text class="d-lbl" x="375" y="146" text-anchor="middle">one</text>
+          <text class="d-lbl" x="375" y="163" text-anchor="middle">dot product</text>
+          <text class="d-lbl-sm" x="375" y="196" text-anchor="middle">a handful of FLOPs</text>
+
+          <!-- outputs grid -->
+          <g>
+            <rect class="d-reg" x="500" y="96"  width="26" height="26" rx="5"/>
+            <rect class="d-reg" x="532" y="96"  width="26" height="26" rx="5"/>
+            <rect class="d-reg" x="564" y="96"  width="26" height="26" rx="5"/>
+            <rect class="d-reg" x="500" y="128" width="26" height="26" rx="5"/>
+            <rect class="d-note" x="532" y="128" width="26" height="26" rx="5"/>
+            <rect class="d-reg" x="564" y="128" width="26" height="26" rx="5"/>
+            <rect class="d-reg" x="500" y="160" width="26" height="26" rx="5"/>
+            <rect class="d-reg" x="532" y="160" width="26" height="26" rx="5"/>
+            <rect class="d-reg" x="564" y="160" width="26" height="26" rx="5"/>
+            <text class="d-lbl-sm" x="545" y="212" text-anchor="middle">N² outputs — one is highlighted</text>
+          </g>
+          <path d="M430 150 H 496" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="4 4"/>
+          <text class="d-lbl" x="180" y="262">2N³ global reads total</text>
+          <text class="d-lbl" x="180" y="262" fill="var(--ink-2)"> </text>
+          <text class="d-lbl-sm" x="470" y="262">memory-bound: the FLOPs are free, the reads are not</text>
+        </svg>
+        <figcaption>Fig. 2 — Arithmetic intensity. Naive matmul performs <strong>2N³ global
+        reads</strong> to produce N² outputs; DRAM latency dominates the runtime.</figcaption>
+      </figure>
+      <aside class="margin-note">
+        <p><strong>Each element is worth TILE_WIDTH trips.</strong> Tiled matmul stages a
+        TILE_WIDTH×TILE_WIDTH patch in shared memory; every element loaded once from global is
+        then reused <strong>TILE_WIDTH times</strong> on-chip.</p>
+        <p style="margin-top:10px">With tiles of 16: <strong>2N³ → 2N³/16</strong> — sixteen times
+        less DRAM traffic, same answer.</p>
+      </aside>
+    </div>
+  </div>
+</section>
+
+<!-- ============ TABLE: QUALIFIER → STORAGE ============ -->
+<section class="sec-2">
+  <div class="wrap">
+    <span class="kicker">The Scope Table</span>
+    <h2>Know this cold</h2>
+    <div class="ledger">
+      <div class="ledger-row">
+        <span class="ltag ltag-teal">Declaration</span>
+        <p class="ledger-text"><code>float s;</code> — automatic <em>scalar</em></p>
+      </div>
+      <div class="ledger-row">
+        <span class="ltag ltag-teal">Storage</span>
+        <p class="ledger-text">A <strong>register</strong>. The compiler keeps scalars in the
+        thread's private register file — the ~1-cycle rung.</p>
+      </div>
+      <div class="ledger-row">
+        <span class="ltag ltag-gold">Declaration</span>
+        <p class="ledger-text"><code>float arr[16];</code> — automatic <em>array</em>, or any value
+        that spills</p>
+      </div>
+      <div class="ledger-row">
+        <span class="ltag ltag-gold">Storage</span>
+        <p class="ledger-text"><strong>Local memory — which is DRAM.</strong> Arrays with dynamic
+        indexing, or anything that doesn't fit in registers, silently fall off the ladder here.
+        Private per thread, but just as slow as global.</p>
+      </div>
+      <div class="ledger-row">
+        <span class="ltag ltag-blue">Declaration</span>
+        <p class="ledger-text"><code>__shared__ float tile[16][16];</code> — <em>static</em> shared</p>
+      </div>
+      <div class="ledger-row">
+        <span class="ltag ltag-blue">Storage</span>
+        <p class="ledger-text">On-chip shared memory, sized at compile time, visible to the whole
+        block. Size it at runtime instead with <code>extern __shared__ float tile[];</code> and
+        pass bytes as the <strong>third launch argument</strong>:
+        <code>kernel&lt;&lt;&lt;grid, block, bytes&gt;&gt;&gt;</code>.</p>
+      </div>
+      <div class="ledger-row">
+        <span class="ltag ltag-coral">Declaration</span>
+        <p class="ledger-text"><code>__device__ float g[N];</code></p>
+      </div>
+      <div class="ledger-row">
+        <span class="ltag ltag-coral">Storage</span>
+        <p class="ledger-text"><strong>Global memory</strong> — the whole grid sees it, it lives for
+        the application's lifetime, and it pays the 100–800-cycle toll on every access.</p>
+      </div>
+      <div class="ledger-row">
+        <span class="ltag ltag-blue">Declaration</span>
+        <p class="ledger-text"><code>__constant__ float c[N];</code></p>
+      </div>
+      <div class="ledger-row">
+        <span class="ltag ltag-blue">Storage</span>
+        <p class="ledger-text"><strong>Constant/texture cache</strong> — read-only from device,
+        written by the host. Fast when all threads read the same address (broadcast + cache).</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ NUMBERS ============ -->
+<section class="sec-3">
+  <div class="wrap">
+    <span class="kicker">Numbers to Keep</span>
+    <h2>Budgets on the on-chip rung</h2>
+    <div class="figrow">
+      <div>
+        <h3>Shared memory per SM</h3>
+        <p><strong class="tk-num">48–96 KB</strong> in the book-era teaching range. It is a finite
+        SM resource: if one block eats most of it, fewer blocks fit as residents — and occupancy
+        pays. <!-- VERIFY: exact per-arch split of the 48–96KB range varies; book uses 64KB-era figures --></p>
+        <h3>The tiling preview</h3>
+        <p>Partition the matrices into <strong class="tk-num">TILE_WIDTH × TILE_WIDTH</strong>
+        tiles (e.g. 16). The block cooperatively loads its tile to shared, barriers, computes
+        partial dot products from on-chip, then slides. Every loaded element is reused
+        <strong class="tk-num">TILE_WIDTH</strong> times: <strong class="tk-num">2N³ → 2N³/16</strong>.</p>
+      </div>
+      <div>
+        <h3>Two rungs, one variable</h3>
+        <pre><code><span class="tk-cm">// static: size known at compile time</span>
+<span class="tk-kw">__shared__</span> <span class="tk-kw">float</span> tile[<span class="tk-num">16</span>][<span class="tk-num">16</span>];
+
+<span class="tk-cm">// dynamic: sized by the 3rd launch arg</span>
+<span class="tk-kw">extern</span> <span class="tk-kw">__shared__</span> <span class="tk-kw">float</span> tile[];
+<span class="tk-fn">kernel</span>&lt;&lt;&lt;grid, block,
+        <span class="tk-num">16*16*</span><span class="tk-kw">sizeof</span>(<span class="tk-kw">float</span>)&gt;&gt;&gt;(…);</code></pre>
+        <p>Same rung, same speed — the choice is only about who decides the size, and when.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ TRAP / FIX ============ -->
+<section>
+  <div class="wrap">
+    <span class="kicker">Trap &amp; Fix</span>
+    <h2>"Arrays are fast, right?"</h2>
+    <div class="pair">
+      <div class="trap">
+        <span class="pair-tag">Trap</span>
+        <p>Assuming a local array lives in registers:</p>
+        <pre><code><span class="tk-kw">float</span> acc[<span class="tk-num">16</span>];          <span class="tk-cm">// looks like registers…</span>
+acc[k] = v;          <span class="tk-cm">// k is runtime → LOCAL</span>
+<span class="tk-cm">// every access now costs</span>
+<span class="tk-cm">// a DRAM trip. No warning.</span></code></pre>
+        <p>The compiler can only place an array in registers when every index resolves at compile
+        time. Dynamic indexing forces it into local memory — <em>private DRAM</em> — and your
+        kernel quietly becomes memory-bound.</p>
+      </div>
+      <div class="fix">
+        <span class="pair-tag">Fix</span>
+        <p><strong>Know what spills.</strong> Unroll the loop so indices are constants, or move the
+        array somewhere honest:</p>
+        <pre><code><span class="tk-kw">float</span> a0 = x[<span class="tk-num">0</span>], a1 = x[<span class="tk-num">1</span>]; <span class="tk-cm">// registers</span>
+<span class="tk-cm">// — or, if the block truly shares it —</span>
+<span class="tk-kw">__shared__</span> <span class="tk-kw">float</span> acc[<span class="tk-num">16</span>];   <span class="tk-cm">// on-chip</span></code></pre>
+        <p>Check the compiler's register/spill stats when a "register" variable seems slow. The
+        ladder never announces which rung you're on — the table at the top of this act does.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ CHECKPOINT ============ -->
+<section class="sec-2">
+  <div class="wrap">
+    <span class="kicker">Checkpoint</span>
+    <h2>Predict, then reveal</h2>
+    <div class="check" style="margin-bottom:16px">
+      <p><strong>Q1.</strong> What survives between kernel launches?</p>
+      <button class="check-btn" type="button">Reveal</button>
+      <div class="check-ans">
+        <p><strong>Only global (and <code>__constant__</code>) memory</strong> — it lives for the
+        application's lifetime, so the next launch inherits it. Registers and shared memory die
+        with their thread and block; every launch starts cold on the fast rungs.</p>
+      </div>
+    </div>
+    <div class="check" style="margin-bottom:16px">
+      <p><strong>Q2.</strong> What do <em>other blocks</em> see of my <code>__shared__</code> data?
+      Of my <code>__device__</code> data?</p>
+      <button class="check-btn" type="button">Reveal</button>
+      <div class="check-ans">
+        <p><strong>Shared: nothing.</strong> It's block-private on-chip SRAM — this is why the
+        ladder trades scope for speed. <strong><code>__device__</code>/global: everything</strong> —
+        it's one DRAM space for the whole application (synchronize via kernel boundaries, since
+        blocks can't sync mid-kernel).</p>
+      </div>
+    </div>
+    <div class="check">
+      <p><strong>Q3.</strong> Where does <code>float arr[16]</code> live if the loop indexes it
+      with a runtime variable <code>k</code>?</p>
+      <button class="check-btn" type="button">Reveal</button>
+      <div class="check-ans">
+        <p><strong>Local memory — i.e. DRAM.</strong> Dynamic indexing defeats compile-time
+        register allocation, so the array falls off the ladder entirely. It stays private to the
+        thread, but every access pays global-memory latency.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ RUN IT ============ -->
+<section class="sec-3">
+  <div class="wrap">
+    <span class="kicker">Run It</span>
+    <h2>Feel the 800×</h2>
+    <div class="runcard">
+      <p>In the lab, re-run the matmul kernel with tiles switched off and on, and compare the
+      DRAM traffic counters. Then declare one array with a dynamic index and watch it reappear on
+      the local-memory rung.</p>
+      <p style="margin-bottom:0"><a class="btn" href="../lab.html">Open the Lab →</a></p>
+    </div>
+  </div>
+</section>
+
+<script src="../assets/progress.js"></script>
+<script src="../assets/diagrams.js"></script>
+<!-- acts/05-tile.html follows (Tile act, per docs/v2-content-source.md §5) -->
+<script src="../assets/nav.js" data-page="act" data-act="04"
+        data-prev="acts/03-machine-room.html|03 · The Machine Room"
+        data-next="acts/05-tile.html|05 · The Tile"></script>
+<script>
+/* ---------- checkpoints ---------- */
+document.querySelectorAll('.check-btn').forEach(function(b){
+  b.addEventListener('click', function(){ b.closest('.check').classList.toggle('open'); });
+});
+
+/* ---------- Poke: THE LADDER ----------
+   Everything is drawn ABSOLUTELY from timeline position. */
+(function(){
+  var svg = document.getElementById('ladderSvg');
+  if (!svg) { return; }
+
+  var SHELF_Y = [68, 156, 244, 332];          // pulse y at each shelf's center
+  var NOTES = [
+    'registers — the value sits next to the ALU',
+    'shared — one trip on-chip, then the whole block reads it',
+    'constant/texture — off-chip data, but cached & broadcast',
+    'global — the long trip: 100–800 cycles, app-wide scope'
+  ];
+  function lerp(a,b,t){ return a + (b-a)*t; }
+
+  var pulse = document.getElementById('pulse');
+  var note  = document.getElementById('ladderNoteTxt');
+  var shelves = [0,1,2,3].map(function(i){
+    return document.getElementById('shelf' + i);
+  });
+
+  /* draw(pos, activeShelf): idempotent, scrub-safe */
+  function draw(y, active){
+    pulse.setAttribute('cy', y);
+    shelves.forEach(function(s, i){
+      // highlight the active shelf: thicken stroke; others rest
+      s.setAttribute('stroke-width', i === active ? 3.5 : 1.5);
+    });
+    note.textContent = NOTES[active];
+    note.setAttribute('opacity', 1);
+  }
+
+  /* each step climbs from shelf i to shelf i+1 (step 0 settles on registers) */
+  var starts = [40, SHELF_Y[0], SHELF_Y[1], SHELF_Y[2]];  // climb start y per step
+  var ends   = [SHELF_Y[0], SHELF_Y[1], SHELF_Y[2], SHELF_Y[3]];
+  var labels = [
+    'Rung 1 — the value starts in a register (~1 cycle)',
+    'Rung 2 — climb down to shared (~1–2 cycles, block scope)',
+    'Rung 3 — climb down to the constant cache (cached reads)',
+    'Rung 4 — the long climb: global DRAM (100–800 cycles)'
+  ];
+
+  var bar = document.getElementById('ladderBar');
+  if (window.GPUScrubber && bar) {
+    GPUScrubber.create(bar, labels.map(function(label, i){
+      return { label: label, dur: 1.4, at: function(t01){
+        draw(lerp(starts[i], ends[i], t01), i);
+      }};
+    }), { loop:true, label:'Memory ladder playback' });
+  }
+
+  if (window.GPUFlow) { GPUFlow.pulse(svg, { speed: 1 }); }
+  draw(SHELF_Y[0], 0);
+})();
+</script>
+</body>
+</html>

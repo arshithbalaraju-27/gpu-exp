@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Atlas — GPU Explorer</title>
+  <meta name="description" content="The searchable reference: vocabulary, tables, formula cards, and one thread's whole life — everything from the acts as lookup cards.">
+  <link rel="stylesheet" href="assets/tokens.css">
+  <link rel="stylesheet" href="assets/base.css">
+  <link rel="stylesheet" href="assets/components.css">
+  <style>
+    /* ---------- atlas page styles (tokens + base classes only) ---------- */
+    .hero { padding-block: clamp(56px, 9vh, 96px) clamp(28px, 5vh, 44px); }
+    .hero-rule {
+      width: 64px; height: 3px; border-radius: 2px;
+      background: var(--pink); margin: 24px 0 20px;
+    }
+
+    /* sticky search bar — the atlas is a lookup page, keep the filter at hand */
+    .atlas-tools {
+      position: sticky; top: 53px; z-index: 40;
+      background: rgba(251, 247, 239, .94);
+      -webkit-backdrop-filter: blur(6px);
+      backdrop-filter: blur(6px);
+      border-bottom: 1px solid var(--line);
+      padding-block: 14px;
+    }
+    .search-row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+    #atlas-search {
+      flex: 1 1 260px;
+      font-family: var(--font-body); font-size: 16px; color: var(--ink);
+      background: var(--card);
+      border: 1px solid var(--line-2); border-radius: 999px;
+      padding: 11px 20px;
+    }
+    #atlas-search::placeholder { color: var(--ink-3); }
+    #atlas-search:focus-visible {
+      outline: 2px solid var(--blue); outline-offset: 2px; border-color: var(--blue);
+    }
+    #atlas-count {
+      font-family: var(--font-mono); font-size: 12px; color: var(--ink-3); white-space: nowrap;
+    }
+    .atlas-empty {
+      display: none;
+      font-size: 15.5px; color: var(--ink-2);
+      background: var(--pink-soft); border: 1px solid var(--pink);
+      border-radius: var(--radius-sm); padding: 14px 20px; margin-top: 18px;
+    }
+    .atlas-empty.show { display: block; }
+
+    /* sections */
+    .atlas section { padding-block: clamp(40px, 6vh, 64px); }
+    .atlas h2 { margin-bottom: 18px; }
+
+    /* § 1 — vocabulary: two-column definition list */
+    .vocab { columns: 2; column-gap: 48px; }
+    .term {
+      break-inside: avoid;
+      padding: 12px 0 14px;
+      border-bottom: 1px dashed var(--line);
+    }
+    .term dt {
+      font-family: var(--font-display); font-weight: 600; font-size: 1.08rem;
+      color: var(--ink); display: inline; margin-right: 8px;
+    }
+    .term dt code { font-size: .82em; }
+    .term dd { margin: 2px 0 0; font-size: 15px; line-height: 1.55; color: var(--ink-2); }
+    @media (max-width: 760px) { .vocab { columns: 1; } }
+
+    /* § 2 — reference tables */
+    .ref-card {
+      background: var(--card);
+      border: 1px solid var(--line); border-radius: var(--radius);
+      overflow: hidden; margin-bottom: 22px;
+    }
+    .ref-card h3 {
+      font-size: 1.05rem; margin: 0;
+      padding: 16px 20px 12px;
+      border-bottom: 1px solid var(--line);
+      background: var(--paper-2);
+    }
+    .table-scroll { overflow-x: auto; }
+    table.ref { width: 100%; border-collapse: collapse; }
+    table.ref th {
+      font-family: var(--font-mono); font-size: 11px; font-weight: 500;
+      text-transform: uppercase; letter-spacing: .1em;
+      color: var(--ink-3); text-align: left;
+      padding: 10px 20px;
+      border-bottom: 1px solid var(--line-2);
+    }
+    table.ref td {
+      font-size: 15px; line-height: 1.5;
+      padding: 12px 20px;
+      border-bottom: 1px solid var(--line);
+      vertical-align: top;
+    }
+    table.ref tr:last-child td { border-bottom: none; }
+    .chip {
+      display: inline-block;
+      font-family: var(--font-mono); font-size: 12px; line-height: 1.5;
+      padding: 1px 9px; border-radius: 999px; color: var(--ink); white-space: nowrap;
+    }
+    .chip-teal  { background: var(--teal-soft); }
+    .chip-gold  { background: var(--gold-soft); }
+    .chip-coral { background: var(--coral-soft); }
+    .chip-blue  { background: var(--blue-soft); }
+
+    /* § 3 — formula cards: asymmetric by design */
+    .fgrid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 20px; }
+    .fcard {
+      grid-column: span var(--span, 3);
+      background: var(--card);
+      border: 1px solid var(--line); border-radius: var(--radius);
+      padding: 18px 20px;
+    }
+    .fcard h3 { font-size: 1.05rem; margin: 0 0 10px; }
+    .fcard .formula {
+      font-family: var(--font-mono); font-size: 13.5px; line-height: 1.75;
+      background: var(--paper-3); border-radius: var(--radius-sm);
+      padding: 12px 14px; overflow-x: auto; margin: 0;
+    }
+    .fcard p { font-size: 14.5px; line-height: 1.55; color: var(--ink-2); margin: 10px 0 0; }
+    @media (max-width: 820px) { .fcard { grid-column: 1 / -1; } }
+
+    /* § 4 — a thread's life */
+    .life-scroll { overflow-x: auto; padding-bottom: 4px; }
+    .life-scroll .diag { min-width: 780px; }
+  </style>
+</head>
+<body>
+
+  <!-- ================= hook ================= -->
+  <header class="hero">
+    <div class="wrap">
+      <span class="kicker">REFERENCE</span>
+      <h1>The Atlas — every fact, one page.</h1>
+      <div class="hero-rule" aria-hidden="true"></div>
+      <p class="lede">
+        Everything the ten acts teach, compressed into lookup form. Skim it before you
+        start, search it mid-act, or keep it open beside the notebooks.
+      </p>
+    </div>
+  </header>
+
+  <!-- ================= search ================= -->
+  <div class="atlas-tools">
+    <div class="wrap search-row">
+      <input type="search" id="atlas-search"
+             aria-label="Filter atlas entries"
+             placeholder="Filter — try “warp”, “ULP”, or “__shared__”"
+             autocomplete="off">
+      <span id="atlas-count" aria-live="polite"></span>
+    </div>
+  </div>
+
+  <main class="atlas">
+    <p class="atlas-empty wrap" id="atlas-empty"></p>
+
+    <!-- ================= § 1 — vocabulary ================= -->
+    <section data-section id="vocabulary">
+      <div class="wrap">
+        <span class="kicker">§ 1 — VOCABULARY</span>
+        <h2>The words, defined once</h2>
+        <dl class="vocab">
+          <div class="term" data-search="spmd single program multiple data one kernel millions of threads same code different data">
+            <dt>SPMD</dt>
+            <dd>One kernel function, thousands to millions of lightweight threads. Every thread runs the same code on different data — the parallelism comes from the launch, not from writing different programs.</dd>
+          </div>
+          <div class="term" data-search="grid all blocks of one launch largest unit hierarchy">
+            <dt>Grid</dt>
+            <dd>All the blocks of a single kernel launch — the largest unit in CUDA's hierarchy. One launch, one grid.</dd>
+          </div>
+          <div class="term" data-search="block group of threads 512 early 1024 modern one sm shared memory syncthreads">
+            <dt>Block</dt>
+            <dd>A 1D, 2D, or 3D group of threads (up to 512 early, 1024 modern) that lands on one SM together. Threads in a block can share memory and synchronize with each other.</dd>
+          </div>
+          <div class="term" data-search="thread smallest unit of execution threadidx private registers one output element">
+            <dt>Thread</dt>
+            <dd>The smallest executable unit, with its own <code>threadIdx</code> and private registers. One thread typically computes one output element.</dd>
+          </div>
+          <div class="term" data-search="warp 32 consecutive threads execution unit lockstep linearized x fastest">
+            <dt>Warp</dt>
+            <dd>32 consecutive threads of a block, taken in linearized order (x fastest). The warp is the unit the hardware actually executes — its lanes step in lockstep.</dd>
+          </div>
+          <div class="term" data-search="simt single instruction multiple threads lanes masked branch">
+            <dt>SIMT</dt>
+            <dd>Single Instruction, Multiple Threads: one instruction drives 32 lanes at once. Lanes that take a different branch get masked off for that pass.</dd>
+          </div>
+          <div class="term" data-search="sm streaming multiprocessor cuda cores warp schedulers registers shared memory hosts blocks">
+            <dt>SM</dt>
+            <dd>Streaming Multiprocessor: the GPU's working village — CUDA cores, warp schedulers, registers, and shared memory. It hosts several blocks at once, as resources allow.</dd>
+          </div>
+          <div class="term" data-search="cuda core streaming processor sp arithmetic lane inside sm">
+            <dt>CUDA core</dt>
+            <dd>A single streaming processor (SP) inside an SM — the arithmetic lane where a thread's instructions actually execute.</dd>
+          </div>
+          <div class="term" data-search="kernel __global__ function runs on device launched from host code">
+            <dt>Kernel</dt>
+            <dd>A <code>__global__</code> function that runs on the device, launched from host code. One kernel is executed by a whole grid.</dd>
+          </div>
+          <div class="term" data-search="launch config execution configuration grid dim block dim dim3 kernel call angles">
+            <dt>Launch config</dt>
+            <dd>The <code>&lt;&lt;&lt;gridDim, blockDim&gt;&gt;&gt;</code> execution configuration on a kernel call, developer-defined via <code>dim3</code>. It decides how the grid is carved up.</dd>
+          </div>
+          <div class="term" data-search="shared memory on-chip block scope 1-2 cycles __shared__ scratchpad tile staging">
+            <dt>Shared memory</dt>
+            <dd>On-chip memory scoped to one block (~1–2 cycles). Fast like a register, visible to the whole block — the tile's staging ground.</dd>
+          </div>
+          <div class="term" data-search="global memory off-chip dram whole grid app lifetime 100-800 cycles slow gddr">
+            <dt>Global memory</dt>
+            <dd>Off-chip DRAM visible to every thread of every block, for the app's whole lifetime. Big and slow: 100–800 cycles per touch.</dd>
+          </div>
+          <div class="term" data-search="register file sm pool registers partitioned resident threads fastest finite occupancy">
+            <dt>Register file</dt>
+            <dd>Each SM's pool of registers, dynamically partitioned among resident threads. The fastest storage (~1 cycle) — and finite, which is exactly how it caps occupancy.</dd>
+          </div>
+          <div class="term" data-search="coalescing 32 lanes consecutive aligned addresses merged one dram burst transaction 64-128b">
+            <dt>Coalescing</dt>
+            <dd>When 32 lanes read consecutive aligned addresses, the hardware merges them into one (or few) DRAM burst transactions of 64–128B. Free speed — if you lay out the access correctly.</dd>
+          </div>
+          <div class="term" data-search="divergence lanes same warp different branch paths serialized sum of both paths per-warp">
+            <dt>Divergence</dt>
+            <dd>Lanes in the <em>same</em> warp taking different branch paths: the hardware serializes both, so warp time = the sum of the paths. Different warps taking different paths is not divergence.</dd>
+          </div>
+          <div class="term" data-search="occupancy fraction of sm resources resident warps thread slots registers shared memory latency hiding">
+            <dt>Occupancy</dt>
+            <dd>How much of an SM's resources — thread slots, registers, shared memory — actually host resident warps. More resident warps means more latency hiding.</dd>
+          </div>
+          <div class="term" data-search="tile tile_width sub-matrix staged through shared memory reused tile_width times 16x16">
+            <dt>Tile</dt>
+            <dd>A <code>TILE_WIDTH × TILE_WIDTH</code> sub-matrix staged through shared memory. Each loaded element gets reused TILE_WIDTH times.</dd>
+          </div>
+          <div class="term" data-search="__syncthreads barrier within block only blocks cannot synchronize transparent scalability">
+            <dt><code>__syncthreads()</code></dt>
+            <dd>A barrier for one block: every thread arrives, then every thread continues. Blocks cannot synchronize with each other — which is what makes scaling transparent.</dd>
+          </div>
+          <div class="term" data-search="arithmetic intensity flops per byte moved naive matmul 2n3 reads memory bound">
+            <dt>Arithmetic intensity</dt>
+            <dd>FLOPs per byte moved. Naive matmul does 2N³ global reads for N² outputs — heavily memory-bound, which is the whole problem tiling solves.</dd>
+          </div>
+          <div class="term" data-search="ulp unit in the last place gap adjacent representables 0.5 ulp ideal __sinf 2 ulp fast intrinsic">
+            <dt>ULP</dt>
+            <dd>Unit in the Last Place: the gap between adjacent representable floats. Ideal error is 0.5 ULP; the fast intrinsic <code>__sinf</code> trades at least 2 ULP for speed.</dd>
+          </div>
+          <div class="term" data-search="denormal exponent zero nonzero mantissa 0.xx fills underflow gap evenly gradual">
+            <dt>Denormal</dt>
+            <dd>A number with exponent 0 and nonzero mantissa: the <code>0.xx₂</code> form that fills the gap below the smallest normalized float, evenly.</dd>
+          </div>
+          <div class="term" data-search="constant memory __constant__ read-only cached 64kb chunks broadcast warp reads same address">
+            <dt>Constant memory</dt>
+            <dd><code>__constant__</code>, read-only, cached in 64KB chunks. Shines when every lane in a warp reads the same address — one broadcast serves them all.</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+
+    <!-- ================= § 2 — tables ================= -->
+    <section class="sec-2" data-section id="tables">
+      <div class="wrap">
+        <span class="kicker">§ 2 — TABLES</span>
+        <h2>The four tables worth pinning up</h2>
+
+        <div class="ref-card" data-search="memory hierarchy registers shared global constant texture scope lifetime latency">
+          <h3>The memory hierarchy</h3>
+          <div class="table-scroll">
+            <table class="ref">
+              <thead>
+                <tr><th scope="col">Store</th><th scope="col">Where</th><th scope="col">Scope</th><th scope="col">Lifetime</th><th scope="col">Latency</th></tr>
+              </thead>
+              <tbody>
+                <tr data-search="registers on-chip thread scope 1 cycle fastest">
+                  <td><code>registers</code></td><td>on-chip</td><td>one thread</td><td>the thread's life</td>
+                  <td><span class="chip chip-teal">~1 cycle</span></td>
+                </tr>
+                <tr data-search="shared memory on-chip block scope 48-96kb per sm 1-2 cycles">
+                  <td><code>shared</code></td><td>on-chip (48–96 KB/SM)</td><td>one block</td><td>the block's life</td>
+                  <td><span class="chip chip-gold">~1–2 cycles</span></td>
+                </tr>
+                <tr data-search="global memory off-chip dram whole grid app lifetime 100-800 cycles slow">
+                  <td><code>global</code></td><td>off-chip DRAM</td><td>the whole grid</td><td>the app's lifetime</td>
+                  <td><span class="chip chip-coral">100–800 cycles</span></td>
+                </tr>
+                <tr data-search="constant texture off-chip cached read-only fast when cached broadcast">
+                  <td><code>constant</code> / <code>texture</code></td><td>off-chip, cached</td><td>all threads, read-only</td><td>the app's lifetime</td>
+                  <td><span class="chip chip-gold">fast when cached</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="ref-card" data-search="qualifier storage declaration lives register local memory dram spill dynamic indexing __shared__ __device__ __constant__">
+          <h3>Where a declaration actually lives</h3>
+          <div class="table-scroll">
+            <table class="ref">
+              <thead>
+                <tr><th scope="col">Declaration</th><th scope="col">Lives in</th><th scope="col">Watch out</th></tr>
+              </thead>
+              <tbody>
+                <tr data-search="automatic scalar int i register fastest path">
+                  <td>automatic scalar — <code>int i;</code></td><td>register</td>
+                  <td>the default, and the fastest path</td>
+                </tr>
+                <tr data-search="automatic array float a16 local memory dram spill dynamic indexing trap">
+                  <td>automatic array — <code>float a[16];</code></td><td>register — <em>or local memory (DRAM!)</em> when spilled or dynamically indexed</td>
+                  <td>the “local” trap: it looks on-chip, it isn't</td>
+                </tr>
+                <tr data-search="__shared__ float tile shared memory block scope finite sm resource occupancy">
+                  <td><code>__shared__ float tile[16][16];</code></td><td>shared memory, block scope</td>
+                  <td>a finite SM resource — it caps residency</td>
+                </tr>
+                <tr data-search="__device__ float g global memory visible to every thread">
+                  <td><code>__device__ float g[N];</code></td><td>global memory</td>
+                  <td>visible to every thread of every block</td>
+                </tr>
+                <tr data-search="__constant__ float c constant cache broadcast warp reads same address read-only">
+                  <td><code>__constant__ float c[64];</code></td><td>constant cache</td>
+                  <td>read-only from device; broadcast when all lanes read one address</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="ref-card" data-search="ieee 754 float double sign exponent mantissa fields 24-bit 53-bit precision hidden leading 1 value formula">
+          <h3>IEEE 754 formats — value = (−1)<sup>S</sup> × M × 2<sup>E</sup></h3>
+          <div class="table-scroll">
+            <table class="ref">
+              <thead>
+                <tr><th scope="col">Format</th><th scope="col">Sign</th><th scope="col">Exponent</th><th scope="col">Mantissa</th><th scope="col">Effective precision</th></tr>
+              </thead>
+              <tbody>
+                <tr data-search="float 1 sign 8 exponent 23 mantissa 24-bit effective hidden leading 1">
+                  <td><code>float</code></td><td>1 bit</td><td>8 bits</td><td>23 bits</td>
+                  <td>24-bit mantissa (the leading 1 is hidden)</td>
+                </tr>
+                <tr data-search="double 1 sign 11 exponent 52 mantissa 53-bit error 2^29 500 million times smaller than float">
+                  <td><code>double</code></td><td>1 bit</td><td>11 bits</td><td>52 bits</td>
+                  <td>53-bit mantissa — error 2<sup>29</sup> ≈ 500M× smaller than <code>float</code></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="ref-card" data-search="special bit patterns nan infinity denormal zero exponent all 1s mantissa quiet nan propagates signaling omitted">
+          <h3>Special bit patterns</h3>
+          <div class="table-scroll">
+            <table class="ref">
+              <thead>
+                <tr><th scope="col">Exponent</th><th scope="col">Mantissa</th><th scope="col">Value</th><th scope="col">Field note</th></tr>
+              </thead>
+              <tbody>
+                <tr data-search="exponent all 1s mantissa nonzero nan quiet nan propagates gpus omit signaling nan costly">
+                  <td><span class="chip chip-blue">all 1s</span></td><td>≠ 0</td><td>NaN</td>
+                  <td>quiet NaN propagates; GPUs omit signaling NaNs — too costly across thousands of threads</td>
+                </tr>
+                <tr data-search="exponent all 1s mantissa zero plus minus infinity">
+                  <td><span class="chip chip-blue">all 1s</span></td><td>0</td><td>±∞</td>
+                  <td>overflow's official landing spot</td>
+                </tr>
+                <tr data-search="exponent zero mantissa nonzero denormal gradual underflow fills gap evenly">
+                  <td><span class="chip chip-gold">0</span></td><td>≠ 0</td><td>denormal</td>
+                  <td>fills the underflow gap evenly — no cliff at the bottom</td>
+                </tr>
+                <tr data-search="exponent zero mantissa zero plus minus 0.0">
+                  <td><span class="chip chip-gold">0</span></td><td>0</td><td>±0.0</td>
+                  <td>the one number normalized forms can't make</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ================= § 3 — formula cards ================= -->
+    <section data-section id="formulas">
+      <div class="wrap">
+        <span class="kicker">§ 3 — FORMULA CARDS</span>
+        <h2>Five cards, memorized by doing</h2>
+        <div class="fgrid">
+
+          <div class="fcard" style="--span:3" data-search="index math 1d global id blockidx blockdim threadidx flat index">
+            <h3>Index math — 1D</h3>
+            <pre class="formula"><code>i = blockIdx.x * blockDim.x
+  + threadIdx.x</code></pre>
+            <p>Every thread finds its own element — no loop, no shared counter.</p>
+          </div>
+
+          <div class="fcard" style="--span:3" data-search="index math 2d row col blockidx.y blockdim.y threadidx.y guards transpose">
+            <h3>Index math — 2D</h3>
+            <pre class="formula"><code>Row = blockIdx.y*blockDim.y + threadIdx.y
+Col = blockIdx.x*blockDim.x + threadIdx.x</code></pre>
+            <p>One line each. Guards check <code>Row</code> and <code>Col</code>, not <code>i</code>.</p>
+          </div>
+
+          <div class="fcard" style="--span:4" data-search="coalescing rule threadidx.x fastest-changing column dimension consecutive addresses one burst shared memory reorder transpose">
+            <h3>The coalescing rule</h3>
+            <pre class="formula"><code>M[row * Width + col]   // threadIdx.x along the columns</code></pre>
+            <p>Make <code>threadIdx.x</code> run along the fastest-changing (column) dimension:
+            consecutive lanes hit consecutive addresses, and 32 reads merge into one
+            64–128B burst. Shared memory then absorbs any reordering — read it back in
+            <em>any</em> order (columns, transposes) at no DRAM penalty.</p>
+          </div>
+
+          <div class="fcard" style="--span:2" data-search="tile traffic 2n3 divided by tile_width naive global reads reuse 16 times less">
+            <h3>Tile traffic</h3>
+            <pre class="formula"><code>2N³  →  2N³ / TILE</code></pre>
+            <p>Naive: 2N³ global reads. Tiled: each loaded element is reused
+            TILE_WIDTH times — 16× less traffic at TILE = 16.</p>
+          </div>
+
+          <div class="fcard" style="--span:3" data-search="occupancy arithmetic 8192 registers sm 256 thread blocks 10 regs 3 blocks 11 regs 2 blocks 33 percent parallelism loss cliff">
+            <h3>The occupancy arithmetic</h3>
+            <pre class="formula"><code>8,192 regs/SM ÷ (256 threads × regs/thread)</code></pre>
+            <p>The book's example: 10 regs/thread → 2,560/block → 3 blocks fit
+            (7,680 ≤ 8,192). One more register → 2,816/block → only 2 fit: a 33%
+            parallelism loss. One register tips the cliff.</p>
+          </div>
+
+          <div class="fcard" style="--span:3" data-search="three edge guards bounds check global reads write 0.0f shared tile zero padding final write c 100x100 16x16 112x112 overhang">
+            <h3>The three edge guards</h3>
+            <pre class="formula"><code>1 · if (row &lt; Height && col &lt; Width) load
+2 · else tile[ty][tx] = 0.0f
+3 · if (row &lt; Height && col &lt; Width) write C</code></pre>
+            <p>A 100×100 matrix in 16×16 tiles launches 7×7 blocks = 112×112 threads.
+            The overhang must be harmless — zero-padding is invisible to a dot
+            product, because x·0 = 0.</p>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= § 4 — a thread's life ================= -->
+    <section class="sec-2" data-section id="thread-life">
+      <div class="wrap">
+        <span class="kicker">§ 4 — A THREAD'S LIFE</span>
+        <h2>From launch to retire, one row</h2>
+        <figure class="fig" data-search="a thread's life timeline launch block sm warp issue stall sync retire scene grammar">
+          <div class="life-scroll">
+            <svg class="diag" viewBox="0 0 1040 190" role="img"
+                 aria-label="Timeline of one thread's life: launch, block assigned to SM, warp formed, instruction issue, stall on global memory, block-wide synchronize, retire. Colors follow the scene grammar: blue control, teal compute, hatched coral stall, gold synchronization.">
+              <defs>
+                <pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                  <rect width="7" height="7" fill="var(--coral-soft)"/>
+                  <line x1="0" y1="0" x2="0" y2="7" stroke="var(--coral)" stroke-width="2" opacity=".55"/>
+                </pattern>
+                <marker id="life-arrow" viewBox="0 0 8 8" refX="7" refY="4"
+                        markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M0,0 L8,4 L0,8 z" fill="var(--ink-3)"/>
+                </marker>
+              </defs>
+
+              <!-- stage boxes: round machines, scene-grammar colors -->
+              <rect class="d-ctl" x="26"  y="24" width="122" height="58" rx="10"/>
+              <rect class="d-ctl" x="171" y="24" width="122" height="58" rx="10"/>
+              <rect class="d-ctl" x="316" y="24" width="122" height="58" rx="10"/>
+              <rect class="d-reg" x="461" y="24" width="122" height="58" rx="10"/>
+              <rect class="d-stall" x="606" y="24" width="122" height="58" rx="10"/>
+              <rect class="d-box" x="751" y="24" width="122" height="58" rx="10"/>
+              <rect class="d-reg" x="896" y="24" width="122" height="58" rx="10"/>
+
+              <!-- stage names -->
+              <text class="d-lbl" x="87"  y="50" text-anchor="middle" font-weight="600">LAUNCH</text>
+              <text class="d-lbl" x="232" y="50" text-anchor="middle" font-weight="600">BLOCK → SM</text>
+              <text class="d-lbl" x="377" y="50" text-anchor="middle" font-weight="600">WARP</text>
+              <text class="d-lbl" x="522" y="50" text-anchor="middle" font-weight="600">ISSUE</text>
+              <text class="d-lbl" x="667" y="50" text-anchor="middle" font-weight="600">STALL</text>
+              <text class="d-lbl" x="812" y="50" text-anchor="middle" font-weight="600">SYNC</text>
+              <text class="d-lbl" x="957" y="50" text-anchor="middle" font-weight="600">RETIRE</text>
+
+              <!-- stage sublabels -->
+              <text class="d-num" x="87"  y="70" text-anchor="middle">&lt;&lt;&lt;grid, block&gt;&gt;&gt;</text>
+              <text class="d-num" x="232" y="70" text-anchor="middle">runtime assigns</text>
+              <text class="d-num" x="377" y="70" text-anchor="middle">32 lanes, lockstep</text>
+              <text class="d-num" x="522" y="70" text-anchor="middle">compute · registers</text>
+              <text class="d-num" x="667" y="70" text-anchor="middle">waiting on global</text>
+              <text class="d-num" x="812" y="70" text-anchor="middle">__syncthreads()</text>
+              <text class="d-num" x="957" y="70" text-anchor="middle">results written</text>
+
+              <!-- arrows -->
+              <line x1="152" y1="53" x2="166" y2="53" stroke="var(--ink-3)" stroke-width="1.5" marker-end="url(#life-arrow)"/>
+              <line x1="297" y1="53" x2="311" y2="53" stroke="var(--ink-3)" stroke-width="1.5" marker-end="url(#life-arrow)"/>
+              <line x1="442" y1="53" x2="456" y2="53" stroke="var(--ink-3)" stroke-width="1.5" marker-end="url(#life-arrow)"/>
+              <line x1="587" y1="53" x2="601" y2="53" stroke="var(--ink-3)" stroke-width="1.5" marker-end="url(#life-arrow)"/>
+              <line x1="732" y1="53" x2="746" y2="53" stroke="var(--ink-3)" stroke-width="1.5" marker-end="url(#life-arrow)"/>
+              <line x1="877" y1="53" x2="891" y2="53" stroke="var(--ink-3)" stroke-width="1.5" marker-end="url(#life-arrow)"/>
+
+              <!-- the ruler: stages numbered, not to scale -->
+              <line x1="26" y1="118" x2="1018" y2="118" stroke="var(--line-2)" stroke-width="1"/>
+              <line x1="87"  y1="112" x2="87"  y2="124" stroke="var(--line-2)" stroke-width="1"/>
+              <line x1="232" y1="112" x2="232" y2="124" stroke="var(--line-2)" stroke-width="1"/>
+              <line x1="377" y1="112" x2="377" y2="124" stroke="var(--line-2)" stroke-width="1"/>
+              <line x1="522" y1="112" x2="522" y2="124" stroke="var(--line-2)" stroke-width="1"/>
+              <line x1="667" y1="112" x2="667" y2="124" stroke="var(--line-2)" stroke-width="1"/>
+              <line x1="812" y1="112" x2="812" y2="124" stroke="var(--line-2)" stroke-width="1"/>
+              <line x1="957" y1="112" x2="957" y2="124" stroke="var(--line-2)" stroke-width="1"/>
+              <text class="d-num" x="87"  y="140" text-anchor="middle">1</text>
+              <text class="d-num" x="232" y="140" text-anchor="middle">2</text>
+              <text class="d-num" x="377" y="140" text-anchor="middle">3</text>
+              <text class="d-num" x="522" y="140" text-anchor="middle">4</text>
+              <text class="d-num" x="667" y="140" text-anchor="middle">5</text>
+              <text class="d-num" x="812" y="140" text-anchor="middle">6</text>
+              <text class="d-num" x="957" y="140" text-anchor="middle">7</text>
+              <text class="d-num" x="26" y="168">stage 1 → 7 — one thread's life (not to scale)</text>
+            </svg>
+          </div>
+          <figcaption>
+            Fig. A1 — a thread's whole life, left to right. Blue = control, teal = compute,
+            hatched coral = the stall on global memory, gold = the block-wide barrier.
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+  </main>
+
+  <script src="assets/progress.js"></script>
+  <script src="assets/diagrams.js"></script>
+  <script src="assets/nav.js" data-page="atlas"></script>
+  <script>
+  /* ---------- wiring: live filter over [data-search] (~30 lines) ---------- */
+  (function () {
+    'use strict';
+
+    var input = document.getElementById('atlas-search');
+    var countEl = document.getElementById('atlas-count');
+    var emptyEl = document.getElementById('atlas-empty');
+    var items = Array.prototype.slice.call(document.querySelectorAll('[data-search]'));
+    var sections = Array.prototype.slice.call(document.querySelectorAll('[data-section]'));
+    var total = items.length;
+
+    function update() {
+      var q = input.value.trim().toLowerCase();
+      var shown = 0;
+
+      items.forEach(function (el) {
+        var hit = !q || el.getAttribute('data-search').toLowerCase().indexOf(q) !== -1;
+        el.hidden = !hit;
+        if (hit) { shown++; }
+      });
+
+      sections.forEach(function (sec) {
+        var any = sec.querySelector('[data-search]:not([hidden])');
+        sec.hidden = !!q && !any;
+      });
+
+      countEl.textContent = q ? shown + ' of ' + total + ' entries' : total + ' entries';
+      emptyEl.classList.toggle('show', q && shown === 0);
+      if (q && shown === 0) {
+        emptyEl.textContent = 'Nothing matches “' + input.value.trim() +
+          '” — try a shorter word, or a symbol like “__”.';
+      }
+    }
+
+    input.addEventListener('input', update);
+    update();
+  })();
+  </script>
+</body>
+</html>

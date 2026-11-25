@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>02 · The Launch — GPU Explorer</title>
+<meta name="description" content="Anatomy of a CUDA kernel launch: grids, blocks, threads, SPMD, and the cost of moving data.">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/base.css">
+<link rel="stylesheet" href="../assets/components.css">
+</head>
+<body>
+
+<!-- ============ HOOK ============ -->
+<section class="sec-2">
+  <div class="wrap">
+    <p class="kicker">Act 02 · The Launch</p>
+    <h1>One line of C, and a million workers show up. Who are&nbsp;they?</h1>
+    <p class="lede">CUDA is ANSI C plus a handful of extensions — <code>.cu</code> files go through
+    <code>nvcc</code>, which splits your file into host code (compiled by GCC/MSVC, run on the CPU)
+    and device code (compiled by nvcc, run on the GPU). The strangest-looking extension is the
+    launch itself: <code>kernel&lt;&lt;&lt;grid, block&gt;&gt;&gt;(args)</code>. Between the triple
+    angle brackets you say how many workers to hire. This act opens that line up.</p>
+  </div>
+</section>
+
+<!-- ============ THE TRADE ============ -->
+<section>
+  <div class="wrap">
+    <p class="kicker">The Trade</p>
+    <h2>Two machines, one launch line</h2>
+    <div class="ledger">
+      <div class="ledger-row"><span class="ltag ltag-coral">Constraint</span>
+        <p class="ledger-text">Host and device are separate machines with separate memories. The CPU
+        cannot reach GPU DRAM; the GPU cannot reach yours. Every array a kernel touches must live
+        in device memory first.</p></div>
+      <div class="ledger-row"><span class="ltag ltag-blue">Design</span>
+        <p class="ledger-text">One launch = one <strong>grid</strong> of <strong>blocks</strong>,
+        each block a squad of <strong>threads</strong>. Every thread runs the same function —
+        SPMD: same program, many data.</p></div>
+      <div class="ledger-row"><span class="ltag ltag-gold">Tax</span>
+        <p class="ledger-text">Nobody hands you a loop index. Each thread must compute its own
+        coordinate from built-in IDs — and guard it against the data size.</p></div>
+      <div class="ledger-row"><span class="ltag ltag-teal">Trick</span>
+        <p class="ledger-text"><code>&lt;&lt;&lt;grid, block&gt;&gt;&gt;</code> plus built-in
+        coordinates (<code>threadIdx</code>, <code>blockIdx</code>, <code>blockDim</code>) — the
+        runtime hands every worker its identity for free.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ POKE ============ -->
+<section class="sec-3">
+  <div class="wrap">
+    <p class="kicker">Poke It</p>
+    <h2>Anatomy of a launch</h2>
+    <p class="lede">Hover the highlighted tokens in the code — the diagram answers. Then press play
+    to watch the launch unfold: the grid expands into 8 blocks, one block opens to show its 32
+    threads, and every thread lands on the data element it owns.</p>
+
+    <figure class="fig">
+<pre id="launch-code"><span class="tk-kw">__global__</span> <span class="tk-kw">void</span> <span class="tk-fn tk-hl" data-bind="kernel">add</span>(<span class="tk-kw">float</span> *<span class="tk-id tk-hl" data-bind="args">d_a</span>, <span class="tk-kw">float</span> *<span class="tk-id tk-hl" data-bind="args">d_b</span>, <span class="tk-kw">float</span> *<span class="tk-id tk-hl" data-bind="args">d_c</span>, <span class="tk-kw">int</span> <span class="tk-id tk-hl" data-bind="args">n</span>) {
+    <span class="tk-kw">int</span> i = blockIdx.x * blockDim.x + threadIdx.x;  <span class="tk-cm">// who am I?</span>
+    <span class="tk-kw">if</span> (i &lt; n) d_c[i] = d_a[i] + d_b[i];            <span class="tk-cm">// guard, then work</span>
+}
+
+<span class="tk-fn tk-hl" data-bind="kernel">add</span>&lt;&lt;&lt;<span class="tk-kw tk-hl" data-bind="grid">grid</span>, <span class="tk-kw tk-hl" data-bind="block">block</span>&gt;&gt;&gt;(<span class="tk-id tk-hl" data-bind="args">d_a, d_b, d_c, n</span>);</pre>
+      <figcaption>Fig. 1 — The launch line. <code>grid</code> → how many blocks;
+      <code>block</code> → threads per block; <code>args</code> → device pointers the threads will
+      read and write.</figcaption>
+    </figure>
+
+    <figure class="fig">
+      <svg id="poke2" class="diag" viewBox="0 0 900 340" width="100%" role="img" aria-label="Launch expands grid to blocks to threads to data">
+        <rect id="p2-kernel" class="d-box d-hover" data-bind="kernel" x="30" y="24" width="220" height="44" rx="6"/>
+        <text class="d-lbl" x="140" y="44" text-anchor="middle" pointer-events="none">kernel add()</text>
+        <text class="d-lbl-sm" x="140" y="60" text-anchor="middle" pointer-events="none">one function, every thread</text>
+
+        <g id="p2-grid" opacity="0.2" data-bind="grid">
+          <rect x="30" y="96" width="380" height="216" rx="6" fill="none" stroke="var(--blue)" stroke-width="1.5" stroke-dasharray="5 4"/>
+          <text class="d-lbl-sm" x="40" y="114">grid = 8 blocks</text>
+          <g id="p2-blocks"><!-- 8 blocks injected --></g>
+        </g>
+
+        <g id="p2-zoom" opacity="0.15" data-bind="block">
+          <rect x="460" y="96" width="200" height="150" rx="6" fill="var(--teal-soft)" stroke="var(--teal)" stroke-width="1.5"/>
+          <text class="d-lbl-sm" x="560" y="114" text-anchor="middle">block 3, opened: 32 threads</text>
+          <g id="p2-lanes"><!-- 32 lanes injected --></g>
+        </g>
+
+        <g id="p2-data" opacity="0.15" data-bind="args">
+          <text class="d-lbl-sm" x="460" y="272">d_a · d_b · d_c — each thread owns one element</text>
+          <g id="p2-cells"><!-- 32 cells injected --></g>
+        </g>
+
+        <g id="p2-spmd" opacity="0">
+          <rect class="d-note" x="672" y="110" width="200" height="120" rx="6"/>
+          <text class="d-lbl-sm" x="684" y="134">SPMD: every thread runs</text>
+          <text class="d-lbl-sm" x="684" y="152">the SAME line —</text>
+          <text class="d-num" x="684" y="176">c[i] = a[i] + b[i]</text>
+          <text class="d-lbl-sm" x="684" y="200">only i differs.</text>
+          <text class="d-lbl-sm" x="684" y="218">That's the whole trick.</text>
+        </g>
+      </svg>
+      <div id="poke2-ui"></div>
+      <figcaption>Fig. 2 — Scrub the launch: kernel → grid of 8 blocks → one block's 32 lanes →
+      threads landing on their data.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ============ MEMCPY JOURNEY ============ -->
+<section>
+  <div class="wrap">
+    <p class="kicker">Before the Launch</p>
+    <h2>The data has to travel</h2>
+    <figure class="fig">
+      <svg id="fig-copy" class="diag" viewBox="0 0 900 230" width="100%" role="img" aria-label="cudaMemcpy journey host to device and back">
+        <rect class="d-ctl" x="30" y="30" width="240" height="34" rx="4"/>
+        <text class="d-lbl-sm" x="150" y="51" text-anchor="middle">CPU code — mallocs, copies, launches</text>
+        <rect class="d-shelf" x="30" y="150" width="240" height="36" rx="4"/>
+        <text class="d-lbl-sm" x="150" y="172" text-anchor="middle">host DRAM — h_a, h_b (CPU's world)</text>
+
+        <rect class="d-box" x="660" y="40" width="200" height="40" rx="4"/>
+        <text class="d-lbl-sm" x="760" y="64" text-anchor="middle">kernel add() runs here — device</text>
+        <rect class="d-shelf" x="630" y="150" width="240" height="36" rx="4"/>
+        <text class="d-lbl-sm" x="750" y="172" text-anchor="middle">device DRAM — d_a, d_b, d_c (GPU's world)</text>
+
+        <path class="flow" d="M 270 158 H 630" data-dur="1.6"/>
+        <text class="d-num" x="450" y="140" text-anchor="middle">1 · cudaMemcpy(HtoD) — coral hop</text>
+        <path class="flow" d="M 760 150 V 84" data-dur="0.9"/>
+        <text class="d-num" x="855" y="120">2 · kernel</text>
+        <path class="flow flow-rev" d="M 630 196 H 270" data-dur="1.6"/>
+        <text class="d-num" x="450" y="220" text-anchor="middle">3 · cudaMemcpy(DtoH) — results come home</text>
+      </svg>
+      <figcaption>Fig. 3 — The journey of one vector add: <code>cudaMalloc</code> makes room in
+      device DRAM, <code>cudaMemcpy</code> carries inputs across (expensive — that's why the hop is
+      coral), the kernel computes on-device, then <code>cudaMemcpy</code> brings results back and
+      <code>cudaFree</code> cleans up. Count the coral hops; Act 5 is about minimizing them.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ============ INDEX MATH + NUMBERS ============ -->
+<section class="sec-2">
+  <div class="wrap">
+    <p class="kicker">Numbers</p>
+    <h2>Computing your own index</h2>
+    <pre>1D   i   = blockIdx.x * blockDim.x + threadIdx.x
+
+2D   Row = blockIdx.y * blockDim.y + threadIdx.y
+     Col = blockIdx.x * blockDim.x + threadIdx.x</pre>
+
+    <figure class="fig">
+      <svg id="fig-index" class="diag" viewBox="0 0 900 170" width="100%" role="img" aria-label="Concrete 4 blocks by 8 threads index example">
+        <text class="d-lbl-sm" x="30" y="30">4 blocks × 8 threads = 32 elements — block 2, thread 5 → i = 2×8 + 5 = 21</text>
+        <g id="idx-cells"><!-- injected --></g>
+        <rect class="d-note" x="560" y="100" width="310" height="34" rx="4"/>
+        <text class="d-lbl-sm" x="715" y="121" text-anchor="middle">block 2 starts at 2 × 8 = 16; thread 5 adds its offset</text>
+      </svg>
+      <figcaption>Fig. 4 — Every thread does the same multiplication with its own IDs and lands on
+      exactly one element.</figcaption>
+    </figure>
+
+    <pre>n = 100 elements, blockDim = 32
+  blocks needed    = ceil(100 / 32) = 4
+  threads launched = 4 × 32        = 128
+  useful threads   = 100
+  idle overhang    = 128 − 100     = 28   ← coral: the price of whole blocks</pre>
+
+    <figure class="fig">
+      <svg id="fig-overhang" class="diag" viewBox="0 0 900 90" width="100%" role="img" aria-label="128 threads launched, 28 idle">
+        <g id="ovh-cells"><!-- injected: 128 slots --></g>
+        <text class="d-lbl-sm" x="30" y="80">0–99 work</text>
+        <text class="d-lbl-sm" x="736" y="80">100–127: idle, hatched</text>
+      </svg>
+      <figcaption>Fig. 5 — You cannot launch "half a block." 100 elements cost you 4 whole blocks
+      of threads; the 28 overhang threads exist but must be silenced by the guard (next panel).</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ============ TRAP / FIX ============ -->
+<section class="sec-3">
+  <div class="wrap">
+    <p class="kicker">Trap &amp; Fix</p>
+    <h2>The missing guard</h2>
+    <div class="pair">
+      <div class="trap">
+        <span class="pair-tag">Trap</span>
+<pre>int i = blockIdx.x*blockDim.x + threadIdx.x;
+d_c[i] = d_a[i] + d_b[i];   <span class="tk-cm">// no guard</span></pre>
+        <p>With <code>n = 100</code>, threads 100–127 are still launched — and without a check they
+        happily write past the end of the arrays: out-of-bounds writes, corrupted memory, silent
+        wrong answers.</p>
+      </div>
+      <div class="fix">
+        <span class="pair-tag">Fix</span>
+<pre id="fix-code">int i = blockIdx.x*blockDim.x + threadIdx.x;
+<span class="tk-kw tk-hl" data-bind="guard">if (i &lt; n)</span>
+    d_c[i] = d_a[i] + d_b[i];</pre>
+        <p>The guard costs one comparison per thread. Threads past the end run it, fail it, and do
+        nothing. Hover the guard to see where it bites:</p>
+        <svg id="fig-guard" class="diag" viewBox="0 0 900 90" width="100%" role="img" aria-label="Guard stops overhang threads">
+          <g id="grd-cells"><!-- injected --></g>
+          <rect class="d-note" data-bind="guard" x="736" y="18" width="150" height="40" rx="4"/>
+          <text class="d-lbl-sm" x="811" y="42" text-anchor="middle" pointer-events="none">i &lt; n stops here</text>
+        </svg>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ QUALIFIERS ============ -->
+<section>
+  <div class="wrap">
+    <p class="kicker">Field Guide</p>
+    <h2>The three qualifiers</h2>
+    <table style="border-collapse:collapse;width:100%;font-size:16px">
+      <tr style="border-bottom:2px solid var(--ink)">
+        <th style="text-align:left;padding:10px 12px;font-family:var(--font-mono)">qualifier</th>
+        <th style="text-align:left;padding:10px 12px">runs on</th>
+        <th style="text-align:left;padding:10px 12px">callable from</th>
+      </tr>
+      <tr style="border-bottom:1px dashed var(--line-2)">
+        <td style="padding:10px 12px;font-family:var(--font-mono)">__global__</td>
+        <td style="padding:10px 12px">device</td>
+        <td style="padding:10px 12px">host — this is a kernel; launching it spawns the grid</td>
+      </tr>
+      <tr style="border-bottom:1px dashed var(--line-2)">
+        <td style="padding:10px 12px;font-family:var(--font-mono)">__device__</td>
+        <td style="padding:10px 12px">device</td>
+        <td style="padding:10px 12px">device only — a helper for other device code</td>
+      </tr>
+      <tr>
+        <td style="padding:10px 12px;font-family:var(--font-mono)">__host__</td>
+        <td style="padding:10px 12px">host</td>
+        <td style="padding:10px 12px">host — the default; ordinary C, which is why most functions wear no badge</td>
+      </tr>
+    </table>
+  </div>
+</section>
+
+<!-- ============ CHECKPOINTS ============ -->
+<section class="sec-2">
+  <div class="wrap">
+    <p class="kicker">Checkpoint</p>
+    <h2>Prove the launch to yourself</h2>
+    <div class="check">
+      <p><strong>1.</strong> <code>n = 100</code>, <code>block = 32</code>, grid sized to cover the
+      data. How many threads launch? How many actually work?</p>
+      <button class="check-btn btn-ghost">Reveal</button>
+      <div class="check-ans"><p><code>ceil(100/32) = 4</code> blocks → 4 × 32 = <strong>128</strong>
+      threads launch; only <strong>100</strong> work. The other 28 pass the guard and exit.</p></div>
+    </div>
+    <div class="check">
+      <p><strong>2.</strong> You write a helper that is only ever called from inside kernels. Which
+      qualifier does it wear?</p>
+      <button class="check-btn btn-ghost">Reveal</button>
+      <div class="check-ans"><p><code>__device__</code> — device code, callable from device code
+      only. <code>__global__</code> would let the host launch it as a kernel, which it isn't.</p></div>
+    </div>
+    <div class="check">
+      <p><strong>3.</strong> Before <code>add&lt;&lt;&lt;8, 32&gt;&gt;&gt;(d_a, d_b, d_c, n)</code>
+      can read <code>d_a</code>, what must already have happened?</p>
+      <button class="check-btn btn-ghost">Reveal</button>
+      <div class="check-ans"><p>Device memory must hold the data: <code>cudaMalloc</code> space for
+      <code>d_a</code> (and friends), then <code>cudaMemcpy(..., cudaMemcpyHostToDevice)</code> to
+      fill it. Separate machines, separate memories.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ RUN IT ============ -->
+<section class="sec-3">
+  <div class="wrap">
+    <div class="runcard">
+      <p class="kicker">Run It</p>
+      <h2>Launch your first grid</h2>
+      <p>The lab wires up <code>cudaMalloc</code>, <code>cudaMemcpy</code> and a real
+      <code>&lt;&lt;&lt;...&gt;&gt;&gt;</code> launch. Change the block size and watch the overhang change.</p>
+      <a class="btn" href="../lab.html">Open the lab →</a>
+    </div>
+  </div>
+</section>
+
+<script src="../assets/progress.js"></script>
+<script src="../assets/diagrams.js"></script>
+<script src="../assets/nav.js" data-page="act" data-act="02"
+        data-prev="acts/01-two-machines.html|01 · Two Machines"
+        data-next="acts/03-machine-room.html|03 · The Machine Room"></script>
+<script>
+document.querySelectorAll('.check-btn').forEach(b=>b.addEventListener('click',()=>b.closest('.check').classList.toggle('open')));
+
+GPUFlow.pulse('#fig-copy');
+
+// build poke2 blocks / lanes / cells and the two 128-slot strips
+(function(){
+  const NS='http://www.w3.org/2000/svg';
+  const mk=(cls,attrs)=>{ const el=document.createElementNS(NS, cls==='text'?'text':'rect');
+    if(cls!=='text') el.setAttribute('class',cls);
+    for(const k in attrs) el.setAttribute(k, attrs[k]); return el; };
+
+  const bg=document.getElementById('p2-blocks');
+  for(let k=0;k<8;k++){
+    const b=mk('d-ctl d-hover',{id:'p2-blk'+k,x:48+(k%4)*92,y:128+Math.floor(k/4)*92,width:80,height:76,rx:4});
+    bg.appendChild(b);
+    const t=mk('text',{x:88+(k%4)*92,y:170+Math.floor(k/4)*92,'text-anchor':'middle'});
+    t.setAttribute('class','d-lbl-sm'); t.setAttribute('pointer-events','none');
+    t.textContent='block '+k; bg.appendChild(t);
+  }
+  const lg=document.getElementById('p2-lanes');
+  for(let k=0;k<32;k++){
+    lg.appendChild(mk('d-reg',{id:'p2-lane'+k,x:468+(k%16)*12,y:126+Math.floor(k/16)*44,width:10,height:38,rx:2}));
+  }
+  const cg=document.getElementById('p2-cells');
+  for(let k=0;k<32;k++){
+    cg.appendChild(mk('d-reg',{id:'p2-cell'+k,x:460+k*13,y:282,width:11,height:30,rx:2}));
+  }
+  // 128-slot strips (numbers + guard): first 100 teal, last 28 hatched
+  [['ovh-cells',false],['grd-cells',true]].forEach(([id,guard])=>{
+    const g=document.getElementById(id);
+    for(let k=0;k<128;k++){
+      const cls=(k<100)?'d-reg':'d-stall';
+      g.appendChild(mk(cls,{x:14+k*6.9,y:26,width:5.6,height:38,rx:1}));
+    }
+    if(guard){
+      const line=mk('rect',{x:14+100*6.9-2,y:14,width:2,height:62,fill:'var(--pink)',stroke:'none'});
+      g.appendChild(line);
+    }
+  });
+  // index strip: 32 cells colored by block, block 2 gold, cell 21 pink
+  const ig=document.getElementById('idx-cells');
+  for(let k=0;k<32;k++){
+    const blk=Math.floor(k/8);
+    ig.appendChild(mk(blk===2?'d-box':(blk===0?'d-reg':(blk===1?'d-note':'d-ctl')),
+      {x:30+k*26,y:44,width:22,height:44,rx:3}));
+    if(k%8===0){ const t=mk('text',{x:41+blk*208,y:106,'text-anchor':'middle'});
+      t.setAttribute('class','d-num'); t.textContent='block '+blk; ig.appendChild(t); }
+  }
+  const h=mk('rect',{x:30+21*26,y:44,width:22,height:44,rx:3,fill:'none',stroke:'var(--coral)','stroke-width':3});
+  ig.appendChild(h);
+  const hl=mk('text',{x:41+21*26,y:40,'text-anchor':'middle'});
+  hl.setAttribute('class','d-num'); hl.textContent='i = 21'; ig.appendChild(hl);
+})();
+
+const p2set=(id,v)=>{ const el=document.getElementById(id); if(el) el.style.opacity=v; };
+const p2blocks=Array.from({length:8},(_,k)=>document.getElementById('p2-blk'+k));
+const p2lanes=Array.from({length:32},(_,k)=>document.getElementById('p2-lane'+k));
+const p2cells=Array.from({length:32},(_,k)=>document.getElementById('p2-cell'+k));
+
+GPUScrubber.create(document.getElementById('poke2-ui'), [
+  { label:'The launch line', dur:1.6,
+    at:()=>{ p2set('p2-kernel',1); p2set('p2-grid',0.2); p2set('p2-zoom',0.15);
+      p2set('p2-data',0.15); p2set('p2-spmd',0); } },
+  { label:'grid expands into 8 blocks', dur:1.8,
+    at:(t)=>{ p2set('p2-kernel',0.6); p2set('p2-grid',1); p2set('p2-zoom',0.15);
+      p2set('p2-data',0.15); p2set('p2-spmd',0);
+      p2blocks.forEach((b,k)=>{ if(b) b.style.opacity=(t*8>k)?1:0.25; }); } },
+  { label:'one block opens: 32 threads', dur:1.8,
+    at:(t)=>{ p2set('p2-kernel',0.6); p2set('p2-grid',0.5); p2set('p2-zoom',1);
+      p2set('p2-data',0.15); p2set('p2-spmd',0);
+      p2blocks.forEach(b=>{ if(b) b.style.opacity=1; });
+      p2lanes.forEach((l,k)=>{ if(l) l.style.opacity=(k/32<t)?1:0.3; }); } },
+  { label:'threads land on their data — SPMD', dur:2.2,
+    at:(t)=>{ p2set('p2-kernel',0.6); p2set('p2-grid',0.5); p2set('p2-zoom',1);
+      p2set('p2-data',1); p2lanes.forEach(l=>{ if(l) l.style.opacity=1; });
+      p2cells.forEach((c,k)=>{ if(c) c.style.opacity=(k/32<t)?1:0.25; });
+      p2set('p2-spmd', t>0.5?1:0); } }
+], { loop:true });
+
+GPUFlow.bindCode(document.getElementById('poke2'), document.getElementById('launch-code'));
+GPUFlow.bindCode(document.getElementById('fig-guard'), document.getElementById('fix-code'));
+</script>
+</body>
+</html>

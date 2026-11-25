@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>09 · The Bit — GPU Explorer</title>
+<meta name="description" content="IEEE 754: why 2.0 + 0.25 + 0.25 can equal 2.0 on a GPU, and why parallel sums are often MORE accurate.">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/base.css">
+<link rel="stylesheet" href="../assets/components.css">
+</head>
+<body>
+
+<!-- ============ HOOK ============ -->
+<section class="sec-2">
+  <div class="wrap">
+    <p class="kicker">ACT 09 · IEEE 754</p>
+    <h1>The Bit</h1>
+    <p class="lede">On a GPU, 2.0 + 0.25 + 0.25 can equal 2.0. Your CPU says 2.5.
+    Both are right.</p>
+  </div>
+</section>
+
+<!-- ============ THE TRADE ============ -->
+<section>
+  <div class="wrap">
+    <div class="ledger">
+      <div class="ledger-row"><span class="ltag ltag-coral">Constraint</span>
+        <p class="ledger-text">Infinitely many reals, <strong>finitely many bits</strong>. Every float is a rounding of the truth.</p></div>
+      <div class="ledger-row"><span class="ltag ltag-blue">Design</span>
+        <p class="ledger-text"><strong>IEEE 754</strong>: value = (−1)<sup>S</sup> × M × 2<sup>E</sup>. Sign bit, biased exponent, mantissa with a <strong>hidden leading 1</strong> — n stored mantissa bits buy n+1 effective bits (float: 8+23 → 24; double: 11+52 → 53).</p></div>
+      <div class="ledger-row"><span class="ltag ltag-gold">Tax</span>
+        <p class="ledger-text">Addition is <strong>not associative</strong>, and representable numbers leave <strong>ULP gaps</strong> that widen as magnitudes grow.</p></div>
+      <div class="ledger-row"><span class="ltag ltag-teal">Trick</span>
+        <p class="ledger-text"><strong>Tree reductions</strong> — pair small values together before they meet a giant — and <strong>conscious intrinsics</strong>: <code>__sinf</code> when ≥2 ULP is fine, <code>sinf</code> when it isn't.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ POKE: 5-BIT SCRUBBER ============ -->
+<section class="sec-2">
+  <div class="wrap">
+    <p class="kicker">POKE IT</p>
+    <h2>A 5-bit computer loses the bit in front of you</h2>
+    <p>Teaching model: <strong>1 sign bit · 2 exponent bits · 2 mantissa bits</strong>,
+    plus the hidden 1 → three mantissa positions, the last one hanging over a cliff.
+    Same numbers as the hook: 2.0 + 0.25 + 0.25.</p>
+
+    <figure class="fig">
+      <div id="bitScrub"></div>
+      <svg id="bitSvg" class="diag" viewBox="0 0 760 320" width="100%" role="img" aria-label="Five-bit model: sequential addition right-shifts the small value away; tree addition keeps it">
+        <!-- mantissa register -->
+        <text class="d-lbl" x="40" y="44">mantissa register (hidden 1 in gold, 2 stored bits in teal)</text>
+        <rect class="d-box"  x="40" y="58" width="52" height="40" rx="4"/>
+        <text class="d-num" x="66" y="84" text-anchor="middle">1</text>
+        <rect class="d-reg" x="96" y="58" width="52" height="40" rx="4"/>
+        <text class="d-num" id="bitM1" x="122" y="84" text-anchor="middle">0</text>
+        <rect class="d-reg" x="152" y="58" width="52" height="40" rx="4"/>
+        <text class="d-num" id="bitM2" x="178" y="84" text-anchor="middle">0</text>
+        <rect x="208" y="58" width="52" height="40" rx="4" fill="none" stroke="var(--coral)" stroke-width="1.5" stroke-dasharray="4 3"/>
+        <text class="d-num" id="bitM3" x="234" y="84" text-anchor="middle" fill="var(--coral)"></text>
+        <text class="d-lbl-sm" x="208" y="118" fill="var(--coral)" id="bitCliff">↳ bit falls off here</text>
+
+        <!-- running narrative -->
+        <text class="d-lbl" id="bitLine1" x="40" y="168"></text>
+        <text class="d-lbl" id="bitLine2" x="40" y="192"></text>
+        <text class="d-lbl" id="bitLine3" x="40" y="216"></text>
+        <text class="d-lbl" id="bitResult" x="40" y="256" font-weight="bold"></text>
+
+        <text class="d-lbl-sm" x="40" y="300">coral bits are exact arithmetic that the 5-bit register cannot keep</text>
+      </svg>
+      <figcaption>Fig. 1 — Sequential addition aligns everything to the big exponent, so the small value is right-shifted into the cliff. Tree addition lets small values meet each other first — and lands on 2.5, the CPU's own answer, because 2.25 isn't representable in this 5-bit format at all (it needs three mantissa bits).</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ============ FIGURE: FIELD STRIPS ============ -->
+<section>
+  <div class="wrap">
+    <p class="kicker">THE REAL THING</p>
+    <h2>float and double, field by field</h2>
+
+    <figure class="fig">
+      <svg class="diag" viewBox="0 0 720 200" width="100%" role="img" aria-label="Field strips: float 1 sign, 8 exponent, 23 mantissa; double 1 sign, 11 exponent, 52 mantissa; hidden bit noted">
+        <text class="d-lbl" x="20" y="40">float — 32 bits</text>
+        <rect class="d-ctl" x="20"  y="52" width="28" height="34" rx="3"/>
+        <rect class="d-box" x="52"  y="52" width="150" height="34" rx="3"/>
+        <rect class="d-reg" x="206" y="52" width="430" height="34" rx="3"/>
+        <text class="d-num" x="34"  y="74" text-anchor="middle">S</text>
+        <text class="d-num" x="127" y="74" text-anchor="middle">E × 8 (biased)</text>
+        <text class="d-num" x="421" y="74" text-anchor="middle">M × 23 stored</text>
+        <text class="d-num" x="650" y="74" fill="var(--pink)">+ hidden 1 → 24 effective</text>
+
+        <text class="d-lbl" x="20" y="140">double — 64 bits</text>
+        <rect class="d-ctl" x="20"  y="152" width="28" height="34" rx="3"/>
+        <rect class="d-box" x="52"  y="152" width="206" height="34" rx="3"/>
+        <rect class="d-reg" x="262" y="152" width="374" height="34" rx="3"/>
+        <text class="d-num" x="34"  y="174" text-anchor="middle">S</text>
+        <text class="d-num" x="155" y="174" text-anchor="middle">E × 11 (biased)</text>
+        <text class="d-num" x="449" y="174" text-anchor="middle">M × 52 stored</text>
+        <text class="d-num" x="650" y="174" fill="var(--pink)">+ hidden 1 → 53</text>
+      </svg>
+      <figcaption>Fig. 2 — The hidden bit: the leading 1 of a normalized mantissa is never stored, so 23 stored bits behave like 24. That one bit × 29 exponent bits is why double's error is 2<sup>29</sup> ≈ 500M× smaller than float's.</figcaption>
+    </figure>
+
+    <div class="figrow">
+      <figure class="fig">
+        <svg class="diag" viewBox="0 0 360 220" width="100%" role="img" aria-label="Number line: dots denser near zero, zero gap, denormals filling the gap evenly">
+          <line x1="20" y1="120" x2="340" y2="120" stroke="var(--ink-3)" stroke-width="1.5"/>
+          <!-- gap at zero -->
+          <rect x="168" y="106" width="24" height="28" fill="var(--coral-soft)" stroke="var(--coral)" stroke-width="1"/>
+          <text class="d-lbl-sm" x="180" y="152" text-anchor="middle" fill="var(--coral)">zero gap</text>
+          <!-- normalized: sparser away from 0 -->
+          <g fill="var(--teal)">
+            <circle cx="60" cy="120" r="2"/><circle cx="84" cy="120" r="2"/><circle cx="108" cy="120" r="2"/><circle cx="132" cy="120" r="2"/><circle cx="152" cy="120" r="2"/>
+            <circle cx="208" cy="120" r="2"/><circle cx="228" cy="120" r="2"/><circle cx="252" cy="120" r="2"/><circle cx="276" cy="120" r="2"/><circle cx="300" cy="120" r="2"/>
+          </g>
+          <!-- denormals: even spacing in the gap -->
+          <g fill="var(--gold)">
+            <circle cx="171" cy="120" r="2"/><circle cx="175" cy="120" r="2"/><circle cx="179" cy="120" r="2"/><circle cx="183" cy="120" r="2"/><circle cx="187" cy="120" r="2"/><circle cx="191" cy="120" r="2"/>
+          </g>
+          <text class="d-lbl-sm" x="60" y="96">exponent intervals (2ⁿ boundaries)</text>
+          <text class="d-lbl-sm" x="180" y="182" text-anchor="middle" fill="var(--gold)">denormals: E=0 → 0.xx₂, even spacing, no cliff at zero</text>
+          <text class="d-lbl-sm" x="60" y="40">same number of mantissa steps per interval —</text>
+          <text class="d-lbl-sm" x="60" y="56">so representables are dense near 0, sparse far away</text>
+        </svg>
+        <figcaption>Fig. 3 — The real line, float edition: dense near zero, ULP gaps growing with magnitude, and denormals filling the old abrupt-underflow cliff.</figcaption>
+      </figure>
+
+      <figure class="fig">
+        <div class="ledger">
+          <div class="ledger-row"><span class="ltag ltag-coral">E = all 1s · M ≠ 0</span>
+            <p class="ledger-text"><strong>NaN</strong> — quiet NaN propagates through arithmetic. GPUs ship <strong>quiet-only</strong>: signaling NaNs cost too much across thousands of threads.</p></div>
+          <div class="ledger-row"><span class="ltag ltag-blue">E = all 1s · M = 0</span>
+            <p class="ledger-text"><strong>±∞</strong> — overflow's official answer; 1/0 too.</p></div>
+          <div class="ledger-row"><span class="ltag ltag-gold">E = 0 · M ≠ 0</span>
+            <p class="ledger-text"><strong>Denormal</strong> — mantissa becomes 0.xx₂, trading precision for graceful underflow.</p></div>
+          <div class="ledger-row"><span class="ltag ltag-teal">E = 0 · M = 0</span>
+            <p class="ledger-text"><strong>0.0</strong> — the only way to write zero; there is no implicit 1 here.</p></div>
+        </div>
+        <figcaption>Fig. 4 — Special patterns. The biased exponent is why unsigned comparators can order floats by their raw bits.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<!-- ============ NUMBERS ============ -->
+<section class="sec-2">
+  <div class="wrap">
+    <p class="kicker">NUMBERS</p>
+    <h2>ULP, intrinsics, and the 500M×</h2>
+<pre><code><span class="tk-cm">// the 5-bit example, replayed on real hardware</span>
+sequential:  ((2.0f + 0.25f) + 0.25f)   <span class="tk-cm">// small value right-shifted away → 2.0</span>
+tree:        (2.0f + (0.25f + 0.25f))   <span class="tk-cm">// smalls pair to 0.5 → survives → exact</span>
+
+<span class="tk-cm">// error budget</span>
+ideal rounding error:  ≤ 0.5 ULP          <span class="tk-cm">// any correctly-rounded op</span>
+__sinf(x):            ≥ 2 ULP             <span class="tk-cm">// fast intrinsic — 4× looser, much faster</span>
+float vs double:      error × 2^29 ≈ <span class="tk-num">500,000,000</span>  <span class="tk-cm">// 24 vs 53 effective bits</span></code></pre>
+    <p><strong>ULP</strong> — unit in the last place — is the gap between adjacent
+    representables. It doubles every time you cross a power of two.</p>
+  </div>
+</section>
+
+<!-- ============ TRAP / FIX ============ -->
+<section>
+  <div class="wrap">
+    <p class="kicker">TRAP &amp; FIX</p>
+    <div class="pair">
+      <div class="trap">
+        <span class="pair-tag">Trap</span>
+        <p><strong>Trusting associativity.</strong> A sequential accumulation of a
+        huge running total silently eats every small term that arrives after the
+        total gets big — millions of measurements can sum to the first one.</p>
+      </div>
+      <div class="fix">
+        <span class="pair-tag">Fix</span>
+        <p><strong>Tree reductions</strong> — pair smalls with smalls at every level.
+        Parallelism isn't just faster here; it's often <strong>more accurate</strong>
+        than the serial version. For serial fallbacks, presort ascending so small
+        values accumulate before the total dwarfs them.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ CHECKPOINT ============ -->
+<section class="sec-2">
+  <div class="wrap">
+    <p class="kicker">CHECKPOINT</p>
+    <h2>Read the bits</h2>
+
+    <div class="check">
+      <p>In the 5-bit model, why does <code>0.25 + 0.25</code> survive when
+      <code>2.0 + 0.25</code> doesn't?</p>
+      <button class="check-btn btn-ghost" type="button">Reveal</button>
+      <div class="check-ans">
+        <p>Equal exponents. 0.25 + 0.25 aligns two identical scales — 1.00₂ × 2⁻¹,
+        no shift, no loss. 2.0 + 0.25 forces 0.25 down two binades to 0.01₂ × 2¹,
+        and the third mantissa position it needs sits past the register's cliff.</p>
+      </div>
+    </div>
+
+    <div class="check">
+      <p>Your kernel sums 10⁶ sensor readings in one thread, then parallelises it
+      as a tree — and the parallel answer is <em>different</em>. Which do you trust?</p>
+      <button class="check-btn btn-ghost" type="button">Reveal</button>
+      <div class="check-ans">
+        <p>Usually the <strong>tree</strong>. The serial sum's error grows with every
+        add against a swollen total; the tree's total error grows with
+        log₂(10⁶) ≈ 20 levels. Different doesn't mean worse — check which is
+        closer to a double-precision reference.</p>
+      </div>
+    </div>
+
+    <div class="check">
+      <p>A graphics kernel calls <code>__sinf</code> for a lighting effect; a
+      navigation kernel needs <code>sinf</code>. One line each: why?</p>
+      <button class="check-btn btn-ghost" type="button">Reveal</button>
+      <div class="check-ans">
+        <p>The effect is judged by eyes — <strong>≥2 ULP is invisible</strong>, take the
+        fast intrinsic. A navigation answer feeds position integration, where ULPs
+        <strong>accumulate across iterations</strong> — pay for the correctly-rounded
+        version.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ RUN IT ============ -->
+<section>
+  <div class="wrap">
+    <div class="runcard">
+      <p class="kicker">RUN IT</p>
+      <h2>Break associativity yourself</h2>
+      <p>The lab's float notebook reproduces the 2.0 + 0.25 + 0.25 trap at full
+      precision and times <code>__sinf</code> against <code>sinf</code>.</p>
+      <a class="btn" href="../lab.html">Open the Lab →</a>
+    </div>
+  </div>
+</section>
+
+<script src="../assets/progress.js"></script>
+<script src="../assets/diagrams.js"></script>
+<script src="../assets/nav.js" data-page="act" data-act="09"
+        data-prev="acts/08-cliff.html|08 · The Cliff"
+        data-next="acts/10-capstone.html|10 · The Replay"></script>
+<script>
+document.querySelectorAll('.check-btn').forEach(function(b){
+  b.addEventListener('click', function(){ b.closest('.check').classList.toggle('open'); });
+});
+
+/* ---- 5-bit addition scrubber: all drawing absolute from t01 ---- */
+(function(){
+  var m1 = document.getElementById('bitM1');
+  var m2 = document.getElementById('bitM2');
+  var m3 = document.getElementById('bitM3');
+  var l1 = document.getElementById('bitLine1');
+  var l2 = document.getElementById('bitLine2');
+  var l3 = document.getElementById('bitLine3');
+  var res = document.getElementById('bitResult');
+  var cliff = document.getElementById('bitCliff');
+
+  function reset(){ m1.textContent='0'; m2.textContent='0'; m3.textContent='';
+    l1.textContent=''; l2.textContent=''; l3.textContent=''; res.textContent='';
+    cliff.setAttribute('opacity', 0); }
+
+  var steps = [
+    { label: 'Sequential · 2.0 + 0.25 — align to the big exponent', dur: 3,
+      at: function(t){
+        if (t <= 0) { reset(); return; }
+        cliff.setAttribute('opacity', 1);
+        l1.textContent = '2.0   = 1.00₂ × 2¹   (register: 1 | 0 | 0)';
+        m1.textContent = '0'; m2.textContent = '0';
+        l2.textContent = t > 0.3 ? '0.25  = 0.01₂ × 2¹   (aligned down two binades)' : '';
+        m3.textContent = t > 0.5 ? '1' : '';
+        l3.textContent = t > 0.6 ? 'exact sum = 1.001₂ × 2¹ — but the register ends at the dashed edge' : '';
+        if (t > 0.8){
+          res.textContent = 'the third bit falls off → rounds back to 1.00₂ × 2¹ = 2.0';
+          m3.textContent = '';
+        } else res.textContent = '';
+      } },
+    { label: 'Sequential · + 0.25 again — same fate', dur: 2,
+      at: function(t){
+        cliff.setAttribute('opacity', 1);
+        l1.textContent = '2.0 + 0.25 → 2.0 (previous step)';
+        l2.textContent = '2.0 + 0.25 → the bit right-shifts away, again';
+        l3.textContent = '';
+        m3.textContent = t > 0.4 && t < 0.75 ? '1' : '';
+        res.textContent = t >= 0.75 ? 'sequential sum = 2.0 — both additions erased' : '';
+      } },
+    { label: 'Tree · smalls first: 0.25 + 0.25 = 0.5, exactly', dur: 2.5,
+      at: function(t){
+        cliff.setAttribute('opacity', 0);
+        l1.textContent = '0.25 = 1.00₂ × 2⁻²   and   0.25 = 1.00₂ × 2⁻²';
+        l2.textContent = t > 0.4 ? 'equal exponents → no shift → 1.00₂ × 2⁻¹ = 0.5, bit-exact' : '';
+        l3.textContent = '';
+        res.textContent = t > 0.7 ? 'the small value survives by meeting its own kind first' : '';
+      } },
+    { label: 'Tree · 2.0 + 0.5 → every kept bit lands', dur: 3,
+      at: function(t){
+        cliff.setAttribute('opacity', 1);
+        l1.textContent = '2.0 = 1.00₂ × 2¹   ·   0.5 = 0.01₂ × 2¹ (aligned)';
+        l2.textContent = t > 0.35 ? '1.00₂ + 0.01₂ = 1.01₂ × 2¹' : '';
+        m1.textContent = t > 0.35 ? '1' : '0';
+        m2.textContent = t > 0.55 ? '0' : '0';
+        m3.textContent = '';
+        l3.textContent = t > 0.6 ? '1.01₂ fits — three positions, three bits, nothing lost' : '';
+        res.textContent = t >= 0.8 ? 'tree sum = 2.5 — the CPU\u2019s own answer, on a 5-bit machine' : '';
+      } }
+  ];
+
+  GPUScrubber.create(document.getElementById('bitScrub'), steps, { loop:true, autoplay:true, label:'Five-bit adder' });
+})();
+</script>
+</body>
+</html>

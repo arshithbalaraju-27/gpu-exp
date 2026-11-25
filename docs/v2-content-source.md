@@ -117,7 +117,8 @@ registers/SM examples) — present them as the book's teaching examples, not as 
 - Accuracy: ULP = gap between adjacent representables; ideal max error 0.5 ULP; fast intrinsics
   (`__sinf`) trade accuracy (≥2 ULP) for speed.
 - Addition is NOT associative: 5-bit model example — sequential ((2.0 + 0.25) + 0.25) → small
-  values right-shifted away → 2.0; tree reduction (2.0 + (0.25+0.25=0.5)) → 2.25. Parallel tree
+  values right-shifted away → 2.0; tree reduction (2.0 + (0.25+0.25=0.5)) → 2.5 (verified: 2.25
+  is not representable in the 1+2+2 format — needs 3 mantissa bits; 2.5 = 1.01₂×2¹ is). Parallel tree
   reductions are often MORE accurate; presorting data ascending helps parallel sum stability.
 
 ## §10 Capstone (Ch 9 — DCS case study)

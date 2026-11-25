@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GPU Explorer — a field guide to the silicon</title>
+  <meta name="description" content="One small CUDA kernel, read nine ways — an illustrated course on how GPUs are designed and how to program them.">
+  <link rel="stylesheet" href="assets/tokens.css">
+  <link rel="stylesheet" href="assets/base.css">
+  <link rel="stylesheet" href="assets/components.css">
+  <style>
+    /* ---- page-local layout (home only) ---- */
+
+    /* hero */
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr);
+      gap: 48px;
+      align-items: center;
+    }
+    .hero-start { margin-top: 22px; font-size: 15px; color: var(--ink-2); }
+    .hero-start a { font-weight: 600; }
+    .kernel-pre { font-size: 13px; line-height: 1.7; }
+    .kernel-meta {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-3);
+      margin-top: 12px;
+    }
+    /* revealed redactions take back their token ink */
+    .redacted[data-open].tk-kw { color: var(--blue); font-weight: 600; }
+    .redacted[data-open].tk-fn { color: var(--teal); }
+
+    /* the path — staggered map on a spine */
+    .pathmap {
+      position: relative;
+      max-width: 860px;
+      margin: 40px auto 0;
+    }
+    .pathmap::before {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 14px;
+      bottom: 14px;
+      width: 2px;
+      margin-left: -1px;
+      background: var(--line-2);
+    }
+    .prow {
+      position: relative;
+      display: grid;
+      grid-template-columns: 1fr 72px 1fr;
+      align-items: center;
+      padding: 13px 0;
+      color: inherit;
+      text-decoration: none;
+    }
+    .pchip {
+      grid-column: 2;
+      justify-self: center;
+      z-index: 1;
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      background: var(--card);
+      border: 2px solid var(--line-2);
+      display: grid;
+      place-items: center;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      color: var(--ink-2);
+      transition: background .25s var(--ease), border-color .25s var(--ease), transform .15s var(--ease);
+    }
+    .pbody { min-width: 0; }
+    .prow:nth-child(odd)  .pbody { grid-column: 1; justify-self: end; text-align: right; padding-right: 4px; }
+    .prow:nth-child(even) .pbody { grid-column: 3; justify-self: start; text-align: left; padding-left: 4px; }
+    .ptitle {
+      font-family: var(--font-display);
+      font-weight: 600;
+      font-size: 1.18rem;
+      line-height: 1.2;
+      transition: color .15s var(--ease);
+    }
+    .ptrade { font-size: 15px; color: var(--ink-2); margin-top: 2px; }
+    .pmeta {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+      color: var(--ink-3);
+      margin-top: 5px;
+    }
+    .prow:hover .ptitle { color: var(--blue); }
+    .prow:hover .pchip { transform: scale(1.08); border-color: var(--ink); }
+    .prow:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; border-radius: var(--radius-sm); }
+    /* done state — teal accent */
+    .prow.done .pchip { background: var(--teal-soft); border-color: var(--teal); color: var(--ink); }
+    .prow.done .pdur { display: none; }
+    .prow.done .pread { display: inline; color: var(--teal); }
+    .pread { display: none; }
+    .path-end {
+      max-width: 860px;
+      margin: 28px auto 0;
+      text-align: center;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      letter-spacing: .04em;
+      color: var(--ink-3);
+    }
+
+    /* your GPU — die face */
+    .die {
+      display: grid;
+      grid-template-columns: repeat(16, 24px);
+      gap: 18px 6px;
+      width: max-content;
+      margin-inline: auto;
+    }
+    .die-cell.gold  { background: var(--gold-soft);  border-color: var(--gold); }
+    .die-cell.coral { background: var(--coral-soft); border-color: var(--coral); }
+    .die-legend {
+      margin-top: 22px;
+      text-align: center;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: .05em;
+      color: var(--ink-3);
+    }
+    .lg {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      vertical-align: -1px;
+      margin: 0 4px 0 10px;
+      border: 1px solid var(--line-2);
+      background: var(--paper-2);
+    }
+    .lg-teal  { background: var(--teal-soft);  border-color: var(--teal); }
+    .lg-gold  { background: var(--gold-soft);  border-color: var(--gold); }
+    .lg-coral { background: var(--coral-soft); border-color: var(--coral); }
+    .btn-ghost.btn-sm { padding: 5px 14px; font-size: 13px; }
+    figcaption.die-cap { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+
+    @media (max-width: 900px) {
+      .hero-grid { grid-template-columns: 1fr; gap: 32px; }
+    }
+    @media (max-width: 700px) {
+      .pathmap::before { left: 21px; }
+      .prow { grid-template-columns: 44px 1fr; padding: 11px 0; }
+      .pchip { grid-column: 1; width: 38px; height: 38px; font-size: 12px; }
+      .prow:nth-child(odd) .pbody,
+      .prow:nth-child(even) .pbody {
+        grid-column: 2;
+        justify-self: start;
+        text-align: left;
+        padding-left: 14px;
+      }
+    }
+    @media (max-width: 520px) {
+      .die { grid-template-columns: repeat(16, 18px); gap: 13px 4px; }
+      .die-cell { width: 18px; height: 18px; border-radius: 4px; }
+      .die-cell[data-label]::after { font-size: 8px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ============ HERO — the promise + the redacted kernel ============ -->
+  <section id="top">
+    <div class="wrap">
+      <div class="hero-grid">
+        <div>
+          <span class="kicker">A FIELD GUIDE TO THE SILICON</span>
+          <h1>One kernel, read nine&nbsp;ways.</h1>
+          <p class="lede">
+            GPU Explorer is a ten-act course on how GPUs are built and how CUDA puts
+            them to work. We take one small tiled matrix multiply — the kernel on the
+            right — and read it again and again, each act lifting a few more black
+            bars, until the machine underneath makes sense.
+          </p>
+          <p class="hero-start">
+            Start with <a href="acts/01-two-machines.html">Act 01 · Two Machines</a> —
+            no GPU, no CUDA install, nothing to run until you want to.
+          </p>
+        </div>
+
+        <figure class="fig">
+          <pre class="kernel-pre"><code><span class="tk-cm">// host — the launch configuration (a story for Act 02)</span>
+<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §2 · The Launch">dim3</span> gridDim(N/TILE, N/TILE), blockDim(TILE, TILE);
+matmulTiled<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §2 · The Launch">&lt;&lt;&lt;gridDim, blockDim&gt;&gt;&gt;</span>(dA, dB, dC, N);
+
+<span class="tk-cm">// device — one block computes one TILE×TILE patch of C</span>
+<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §2 · The Launch">__global__</span> <span class="tk-kw">void</span> <span class="tk-fn">matmulTiled</span>(<span class="tk-kw">const</span> <span class="tk-id">float</span>* A, <span class="tk-kw">const</span> <span class="tk-id">float</span>* B, <span class="tk-id">float</span>* C, <span class="tk-id">int</span> N) {
+  <span class="tk-kw redacted" data-act="act05" data-tip="unlocks in §5 · The Tile">__shared__</span> <span class="tk-id">float</span> tileA[TILE][TILE];
+  <span class="tk-kw redacted" data-act="act05" data-tip="unlocks in §5 · The Tile">__shared__</span> <span class="tk-id">float</span> tileB[TILE][TILE];
+  <span class="tk-id">int</span> tx = <span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §2 · The Launch">threadIdx</span>.x, ty = <span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §2 · The Launch">threadIdx</span>.y;
+  <span class="tk-id">int</span> row = <span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §2 · The Launch">blockIdx</span>.y * <span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §2 · The Launch">blockDim</span>.y + ty;
+  <span class="tk-id">int</span> col = <span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §2 · The Launch">blockIdx</span>.x * <span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §2 · The Launch">blockDim</span>.x + tx;
+  <span class="tk-id">float</span> sum = <span class="tk-num">0.0f</span>;
+  <span class="tk-kw">for</span> (<span class="tk-id">int</span> t = <span class="tk-num">0</span>; t &lt; N/TILE; ++t) {  <span class="tk-cm">// march down the tiles</span>
+    tileA[ty][tx] = A[row*N + t*TILE + tx];
+    tileB[ty][tx] = B[(t*TILE + ty)*N + col];
+    <span class="tk-fn redacted" data-act="act03" data-tip="unlocks in §3 · The Machine Room">__syncthreads</span>();               <span class="tk-cm">// the tile has landed</span>
+    <span class="tk-kw">for</span> (<span class="tk-id">int</span> k = <span class="tk-num">0</span>; k &lt; TILE; ++k)
+      sum += tileA[ty][k] * tileB[k][tx];
+    <span class="tk-fn redacted" data-act="act03" data-tip="unlocks in §3 · The Machine Room">__syncthreads</span>();               <span class="tk-cm">// everyone done reading it</span>
+  }
+  C[row*N + col] = sum;              <span class="tk-cm">// ragged edges: Act 05 tells that story</span>
+}</code></pre>
+          <p class="kernel-meta"><span id="redact-readout">…</span> · By §10 you'll read every line.</p>
+          <figcaption>
+            The kernel, as you first meet it: almost familiar C, with the CUDA parts
+            still classified. Hover a black bar to see which act unlocks it.
+          </figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ TWO MACHINES — why a second machine exists ============ -->
+  <section class="sec-2" id="two-machines">
+    <div class="wrap">
+      <span class="kicker">BEFORE ACT 01 · THE PREMISE</span>
+      <h2>Every computer is two machines.</h2>
+
+      <div style="max-width:720px; margin-bottom:36px;">
+        <p>
+          Open any laptop and you'll find two processors built on the same silicon,
+          with opposite philosophies. The CPU is engineered to make <em>one</em>
+          instruction stream finish as fast as possible: huge caches, branch
+          predictors, deep pipelines — billions of transistors devoted to hiding the
+          latency of a single thread.
+        </p>
+        <p>
+          The GPU spends the same transistor budget the other way. It is a grid of
+          Streaming Multiprocessors, each a herd of small arithmetic units that share
+          one control logic and one instruction cache. Each thread is slow. Nobody
+          cares — there are thousands of others in flight, so the machine stays busy
+          and <em>throughput</em> is what you feel.
+        </p>
+      </div>
+
+      <div class="figrow">
+        <figure class="fig">
+          <svg class="diag" id="dies-svg" viewBox="0 0 680 316" role="img"
+               aria-label="Two die floorplans side by side. The CPU die holds four large control-and-cache cores and a large last-level cache, threaded by one long blue control pulse. The GPU die holds four SM clusters of many small ALUs, swept by many short teal data pulses, with a coral pulse feeding in from off-chip GDDR DRAM.">
+            <!-- divider -->
+            <line x1="340" y1="40" x2="340" y2="264" stroke="var(--line)" stroke-width="1.5" stroke-dasharray="4 6"/>
+
+            <!-- ======= CPU die ======= -->
+            <text x="172" y="24" text-anchor="middle" class="d-lbl">CPU — few deep pipelines</text>
+            <rect x="24" y="40" width="296" height="224" rx="16" style="fill:var(--paper-2);stroke:var(--line-2);stroke-width:1.5"/>
+            <!-- 4 big control+cache cores -->
+            <rect class="d-ctl" x="40"  y="58"  width="124" height="58" rx="10"/>
+            <rect class="d-ctl" x="168" y="58"  width="124" height="58" rx="10"/>
+            <rect class="d-ctl" x="40"  y="128" width="124" height="58" rx="10"/>
+            <rect class="d-ctl" x="168" y="128" width="124" height="58" rx="10"/>
+            <text x="102" y="78" text-anchor="middle" class="d-lbl-sm">control</text>
+            <!-- per-core cache strips -->
+            <rect class="d-box" x="52"  y="90"  width="100" height="14" rx="5"/>
+            <rect class="d-box" x="180" y="90"  width="100" height="14" rx="5"/>
+            <rect class="d-box" x="52"  y="160" width="100" height="14" rx="5"/>
+            <rect class="d-box" x="180" y="160" width="100" height="14" rx="5"/>
+            <text x="288" y="112" text-anchor="middle" class="d-lbl-sm" style="fill:var(--gold)">cache</text>
+            <!-- last-level cache -->
+            <rect class="d-box" x="40" y="200" width="252" height="36" rx="10"/>
+            <text x="166" y="222" text-anchor="middle" class="d-lbl-sm">last-level cache (big)</text>
+            <!-- one deep control pulse -->
+            <path class="flow" style="stroke:var(--blue); --flow-dur:3s" d="M 6 87 H 230 V 218 H 302"/>
+            <text x="172" y="286" text-anchor="middle" class="d-num">few wide cores · deep pipelines · big caches</text>
+
+            <!-- ======= GPU die ======= -->
+            <text x="508" y="24" text-anchor="middle" class="d-lbl">GPU — a sea of shallow ones</text>
+            <rect x="360" y="40" width="296" height="224" rx="16" style="fill:var(--paper-2);stroke:var(--line-2);stroke-width:1.5"/>
+
+            <!-- SM cluster 1 -->
+            <g>
+              <rect class="d-ctl" x="376" y="62" width="128" height="16" rx="6"/>
+              <rect class="d-reg" x="381" y="84"  width="26" height="14" rx="4"/><rect class="d-reg" x="413" y="84"  width="26" height="14" rx="4"/><rect class="d-reg" x="445" y="84"  width="26" height="14" rx="4"/><rect class="d-reg" x="477" y="84"  width="26" height="14" rx="4"/>
+              <rect class="d-reg" x="381" y="102" width="26" height="14" rx="4"/><rect class="d-reg" x="413" y="102" width="26" height="14" rx="4"/><rect class="d-reg" x="445" y="102" width="26" height="14" rx="4"/><rect class="d-reg" x="477" y="102" width="26" height="14" rx="4"/>
+              <rect class="d-box" x="381" y="122" width="118" height="14" rx="5"/>
+              <text x="440" y="74" text-anchor="middle" class="d-lbl-sm" style="font-size:10px">one SM</text>
+              <path class="flow" style="stroke:var(--blue); --flow-dur:2.4s" d="M 381 70 H 499"/>
+              <path class="flow" style="stroke:var(--teal)" d="M 381 91 H 498"/>
+              <path class="flow" style="stroke:var(--teal); --flow-dur:1.6s" d="M 381 109 H 498"/>
+            </g>
+            <!-- SM cluster 2 -->
+            <g>
+              <rect class="d-ctl" x="512" y="62" width="128" height="16" rx="6"/>
+              <rect class="d-reg" x="517" y="84"  width="26" height="14" rx="4"/><rect class="d-reg" x="549" y="84"  width="26" height="14" rx="4"/><rect class="d-reg" x="581" y="84"  width="26" height="14" rx="4"/><rect class="d-reg" x="613" y="84"  width="26" height="14" rx="4"/>
+              <rect class="d-reg" x="517" y="102" width="26" height="14" rx="4"/><rect class="d-reg" x="549" y="102" width="26" height="14" rx="4"/><rect class="d-reg" x="581" y="102" width="26" height="14" rx="4"/><rect class="d-reg" x="613" y="102" width="26" height="14" rx="4"/>
+              <rect class="d-box" x="517" y="122" width="118" height="14" rx="5"/>
+              <path class="flow" style="stroke:var(--blue); --flow-dur:2.4s" d="M 517 70 H 635"/>
+              <path class="flow" style="stroke:var(--teal)" d="M 517 91 H 634"/>
+              <path class="flow" style="stroke:var(--teal); --flow-dur:1.6s" d="M 517 109 H 634"/>
+            </g>
+            <!-- SM cluster 3 -->
+            <g>
+              <rect class="d-ctl" x="376" y="156" width="128" height="16" rx="6"/>
+              <rect class="d-reg" x="381" y="178" width="26" height="14" rx="4"/><rect class="d-reg" x="413" y="178" width="26" height="14" rx="4"/><rect class="d-reg" x="445" y="178" width="26" height="14" rx="4"/><rect class="d-reg" x="477" y="178" width="26" height="14" rx="4"/>
+              <rect class="d-reg" x="381" y="196" width="26" height="14" rx="4"/><rect class="d-reg" x="413" y="196" width="26" height="14" rx="4"/><rect class="d-reg" x="445" y="196" width="26" height="14" rx="4"/><rect class="d-reg" x="477" y="196" width="26" height="14" rx="4"/>
+              <rect class="d-box" x="381" y="216" width="118" height="14" rx="5"/>
+              <path class="flow" style="stroke:var(--blue); --flow-dur:2.4s" d="M 381 164 H 499"/>
+              <path class="flow" style="stroke:var(--teal); --flow-dur:1.6s" d="M 381 185 H 498"/>
+              <path class="flow" style="stroke:var(--teal)" d="M 381 203 H 498"/>
+            </g>
+            <!-- SM cluster 4 -->
+            <g>
+              <rect class="d-ctl" x="512" y="156" width="128" height="16" rx="6"/>
+              <rect class="d-reg" x="517" y="178" width="26" height="14" rx="4"/><rect class="d-reg" x="549" y="178" width="26" height="14" rx="4"/><rect class="d-reg" x="581" y="178" width="26" height="14" rx="4"/><rect class="d-reg" x="613" y="178" width="26" height="14" rx="4"/>
+              <rect class="d-reg" x="517" y="196" width="26" height="14" rx="4"/><rect class="d-reg" x="549" y="196" width="26" height="14" rx="4"/><rect class="d-reg" x="581" y="196" width="26" height="14" rx="4"/><rect class="d-reg" x="613" y="196" width="26" height="14" rx="4"/>
+              <rect class="d-box" x="517" y="216" width="118" height="14" rx="5"/>
+              <path class="flow" style="stroke:var(--blue); --flow-dur:2.4s" d="M 517 164 H 635"/>
+              <path class="flow" style="stroke:var(--teal); --flow-dur:1.6s" d="M 517 185 H 634"/>
+              <path class="flow" style="stroke:var(--teal)" d="M 517 203 H 634"/>
+            </g>
+
+            <text x="508" y="286" text-anchor="middle" class="d-num">many small ALUs · shallow pipelines · shared control</text>
+            <!-- off-chip DRAM feeding the GPU -->
+            <path class="flow" style="stroke:var(--coral); --flow-dur:2s" d="M 610 300 V 266"/>
+            <text x="596" y="304" text-anchor="end" class="d-num" style="fill:var(--coral)">off-chip GDDR DRAM</text>
+          </svg>
+          <figcaption>
+            Two ways to spend the same silicon. The CPU makes one instruction stream
+            fast — deep pipeline, big caches. The GPU runs thousands of shallow
+            streams at once and hides each one's slowness behind the others. Drawn
+            impressionistically; not to scale.
+          </figcaption>
+        </figure>
+
+        <aside class="margin-note">
+          <p>
+            Neither machine is "faster". They are different bets on the same budget,
+            and CUDA is the treaty between them: sequential, branchy control stays on
+            the host; data-parallel work goes to the device, in functions called
+            <code>kernels</code>.
+          </p>
+          <p>
+            If you keep one sentence from this page: the GPU doesn't make your code
+            fast — you hand it a problem shaped like thousands of independent
+            threads, <em>then</em> it's fast. Everything in the next ten acts
+            follows from that trade.
+          </p>
+          <p style="margin-top:14px;">
+            <a href="acts/01-two-machines.html">Read Act 01 · Two Machines →</a>
+          </p>
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ THE PATH — ten acts on a spine ============ -->
+  <!-- durations are editorial estimates, not facts -->
+  <section id="path">
+    <div class="wrap">
+      <span class="kicker">THE PATH</span>
+      <h2>Ten acts. One kernel. Then it's yours.</h2>
+      <p class="lede" style="max-width:640px; margin-top:-4px;">
+        Each act is a short read with one interactive figure, one trap, and one fix.
+        Finish an act and its share of the kernel above declassifies.
+      </p>
+
+      <nav class="pathmap" aria-label="The ten acts">
+        <a class="prow" data-act-link="act01" href="acts/01-two-machines.html">
+          <span class="pbody">
+            <span class="ptitle">Two Machines</span>
+            <span class="ptrade" style="display:block;">Latency or throughput: two ways to spend one silicon budget.</span>
+            <span class="pmeta" style="display:block;">Act 01 · <span class="pdur">≈ 10 min read</span><span class="pread">read</span></span>
+          </span>
+          <span class="pchip" aria-hidden="true">01</span>
+        </a>
+        <a class="prow" data-act-link="act02" href="acts/02-launch.html">
+          <span class="pbody">
+            <span class="ptitle">The Launch</span>
+            <span class="ptrade" style="display:block;">Grids, blocks, threads — and the index math that names every worker.</span>
+            <span class="pmeta" style="display:block;">Act 02 · <span class="pdur">≈ 12 min read</span><span class="pread">read</span></span>
+          </span>
+          <span class="pchip" aria-hidden="true">02</span>
+        </a>
+        <a class="prow" data-act-link="act03" href="acts/03-machine-room.html">
+          <span class="pbody">
+            <span class="ptitle">The Machine Room</span>
+            <span class="ptrade" style="display:block;">Blocks land on SMs, pack into warps, and hide each other's stalls.</span>
+            <span class="pmeta" style="display:block;">Act 03 · <span class="pdur">≈ 12 min read</span><span class="pread">read</span></span>
+          </span>
+          <span class="pchip" aria-hidden="true">03</span>
+        </a>
+        <a class="prow" data-act-link="act04" href="acts/04-ladder.html">
+          <span class="pbody">
+            <span class="ptitle">The Ladder</span>
+            <span class="ptrade" style="display:block;">Registers, shared, global: a memory ladder where each rung costs ~100× more.</span>
+            <span class="pmeta" style="display:block;">Act 04 · <span class="pdur">≈ 12 min read</span><span class="pread">read</span></span>
+          </span>
+          <span class="pchip" aria-hidden="true">04</span>
+        </a>
+        <a class="prow" data-act-link="act05" href="acts/05-tile.html">
+          <span class="pbody">
+            <span class="ptitle">The Tile</span>
+            <span class="ptrade" style="display:block;">Load a tile into shared memory once, reuse it sixteen times.</span>
+            <span class="pmeta" style="display:block;">Act 05 · <span class="pdur">≈ 15 min read</span><span class="pread">read</span></span>
+          </span>
+          <span class="pchip" aria-hidden="true">05</span>
+        </a>
+        <a class="prow" data-act-link="act06" href="acts/06-fork.html">
+          <span class="pbody">
+            <span class="ptitle">The Fork</span>
+            <span class="ptrade" style="display:block;">When lanes of one warp disagree, the hardware pays for both paths.</span>
+            <span class="pmeta" style="display:block;">Act 06 · <span class="pdur">≈ 10 min read</span><span class="pread">read</span></span>
+          </span>
+          <span class="pchip" aria-hidden="true">06</span>
+        </a>
+        <a class="prow" data-act-link="act07" href="acts/07-ruler.html">
+          <span class="pbody">
+            <span class="ptitle">The Ruler</span>
+            <span class="ptrade" style="display:block;">Coalescing: 32 consecutive addresses collapse into one DRAM burst.</span>
+            <span class="pmeta" style="display:block;">Act 07 · <span class="pdur">≈ 10 min read</span><span class="pread">read</span></span>
+          </span>
+          <span class="pchip" aria-hidden="true">07</span>
+        </a>
+        <a class="prow" data-act-link="act08" href="acts/08-cliff.html">
+          <span class="pbody">
+            <span class="ptitle">The Cliff</span>
+            <span class="ptrade" style="display:block;">One register too many, and a whole block falls off the SM.</span>
+            <span class="pmeta" style="display:block;">Act 08 · <span class="pdur">≈ 12 min read</span><span class="pread">read</span></span>
+          </span>
+          <span class="pchip" aria-hidden="true">08</span>
+        </a>
+        <a class="prow" data-act-link="act09" href="acts/09-bit.html">
+          <span class="pbody">
+            <span class="ptitle">The Bit</span>
+            <span class="ptrade" style="display:block;">Floats lie politely: ULPs, denormals, and sums that aren't associative.</span>
+            <span class="pmeta" style="display:block;">Act 09 · <span class="pdur">≈ 12 min read</span><span class="pread">read</span></span>
+          </span>
+          <span class="pchip" aria-hidden="true">09</span>
+        </a>
+        <a class="prow" data-act-link="act10" href="acts/10-capstone.html">
+          <span class="pbody">
+            <span class="ptitle">The Replay</span>
+            <span class="ptrade" style="display:block;">The capstone: one real kernel, optimized from 186 to 291 GFLOPS.</span>
+            <span class="pmeta" style="display:block;">Act 10 · <span class="pdur">≈ 15 min read</span><span class="pread">read</span></span>
+          </span>
+          <span class="pchip" aria-hidden="true">10</span>
+        </a>
+      </nav>
+
+      <p class="path-end">
+        then — <a href="lab.html">the Lab: run it yourself</a> ·
+        <a href="atlas.html">the Atlas: keep the reference shelf at hand</a>
+      </p>
+    </div>
+  </section>
+
+  <!-- ============ YOUR GPU — progress drawn as silicon ============ -->
+  <section class="sec-3" id="your-gpu">
+    <div class="wrap">
+      <span class="kicker">YOUR GPU</span>
+      <h2>Progress, drawn as silicon.</h2>
+      <p class="lede" style="max-width:640px; margin-top:-4px;">
+        A die of your own. Each labeled cell is one act; when you finish reading it,
+        its SM lights up.
+      </p>
+
+      <figure class="fig" style="margin-top:32px;">
+        <div class="die" id="die" aria-label="Die-shot progress map: one cell per act, lighting up teal as acts are completed"></div>
+        <p class="die-legend">
+          <span class="lg lg-teal"></span>act finished
+          <span class="lg lg-gold"></span>L2 cache
+          <span class="lg lg-coral"></span>DRAM controllers — memory rides the edges (see Act 07)
+        </p>
+        <figcaption class="die-cap">
+          <span>Fig. 1 — your progress, drawn as silicon.</span>
+          <button type="button" class="btn-ghost btn-sm" id="reset-progress">reset progress</button>
+        </figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <script src="assets/progress.js"></script>
+  <script src="assets/diagrams.js"></script>
+  <script src="assets/nav.js" data-page="home"></script>
+  <script>
+  (function () {
+    'use strict';
+    var P = window.GPUProgress;
+
+    var ACTS = [
+      { id: 'act01', n: '01' },
+      { id: 'act02', n: '02' },
+      { id: 'act03', n: '03' },
+      { id: 'act04', n: '04' },
+      { id: 'act05', n: '05' },
+      { id: 'act06', n: '06' },
+      { id: 'act07', n: '07' },
+      { id: 'act08', n: '08' },
+      { id: 'act09', n: '09' },
+      { id: 'act10', n: '10' }
+    ];
+
+    /* ---- redacted kernel: reveal tokens whose act is done ---- */
+    var redacted = Array.prototype.slice.call(
+      document.querySelectorAll('.redacted[data-act]'));
+
+    function renderRedactions() {
+      var locked = 0;
+      redacted.forEach(function (span) {
+        if (P && P.isDone(span.getAttribute('data-act'))) {
+          span.setAttribute('data-open', '');
+        } else {
+          span.removeAttribute('data-open');
+          locked++;
+        }
+      });
+      var out = document.getElementById('redact-readout');
+      if (out) {
+        out.textContent = (locked === 0)
+          ? 'fully declassified — you can read every line'
+          : locked + ' of ' + redacted.length + ' tokens still classified';
+      }
+    }
+
+    /* ---- path map: done states ---- */
+    function renderPath() {
+      ACTS.forEach(function (a) {
+        var link = document.querySelector('a[data-act-link="' + a.id + '"]');
+        if (link) {
+          link.classList.toggle('done', !!(P && P.isDone(a.id)));
+        }
+      });
+    }
+
+    /* ---- die map: 16×8 cells; labeled cells = the ten acts ---- */
+    var COLS = 16, ROWS = 8;
+    /* [row, col] of each act cell, scattered like SMs on a die */
+    var ACT_POS = {
+      act01: [0, 1],  act02: [0, 11],
+      act03: [1, 5],  act04: [1, 13],
+      act05: [2, 3],  act06: [2, 9],
+      act07: [3, 1],
+      act08: [4, 12],
+      act09: [6, 2],  act10: [6, 12]
+    };
+
+    function buildDie() {
+      var die = document.getElementById('die');
+      if (!die) { return; }
+      for (var r = 0; r < ROWS; r++) {
+        for (var c = 0; c < COLS; c++) {
+          var cell = document.createElement('span');
+          cell.className = 'die-cell';
+          /* bottom edge row: DRAM controllers (coral = memory/slow) */
+          if (r === ROWS - 1) {
+            cell.classList.add('coral');
+            if (c === 8) { cell.setAttribute('data-label', 'GDDR'); }
+          }
+          /* central block: L2 cache (gold = on-chip) */
+          else if (r >= 3 && r <= 4 && c >= 6 && c <= 9) {
+            cell.classList.add('gold');
+            if (r === 3 && c === 7) { cell.setAttribute('data-label', 'L2'); }
+          }
+          for (var id in ACT_POS) {
+            if (ACT_POS[id][0] === r && ACT_POS[id][1] === c) {
+              cell.setAttribute('data-act', id);
+              cell.setAttribute('data-label', id.slice(3));
+              cell.setAttribute('role', 'img');
+              cell.setAttribute('aria-label', 'Act ' + id.slice(3) + (P && P.isDone(id) ? ': read' : ': not read yet'));
+            }
+          }
+          die.appendChild(cell);
+        }
+      }
+    }
+
+    function renderDie() {
+      var cells = document.querySelectorAll('#die .die-cell[data-act]');
+      for (var i = 0; i < cells.length; i++) {
+        var id = cells[i].getAttribute('data-act');
+        var done = !!(P && P.isDone(id));
+        cells[i].classList.toggle('done', done);
+        cells[i].setAttribute('aria-label',
+          'Act ' + id.slice(3) + (done ? ': read' : ': not read yet'));
+      }
+    }
+
+    /* ---- wire it all ---- */
+    function renderAll() {
+      renderRedactions();
+      renderPath();
+      renderDie();
+    }
+
+    buildDie();
+    renderAll();
+    if (P && typeof P.onChange === 'function') { P.onChange(renderAll); }
+
+    /* reset: clear storage, reload so progress.js re-reads empty state */
+    var resetBtn = document.getElementById('reset-progress');
+    if (resetBtn) {
+      resetBtn.addEventListener('click', function () {
+        if (window.confirm('Reset all reading progress? Every act will be marked unread.')) {
+          try { window.localStorage.removeItem('gpux2-progress'); } catch (e) { /* private mode */ }
+          window.location.reload();
+        }
+      });
+    }
+
+    /* start the die-floorplan pulses (engine pauses them for reduced motion) */
+    if (window.GPUFlow) { window.GPUFlow.pulse('#dies-svg'); }
+  })();
+  </script>
+</body>
+</html>

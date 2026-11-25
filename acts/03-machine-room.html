@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>03 · The Machine Room — GPU Explorer</title>
+<meta name="description" content="Blocks land on SMs, split into warps of 32, and hide each other's latency.">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/base.css">
+<link rel="stylesheet" href="../assets/components.css">
+</head>
+<body>
+
+<!-- ============ HOOK ============ -->
+<section>
+  <div class="wrap">
+    <span class="kicker">Act 03 · Chapter 4</span>
+    <h1>The Machine Room</h1>
+    <p class="lede">You launched 1,024 threads. Where are they actually standing? Down one level,
+    blocks become tenants of SMs, threads roll up into warps of 32, and the hardware quietly
+    juggles those warps to hide hundreds of cycles of waiting.</p>
+  </div>
+</section>
+
+<!-- ============ THE TRADE ============ -->
+<section class="sec-2">
+  <div class="wrap">
+    <span class="kicker">The Trade</span>
+    <h2>What the machine promises — and what it charges</h2>
+    <div class="ledger">
+      <div class="ledger-head">
+        <p class="ledger-text" style="color:var(--ink-2)">The execution model of one Streaming
+        Multiprocessor, in four lines.</p>
+      </div>
+      <div class="ledger-row">
+        <span class="ltag ltag-coral">Constraint</span>
+        <p class="ledger-text">Hardware runs <em>fixed instruction groups</em>: a warp executes one
+        instruction for all 32 lanes. And blocks cannot synchronize with each other mid-kernel —
+        there is no grid-wide barrier while the kernel runs.</p>
+      </div>
+      <div class="ledger-row">
+        <span class="ltag ltag-blue">Design</span>
+        <p class="ledger-text">Each SM hosts <em>many blocks at once</em> while resources allow. A
+        block splits into <em>warps of 32</em> threads; warps run in SIMT lockstep, and zero-overhead
+        warp scheduling swaps a stalled warp for a ready one instantly.</p>
+      </div>
+      <div class="ledger-row">
+        <span class="ltag ltag-gold">Tax</span>
+        <p class="ledger-text">Warp padding: block sizes that aren't multiples of 32 waste lanes
+        (48 threads → 2 warps + 16 idle slots). And the only barrier you get,
+        <code>__syncthreads()</code>, is block-local — designing around that shapes whole kernels.</p>
+      </div>
+      <div class="ledger-row">
+        <span class="ltag ltag-teal">Trick</span>
+        <p class="ledger-text">Transparent scalability: blocks run in <em>any order, on any SM</em>.
+        The same kernel scales from a cheap GPU to a high-end one without changing a line of code.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ POKE: LATENCY-HIDING CYCLE RULER ============ -->
+<section class="sec-3">
+  <div class="wrap">
+    <span class="kicker">The Poke</span>
+    <h2>Eight cycles inside one SM</h2>
+    <p>Warp A issues a global load — then must wait for DRAM. Instead of idling the whole SM,
+    the warp scheduler switches to warp B, which computes. When A's data finally arrives, A
+    resumes as if nothing happened. That is <strong>latency hiding</strong>.</p>
+
+    <figure class="fig">
+      <svg id="pokeSvg" class="diag" viewBox="0 0 720 320" width="100%" role="img"
+           aria-label="Cycle ruler: warp A issues, stalls on a global load, scheduler runs warp B, then A resumes.">
+        <defs>
+          <pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse"
+                   patternTransform="rotate(45)">
+            <rect width="7" height="7" fill="var(--coral-soft)"/>
+            <line x1="0" y1="0" x2="0" y2="7" stroke="var(--coral)" stroke-width="2" opacity=".55"/>
+          </pattern>
+        </defs>
+
+        <!-- scheduler (control, blue) -->
+        <rect class="d-ctl" x="16" y="92" width="86" height="76" rx="10"/>
+        <text class="d-lbl" x="59" y="124" text-anchor="middle">warp</text>
+        <text class="d-lbl" x="59" y="141" text-anchor="middle">scheduler</text>
+
+        <!-- lane tracks (idle background) -->
+        <rect x="116" y="86"  width="570" height="34" rx="10" style="fill:var(--paper-3);stroke:var(--line);stroke-width:1"/>
+        <rect x="116" y="146" width="570" height="34" rx="10" style="fill:var(--paper-3);stroke:var(--line);stroke-width:1"/>
+        <text class="d-lbl" x="401" y="78"  text-anchor="middle" fill="var(--ink-2)">Warp A</text>
+        <text class="d-lbl" x="401" y="198" text-anchor="middle" fill="var(--ink-2)">Warp B</text>
+
+        <!-- lane A segments -->
+        <rect id="aIssue" class="d-reg" x="116" y="86" width="0" height="34" rx="10"/>
+        <rect id="aStall" class="d-stall" x="116" y="86" width="0" height="34" rx="10" opacity="0"/>
+        <rect id="aResume" class="d-reg" x="116" y="86" width="0" height="34" rx="10" opacity="0"/>
+        <!-- lane B compute -->
+        <rect id="bRun" class="d-reg" x="116" y="146" width="0" height="34" rx="10"/>
+
+        <!-- scheduler selection arrows -->
+        <path id="selA" d="M104 112 H 130" stroke="var(--blue)" stroke-width="2.5" fill="none"/>
+        <path id="selB" d="M104 172 H 130" stroke="var(--blue)" stroke-width="2.5" fill="none" opacity="0"/>
+
+        <!-- playhead -->
+        <line id="head" x1="116" y1="66" x2="116" y2="248" stroke="var(--ink)" stroke-width="2"/>
+        <circle id="headDot" cx="116" cy="66" r="4" fill="var(--ink)"/>
+
+        <!-- cycle ruler -->
+        <line x1="116" y1="248" x2="686" y2="248" stroke="var(--line-2)" stroke-width="1"/>
+        <g id="ticks"></g>
+        <text class="d-lbl-sm" x="686" y="266" text-anchor="end">cycles →</text>
+
+        <!-- callouts (pink = annotation) -->
+        <g id="c0" opacity="0">
+          <rect class="d-note" x="128" y="24" width="240" height="26" rx="8"/>
+          <text class="d-lbl" x="140" y="42">warp A issues a global load</text>
+        </g>
+        <g id="c1" opacity="0">
+          <rect class="d-note" x="128" y="24" width="300" height="26" rx="8"/>
+          <text class="d-lbl" x="140" y="42">stall — DRAM is hundreds of cycles away</text>
+        </g>
+        <g id="c2" opacity="0">
+          <rect class="d-note" x="128" y="24" width="320" height="26" rx="8"/>
+          <text class="d-lbl" x="140" y="42">switch to warp B — zero overhead</text>
+        </g>
+        <g id="c3" opacity="0">
+          <rect class="d-note" x="128" y="24" width="250" height="26" rx="8"/>
+          <text class="d-lbl" x="140" y="42">data arrives — warp A resumes</text>
+        </g>
+      </svg>
+      <figcaption>Fig. 1 — Latency hiding on one SM. The hatched band is warp A waiting on global
+      memory; the scheduler fills that time with warp B's work.</figcaption>
+    </figure>
+
+    <div id="pokeBar" style="margin-top:16px"></div>
+  </div>
+</section>
+
+<!-- ============ FIGURES ============ -->
+<section>
+  <div class="wrap">
+    <span class="kicker">Ground Truth</span>
+    <h2>Blocks land on SMs — then split into warps</h2>
+
+    <div class="figrow">
+      <figure class="fig">
+        <svg class="diag" viewBox="0 0 640 300" width="100%" role="img"
+             aria-label="The runtime assigns blocks to SMs in any order; a 48-thread block becomes two warps plus 16 empty slots.">
+          <!-- runtime distributor -->
+          <rect class="d-ctl" x="16" y="112" width="96" height="56" rx="10"/>
+          <text class="d-lbl" x="64" y="136" text-anchor="middle">runtime</text>
+          <text class="d-lbl" x="64" y="153" text-anchor="middle">picks</text>
+          <!-- SMs -->
+          <rect class="d-ctl" x="200" y="26"  width="120" height="64" rx="10"/>
+          <text class="d-lbl" x="260" y="54" text-anchor="middle">SM 0</text>
+          <text class="d-lbl-sm" x="260" y="72" text-anchor="middle">hosts blocks</text>
+          <rect class="d-ctl" x="200" y="122" width="120" height="64" rx="10"/>
+          <text class="d-lbl" x="260" y="150" text-anchor="middle">SM 1</text>
+          <text class="d-lbl-sm" x="260" y="168" text-anchor="middle">hosts blocks</text>
+          <rect class="d-ctl" x="200" y="218" width="120" height="64" rx="10"/>
+          <text class="d-lbl" x="260" y="246" text-anchor="middle">SM 2</text>
+          <text class="d-lbl-sm" x="260" y="264" text-anchor="middle">hosts blocks</text>
+          <!-- blocks hosted -->
+          <rect class="d-reg" x="356" y="34"  width="72" height="22" rx="8"/>
+          <rect class="d-reg" x="440" y="34"  width="72" height="22" rx="8"/>
+          <text class="d-lbl-sm" x="368" y="49">block C</text>
+          <text class="d-lbl-sm" x="452" y="49">block A</text>
+          <rect class="d-reg" x="356" y="130" width="72" height="22" rx="8"/>
+          <text class="d-lbl-sm" x="368" y="145">block B</text>
+          <rect class="d-reg" x="356" y="226" width="72" height="22" rx="8"/>
+          <rect class="d-reg" x="440" y="226" width="72" height="22" rx="8"/>
+          <text class="d-lbl-sm" x="368" y="241">block D</text>
+          <text class="d-lbl-sm" x="452" y="241">block E</text>
+          <!-- assignment arrows, deliberately crossed = "any order" -->
+          <path class="flow" data-dur="1.6" d="M112 134 C 150 134, 160 60, 196 58" stroke="var(--teal)"/>
+          <path class="flow" data-dur="1.9" d="M112 142 C 160 142, 150 160, 196 154" stroke="var(--teal)"/>
+          <path class="flow flow-rev" data-dur="2.1" d="M112 150 C 170 150, 150 244, 196 240" stroke="var(--teal)"/>
+          <path class="flow" data-dur="1.8" d="M112 158 C 155 158, 165 240, 196 244" stroke="var(--teal)"/>
+          <text class="d-lbl-sm" x="130" y="302">any order — same code, any GPU</text>
+        </svg>
+        <figcaption>Fig. 2 — Transparent scalability: the runtime distributes blocks to SMs
+        automatically, in whatever order resources allow.</figcaption>
+      </figure>
+
+      <aside class="margin-note">
+        <p><strong>48 threads is a block of two warps and a gap.</strong> The hardware doesn't run
+        threads individually — it runs warps of 32. Padding a block to 64 would cost nothing extra;
+        48 pays for 64 slots anyway.</p>
+        <p style="margin-top:10px">Warp = <em>execution unit</em>. All 32 lanes execute in SIMT
+        lockstep: one instruction, 32 values.</p>
+      </aside>
+    </div>
+
+    <figure class="fig" style="margin-top:24px">
+      <div class="figrow">
+        <svg id="barrierSvg" class="diag" viewBox="0 0 460 260" width="100%" role="img"
+             aria-label="A barrier ring inside one block; walls separate blocks.">
+          <!-- block 1 with barrier ring -->
+          <rect class="d-ctl" x="20" y="30" width="190" height="190" rx="10"/>
+          <text class="d-lbl" x="115" y="20" text-anchor="middle" fill="var(--ink-2)">block 1</text>
+          <circle id="ring" cx="115" cy="125" r="62" fill="none" stroke="var(--pink)"
+                  stroke-width="3" stroke-dasharray="7 6" data-bind="syncthreads"/>
+          <text class="d-lbl" x="115" y="121" text-anchor="middle">barrier</text>
+          <text class="d-lbl-sm" x="115" y="138" text-anchor="middle">all warps wait here</text>
+          <!-- walls between blocks -->
+          <rect class="d-ctl" x="250" y="30" width="190" height="86" rx="10"/>
+          <text class="d-lbl" x="345" y="20" text-anchor="middle" fill="var(--ink-2)">block 2</text>
+          <rect class="d-ctl" x="250" y="134" width="190" height="86" rx="10"/>
+          <text class="d-lbl" x="345" y="124" text-anchor="middle" fill="var(--ink-2)">block 3</text>
+          <text class="d-lbl-sm" x="345" y="68" text-anchor="middle">no ring — no way in</text>
+          <text class="d-lbl-sm" x="345" y="172" text-anchor="middle">blocks never sync</text>
+          <text class="d-lbl-sm" x="345" y="189" text-anchor="middle">mid-kernel</text>
+          <!-- attempted cross-block barrier -->
+          <path d="M230 125 H 270" stroke="var(--coral)" stroke-width="2" stroke-dasharray="4 5"/>
+          <path d="M262 117 L 270 125 L 262 133" fill="none" stroke="var(--coral)" stroke-width="2"/>
+          <rect x="238" y="132" width="12" height="12" transform="rotate(45 244 138)" fill="var(--coral)"/>
+        </svg>
+        <div>
+          <pre id="barrierCode"><code>__global__ <span class="tk-kw">void</span> <span class="tk-fn">kernel</span>(<span class="tk-kw">float</span>* g) {
+  <span class="tk-cm">// … block-local work …</span>
+  <span class="tk-hl" data-bind="syncthreads">__syncthreads()</span>;
+  <span class="tk-cm">// safe: every warp in THIS block</span>
+  <span class="tk-cm">// has arrived at the pink ring.</span>
+}</code></pre>
+          <p class="d-lbl-sm" style="font-size:12px">Hover the highlighted line ↔ the barrier ring.</p>
+        </div>
+      </div>
+      <figcaption>Fig. 3 — <code>__syncthreads()</code> is a barrier <em>within one block</em>.
+      Walls between blocks are absolute: no cross-block synchronization exists mid-kernel.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ============ NUMBERS ============ -->
+<section class="sec-2">
+  <div class="wrap">
+    <span class="kicker">Numbers to Keep</span>
+    <h2>The caps and the counting rule</h2>
+    <div class="figrow">
+      <div>
+        <h3>Block size limits</h3>
+        <p><strong class="tk-num">512</strong> threads per block on early architectures,
+        <strong class="tk-num">1024</strong> on modern ones. The book's teaching examples use the
+        early figures.</p>
+        <h3>SM capacity</h3>
+        <p>Each SM takes at most <strong class="tk-num">8</strong> resident blocks and roughly
+        <strong class="tk-num">768–1024</strong> threads in the book's examples — alongside limits
+        on registers and shared memory. Fewer, fatter blocks mean fewer tenants per SM.</p>
+      </div>
+      <div>
+        <h3>Linearization: x → y → z</h3>
+        <p>Warp boundaries fall on the <em>linear</em> thread order, and <code>threadIdx.x</code>
+        changes fastest:</p>
+        <pre><code><span class="tk-cm">// linear index inside a block:</span>
+tid = threadIdx.x
+    + threadIdx.y * blockDim.x
+    + threadIdx.z * blockDim.x * blockDim.y</code></pre>
+        <p>A 2D block whose <em>width</em> isn't a multiple of 32 slices warps across rows —
+        padding hides in the x direction first.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ TRAP / FIX ============ -->
+<section class="sec-3">
+  <div class="wrap">
+    <span class="kicker">Trap &amp; Fix</span>
+    <h2>Two ways the barrier bites</h2>
+    <div class="pair">
+      <div class="trap">
+        <span class="pair-tag">Trap</span>
+        <p>Putting <code>__syncthreads()</code> inside <strong>divergent code</strong>:</p>
+        <pre><code><span class="tk-kw">if</span> (threadIdx.x % <span class="tk-num">2</span> == <span class="tk-num">0</span>) {
+  <span class="tk-hl">__syncthreads()</span>; <span class="tk-cm">// half the block</span>
+}                    <span class="tk-cm">// never arrives</span></code></pre>
+        <p>Threads that skip the <code>if</code> wait on the other side of the barrier — the ones
+        inside it wait for them. Deadlock, or silent misexecution.</p>
+        <p>The same trap in disguise: assuming any kind of <strong>grid-wide sync</strong> exists.
+        It doesn't — blocks cannot wait on each other, period.</p>
+      </div>
+      <div class="fix">
+        <span class="pair-tag">Fix</span>
+        <p><strong>Block-local, uniform.</strong> Every thread in the block executes
+        <code>__syncthreads()</code> unconditionally:</p>
+        <pre><code><span class="tk-hl">__syncthreads()</span>; <span class="tk-cm">// outside any if</span></code></pre>
+        <p>If you need data shared between blocks, the only mid-kernel answer is a redesign —
+        split into two kernel launches, and let the boundary between them do the global sync.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ CHECKPOINT ============ -->
+<section>
+  <div class="wrap">
+    <span class="kicker">Checkpoint</span>
+    <h2>Predict, then reveal</h2>
+    <div class="check" style="margin-bottom:16px">
+      <p><strong>Q1.</strong> A block has 96 threads. How many warps? And with 97 threads?</p>
+      <button class="check-btn" type="button">Reveal</button>
+      <div class="check-ans">
+        <p><strong>96 → 3 warps</strong> (3 × 32, perfectly packed). <strong>97 → 4 warps, with
+        31 idle slots.</strong> The 97th thread drags a whole new warp into existence and 31 of
+        its 32 lanes do nothing, every step, for the life of the kernel.</p>
+      </div>
+    </div>
+    <div class="check">
+      <p><strong>Q2.</strong> What can a thread in <em>another block</em> see of my block's shared
+      memory?</p>
+      <button class="check-btn" type="button">Reveal</button>
+      <div class="check-ans">
+        <p><strong>Nothing.</strong> Shared memory is block-private, and there is no mechanism —
+        barrier, flag, or lock — for two blocks to synchronize while the kernel runs. That isolation
+        is the price of transparent scalability: it's precisely <em>why</em> blocks can run in any
+        order on any SM.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ RUN IT ============ -->
+<section class="sec-2">
+  <div class="wrap">
+    <span class="kicker">Run It</span>
+    <h2>Feel the scheduler switch</h2>
+    <div class="runcard">
+      <p>In the lab, launch a kernel with a deliberately long global load, then watch which warp
+      makes progress while it stalls. Try a 48-thread block and count the idle lanes.</p>
+      <p style="margin-bottom:0"><a class="btn" href="../lab.html">Open the Lab →</a></p>
+    </div>
+  </div>
+</section>
+
+<script src="../assets/progress.js"></script>
+<script src="../assets/diagrams.js"></script>
+<script src="../assets/nav.js" data-page="act" data-act="03"
+        data-prev="acts/02-launch.html|02 · The Launch"
+        data-next="acts/04-ladder.html|04 · The Ladder"></script>
+<script>
+/* ---------- checkpoints ---------- */
+document.querySelectorAll('.check-btn').forEach(function(b){
+  b.addEventListener('click', function(){ b.closest('.check').classList.toggle('open'); });
+});
+
+/* ---------- code ↔ diagram binding (Fig. 3) ---------- */
+var barrierSvg = document.getElementById('barrierSvg');
+var barrierCode = document.getElementById('barrierCode');
+if (window.GPUFlow && barrierSvg && barrierCode) {
+  GPUFlow.bindCode(barrierSvg, barrierCode);
+}
+
+/* ---------- Poke: latency-hiding cycle ruler ----------
+   Everything is drawn ABSOLUTELY from timeline position. */
+(function(){
+  var X0 = 116, X1 = 686, CYCLES = 8;
+  var HEAD_TOP = 66, HEAD_BOT = 248;
+  function cx(c){ return X0 + (X1 - X0) * (c - 1) / (CYCLES - 1); }
+  function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
+
+  // build ruler ticks once
+  var ticks = document.getElementById('ticks');
+  for (var c = 1; c <= CYCLES; c++) {
+    var x = cx(c);
+    var l = document.createElementNS('http://www.w3.org/2000/svg','line');
+    l.setAttribute('x1',x); l.setAttribute('x2',x);
+    l.setAttribute('y1',248); l.setAttribute('y2',255);
+    l.setAttribute('stroke','var(--line-2)');
+    ticks.appendChild(l);
+    var t = document.createElementNS('http://www.w3.org/2000/svg','text');
+    t.setAttribute('x',x); t.setAttribute('y',272); t.setAttribute('text-anchor','middle');
+    t.setAttribute('class','d-num'); t.textContent = c;
+    ticks.appendChild(t);
+  }
+
+  var el = {};
+  ['aIssue','aStall','aResume','bRun','selA','selB','head','headDot','c0','c1','c2','c3']
+    .forEach(function(id){ el[id] = document.getElementById(id); });
+
+  /* draw(cycle): the single source of truth — idempotent, scrub-safe */
+  function draw(c){
+    var x = cx(clamp(c, 1, CYCLES));
+    el.head.setAttribute('x1', x); el.head.setAttribute('x2', x);
+    el.headDot.setAttribute('cx', x);
+
+    // lane A: issue segment grows 1→2.5
+    var issueEnd = clamp(c, 1, 2.5);
+    el.aIssue.setAttribute('width', Math.max(0, cx(issueEnd) - X0));
+
+    // stall hatch fills 2.5→5, drains after 5
+    var stallFill = clamp(c, 2.5, 5);
+    el.aStall.setAttribute('x', cx(2.5));
+    el.aStall.setAttribute('width', Math.max(0, cx(stallFill) - cx(2.5)));
+    el.aStall.setAttribute('opacity', c >= 2.5 ? 1 : 0);
+
+    // resume segment grows 5.5→8
+    var resEnd = clamp(c, 5.5, 8);
+    el.aResume.setAttribute('x', cx(5.5));
+    el.aResume.setAttribute('width', Math.max(0, cx(resEnd) - cx(5.5)));
+    el.aResume.setAttribute('opacity', c > 5.5 ? 1 : 0);
+
+    // lane B compute grows 3→6.5
+    var bEnd = clamp(c, 3, 6.5);
+    el.bRun.setAttribute('x', cx(3));
+    el.bRun.setAttribute('width', Math.max(0, cx(bEnd) - cx(3)));
+
+    // scheduler selection arrow
+    el.selA.setAttribute('opacity', (c < 3 || c > 5) ? 1 : 0);
+    el.selB.setAttribute('opacity', (c >= 3 && c <= 5) ? 1 : 0);
+
+    // callouts
+    el.c0.setAttribute('opacity', c < 2.5 ? 1 : 0);
+    el.c1.setAttribute('opacity', (c >= 2.5 && c < 3.5) ? 1 : 0);
+    el.c2.setAttribute('opacity', (c >= 3.5 && c < 5.5) ? 1 : 0);
+    el.c3.setAttribute('opacity', c >= 5.5 ? 1 : 0);
+  }
+
+  /* steps: [startCycle, endCycle] per phase */
+  var phases = [
+    { label:'Issue A — warp A requests global memory', c0:1,   c1:2.5 },
+    { label:'A stalls — waiting on DRAM',              c0:2.5, c1:4.2 },
+    { label:'B runs — scheduler switches warps',       c0:3,   c1:5.2 },
+    { label:'A resumes — data arrived',                c0:5.5, c1:8   }
+  ];
+
+  var bar = document.getElementById('pokeBar');
+  if (window.GPUScrubber && bar) {
+    GPUScrubber.create(bar, phases.map(function(p){
+      return { label: p.label, dur: p.c1 - p.c0, at: function(t01, i){
+        draw(p.c0 + t01 * (p.c1 - p.c0));
+      }};
+    }), { loop:true, label:'Latency-hiding playback' });
+  }
+  draw(1);
+})();
+</script>
+</body>
+</html>

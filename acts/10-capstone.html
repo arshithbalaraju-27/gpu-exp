@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>10 · The Replay — GPU Explorer</title>
+<meta name="description" content="Capstone: one electrostatics kernel climbs from 186 to 863 GFLOPS using every trick from the nine acts.">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/base.css">
+<link rel="stylesheet" href="../assets/components.css">
+</head>
+<body>
+
+<!-- ============ HOOK ============ -->
+<section class="sec-2">
+  <div class="wrap">
+    <p class="kicker">ACT 10 · CAPSTONE</p>
+    <h1>The Replay</h1>
+    <p class="lede">Nine lenses, one kernel. Watch the same problem climb from
+    <strong>186 to 863 GFLOPS</strong>.</p>
+    <p class="margin-note" id="replayProgress" hidden></p>
+  </div>
+</section>
+
+<!-- ============ THE TRADE ============ -->
+<section>
+  <div class="wrap">
+    <div class="ledger">
+      <div class="ledger-row"><span class="ltag ltag-coral">Constraint</span>
+        <p class="ledger-text">The problem: electrostatic potential maps for molecular docking. <code>Potential<sub>j</sub> = Σ<sub>i</sub> Charge<sub>i</sub> / r<sub>ij</sub></code> — M atoms × N grid points, O(M·N), hundreds of billions of FLOPs for one realistic biomolecule.</p></div>
+      <div class="ledger-row"><span class="ltag ltag-blue">Design</span>
+        <p class="ledger-text"><strong>Gather</strong> + constant memory + coalescing + multi-GPU: every version asks "what does this thread need?" instead of "where does this value go?".</p></div>
+      <div class="ledger-row"><span class="ltag ltag-gold">Tax</span>
+        <p class="ledger-text">Each trick adds <strong>index gymnastics</strong> — padding arithmetic, tile bookkeeping, slice partitions. That's the price of the ladder, and it's why the naive version is worth writing first.</p></div>
+      <div class="ledger-row"><span class="ltag ltag-teal">Trick</span>
+        <p class="ledger-text">Optimization is a <strong>ladder, not a leap</strong> — and you know every rung now. The replay below names the act that taught each one.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ THE REPLAY (SCRUBBER) ============ -->
+<section class="sec-2">
+  <div class="wrap">
+    <p class="kicker">THE REPLAY</p>
+    <h2>DCS kernel, four rungs</h2>
+    <p>Direct Coulomb Summation, the same kernel rewritten four times. Bars are
+    GFLOPS. Under each bar: the act that unlocked the rung.</p>
+
+    <figure class="fig">
+      <div id="replayScrub"></div>
+      <svg id="replaySvg" class="diag" viewBox="0 0 760 380" width="100%" role="img" aria-label="GFLOPS ladder: V1 186, V2 259, V3 291, multi-GPU 863">
+        <line x1="60" y1="310" x2="740" y2="310" stroke="var(--ink-3)" stroke-width="1.5"/>
+        <text class="d-lbl-sm" x="60" y="332">0</text>
+        <text class="d-lbl-sm" x="60" y="60" fill="var(--ink-3)">863 GFLOPS</text>
+        <line x1="60" y1="52" x2="740" y2="52" stroke="var(--line-2)" stroke-dasharray="4 4"/>
+
+        <g id="replayBars"></g>
+
+        <text class="d-num" id="replayCaption" x="60" y="366"></text>
+      </svg>
+      <figcaption>Fig. 1 — 186 → 259 → 291 on one GPU, then 863 across three. Every rung is an act you've already read. <!-- VERIFY: bar values per source doc §10 --></figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ============ RUNG NOTES ============ -->
+<section>
+  <div class="wrap">
+    <p class="kicker">WHAT CHANGED</p>
+    <h2>Each rung, in one breath</h2>
+    <div class="ledger">
+      <div class="ledger-row"><span class="ltag ltag-teal">V1 · 186</span>
+        <p class="ledger-text"><strong>Grid-centric gather</strong>: 1 thread = 1 grid point, accumulating in a <strong>private register</strong> — no scatter, no atomics. Atom coordinates &amp; charges live in <code>__constant__</code> memory (64&nbsp;KB chunks): every thread in a warp reads the <em>same</em> atom → broadcast + cache reuse. <a href="../acts/05-tile.html">05 · The Tile</a></p></div>
+      <div class="ledger-row"><span class="ltag ltag-teal">V2 · 259</span>
+        <p class="ledger-text"><strong>Thread granularity</strong>: each thread computes <strong>4 adjacent row points</strong>; the per-thread invariants (dy²+dz², the charge) are hoisted into registers. Instructions per 4 points: <strong>48 → 25</strong>. <a href="../acts/08-cliff.html">08 · The Cliff</a></p></div>
+      <div class="ledger-row"><span class="ltag ltag-teal">V3 · 291</span>
+        <p class="ledger-text"><strong>Half-warp coalescing</strong>: 16 consecutive threads per row segment, stride 16; <strong>grid padding</strong> so every row lands on a 16-word boundary; global reads/writes deferred to the end of the kernel — register relief → occupancy. <a href="../acts/07-ruler.html">07 · The Ruler</a> + <a href="../acts/08-cliff.html">08 · The Cliff</a></p></div>
+      <div class="ledger-row"><span class="ltag ltag-blue">Multi · 863</span>
+        <p class="ledger-text"><strong>Pipeline across GPUs</strong>: CPU p-threads run a task pool of 2D grid slices over 3 GPUs. <strong>131×</strong> a single core; a month-long batch becomes a <strong>2-hour interactive</strong> run.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ THE KERNEL, UNREDACTED ============ -->
+<section class="sec-2">
+  <div class="wrap">
+    <p class="kicker">THE KERNEL, UNREDACTED</p>
+    <h2>Tiled matmul — every rung on display</h2>
+    <p>The kernel you've been dismantling all course long, whole. Hover the
+    highlighted lines: each annotation is a door back to the act that earned it.</p>
+
+    <figure class="fig">
+<pre id="capKernel"><code><span class="tk-kw">#define</span> TILE <span class="tk-num">16</span>
+
+<span class="tk-kw">__global__</span> <span class="tk-kw">void</span> <span class="tk-fn">matMulTiled</span>(<span class="tk-kw">float</span>* Md, <span class="tk-kw">float</span>* Nd, <span class="tk-kw">float</span>* Pd, <span class="tk-kw">int</span> W) {
+  <span class="tk-kw">__shared__</span> <span class="tk-kw">float</span> Mds[TILE][TILE];          <span class="tk-cm"><a href="../acts/05-tile.html">// ← 05 · The Tile: stage through shared</a></span>
+  <span class="tk-kw">__shared__</span> <span class="tk-kw">float</span> Nds[TILE][TILE];
+
+  <span class="tk-kw">int</span> row = blockIdx.y*TILE + threadIdx.y;
+  <span class="tk-kw">int</span> col = blockIdx.x*TILE + threadIdx.x;
+  <span class="tk-kw">float</span> p = <span class="tk-num">0.0f</span>;                            <span class="tk-cm"><a href="../acts/10-capstone.html">// ← 10 · gather: private accumulator, no scatter</a></span>
+
+  <span class="tk-kw">for</span> (<span class="tk-kw">int</span> ph = <span class="tk-num">0</span>; ph &lt; W/TILE; ++ph) {
+    <span class="tk-hl" data-bind="ldm" tabindex="0">Mds[threadIdx.y][threadIdx.x] = Md[row*W + ph*TILE + threadIdx.x];</span>  <span class="tk-cm"><a href="../acts/07-ruler.html">// ← 07 · threadIdx.x along the row: coalesced</a></span>
+    <span class="tk-hl" data-bind="ldn" tabindex="0">Nds[threadIdx.y][threadIdx.x] = Nd[(ph*TILE + threadIdx.y)*W + col];</span>
+    <span class="tk-hl" data-bind="sync1" tabindex="0">__syncthreads();</span>                       <span class="tk-cm"><a href="../acts/05-tile.html">// ← 05 · tile complete before anyone reads it</a></span>
+
+    <span class="tk-kw">for</span> (<span class="tk-kw">int</span> k = <span class="tk-num">0</span>; k &lt; TILE; ++k)
+      <span class="tk-hl" data-bind="fma" tabindex="0">p += Mds[threadIdx.y][k] * Nds[k][threadIdx.x];</span>  <span class="tk-cm"><a href="../acts/05-tile.html">// ← 05 · 2TILE× reuse per loaded element</a></span>
+
+    <span class="tk-hl" data-bind="sync2" tabindex="0">__syncthreads();</span>                       <span class="tk-cm">// ← 05 · nobody overwrites the tile mid-read</span>
+  }
+
+  <span class="tk-hl" data-bind="st" tabindex="0">Pd[row*W + col] = p;</span>                     <span class="tk-cm"><a href="../acts/08-cliff.html">// ← 08 · deferred store: register relief → occupancy</a></span>
+}</code></pre>
+      <figcaption>Fig. 2 — Every load is coalesced (07), every value is reused TILE times from shared (05), the accumulator never leaves a register (10), and the store waits until the end (08). This is the ladder, in 20 lines.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ============ NUMBERS ============ -->
+<section>
+  <div class="wrap">
+    <p class="kicker">NUMBERS</p>
+    <h2>The ladder, end to end</h2>
+<pre><code>single-core CPU   ·  baseline              →  V1 is already <span class="tk-num">~30×</span> ahead
+V1  gather + __constant__   <span class="tk-num">186</span> GFLOPS    <span class="tk-cm">// 1 thread = 1 grid point</span>
+V2  + 4 points/thread       <span class="tk-num">259</span> GFLOPS    <span class="tk-cm">// 48 → 25 instructions per 4 points</span>
+V3  + coalescing + padding  <span class="tk-num">291</span> GFLOPS    <span class="tk-cm">// half-warp = 16-word aligned rows</span>
+3 GPUs, task pool           <span class="tk-num">863</span> GFLOPS    <span class="tk-cm">// 131× single-core · month → 2 hours</span>
+
+<span class="tk-hl">186 → 863 = 4.6× — without changing the physics by one line of math</span></code></pre>
+  </div>
+</section>
+
+<!-- ============ TRAP / FIX ============ -->
+<section class="sec-2">
+  <div class="wrap">
+    <p class="kicker">TRAP &amp; FIX</p>
+    <div class="pair">
+      <div class="trap">
+        <span class="pair-tag">Trap</span>
+        <p><strong>Scatter-first thinking.</strong> "Each atom adds its contribution
+        to every grid point it touches" is the honest, obvious formulation — and
+        it drags in atomics, conflicts, and write storms. The easy-to-write
+        version is the hard-to-run version.</p>
+      </div>
+      <div class="fix">
+        <span class="pair-tag">Fix</span>
+        <p><strong>Gather.</strong> Flip the question: one thread per <em>output</em>,
+        pulling from inputs. Fuse per-thread constants into registers, pad arrays
+        for coalescing, and pipeline independent tiles across devices. Four
+        sentences — the whole ladder.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ CHECKPOINT ============ -->
+<section>
+  <div class="wrap">
+    <p class="kicker">CHECKPOINT</p>
+    <h2>You built the ladder — name the rungs</h2>
+
+    <div class="check">
+      <p>V2 computes 4 adjacent points per thread. Which TWO earlier acts is that
+      move drawing on, and what does each contribute?</p>
+      <button class="check-btn btn-ghost" type="button">Reveal</button>
+      <div class="check-ans">
+        <p><strong>08 · The Cliff</strong> — thread granularity: one thread, several
+        outputs, loaded rows reused. <strong>05 · The Tile</strong> — the reuse
+        instinct itself: anything loaded once should be worked many times before
+        it's discarded. The register hoisting is Cliff; the "reuse the load" is
+        Tile.</p>
+      </div>
+    </div>
+
+    <div class="check">
+      <p>Why does deferring the global store to the end of the kernel (V3) raise
+      occupancy, when the store happens after the main loop either way?</p>
+      <button class="check-btn btn-ghost" type="button">Reveal</button>
+      <div class="check-ans">
+        <p>It's not about <em>when</em> — it's about <em>how long the value lives</em>.
+        Computing the result early keeps it (plus its address arithmetic) in a
+        register through the whole loop, inflating regs/thread — remember the
+        cliff. Hoisting the store to the end shortens each live range, freeing
+        registers for more resident blocks.</p>
+      </div>
+    </div>
+
+    <div class="check">
+      <p>The multi-GPU step gets 863 from 291 — not 3×291 = 873. What's the
+      missing ~10 GFLOPS, conceptually?</p>
+      <button class="check-btn btn-ghost" type="button">Reveal</button>
+      <div class="check-ans">
+        <p>Coordination cost: the CPU task pool, slice boundaries, and imperfect
+        load balance mean the three GPUs are never simultaneously 100% busy.
+        Decomposition is never free — but at 131× single-core, it's the cheapest
+        572 GFLOPS in the whole course.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ WHERE NEXT ============ -->
+<section class="sec-2">
+  <div class="wrap">
+    <div class="runcard">
+      <p class="kicker">WHERE NEXT</p>
+      <h2>Now run it yourself</h2>
+      <p>The Lab holds the notebooks behind every act — including the DCS
+      ladder. The Atlas collects the patterns for the day you meet a new kernel
+      and need the lens, fast.</p>
+      <p><a class="btn" href="../lab.html">The Lab — run the notebooks →</a>
+      <a class="btn-ghost btn" href="../atlas.html">Browse the Atlas →</a></p>
+    </div>
+  </div>
+</section>
+
+<script src="../assets/progress.js"></script>
+<script src="../assets/diagrams.js"></script>
+<script src="../assets/nav.js" data-page="act" data-act="10"
+        data-prev="acts/09-bit.html|09 · The Bit"
+        data-next="lab.html|The Lab — run the notebooks"></script>
+<script>
+document.querySelectorAll('.check-btn').forEach(function(b){
+  b.addEventListener('click', function(){ b.closest('.check').classList.toggle('open'); });
+});
+
+/* ---- completed-acts readout (defensive: hides itself if API differs) ---- */
+(function(){
+  var out = document.getElementById('replayProgress');
+  if (!out || typeof GPUProgress === 'undefined') return;
+  function paint(){
+    try {
+      var all = GPUProgress.all();
+      var done = 0, total = 0;
+      Object.keys(all).forEach(function(k){ total++; if (all[k]) done++; });
+      if (total > 0){
+        out.hidden = false;
+        out.textContent = done + ' of ' + total + ' acts complete — this one pays them all off.';
+      }
+    } catch (e) { /* stay hidden */ }
+  }
+  paint();
+  if (GPUProgress.onChange) GPUProgress.onChange(paint);
+})();
+
+/* ---- THE REPLAY scrubber: bars grow from absolute t01 ---- */
+(function(){
+  var NS = 'http://www.w3.org/2000/svg';
+  var g = document.getElementById('replayBars');
+  var BASE = 310, MAXH = 250, MAXV = 863;
+  function h(v){ return v / MAXV * MAXH; }
+
+  var defs = [
+    { x: 100, w: 110, v: 186, fill: 'var(--gold-soft)',  stroke: 'var(--gold)',
+      name: 'V1 · gather + __constant__', act: '05 · The Tile' },
+    { x: 250, w: 110, v: 259, fill: 'var(--gold-soft)',  stroke: 'var(--gold)',
+      name: 'V2 · 4 points/thread',       act: '08 · The Cliff' },
+    { x: 400, w: 110, v: 291, fill: 'var(--teal-soft)',  stroke: 'var(--teal)',
+      name: 'V3 · coalesced + padded',    act: '07 · The Ruler' },
+    { x: 550, w: 110, v: 863, fill: 'var(--blue-soft)',  stroke: 'var(--blue)',
+      name: '3 GPUs · task pool',         act: 'pipeline' }
+  ];
+
+  var nodes = defs.map(function(d){
+    var bar = document.createElementNS(NS, 'rect');
+    bar.setAttribute('x', d.x); bar.setAttribute('y', BASE);
+    bar.setAttribute('width', d.w); bar.setAttribute('height', 0);
+    bar.setAttribute('rx', 4);
+    bar.setAttribute('fill', d.fill); bar.setAttribute('stroke', d.stroke);
+    bar.setAttribute('stroke-width', 1.5);
+    g.appendChild(bar);
+
+    var val = document.createElementNS(NS, 'text');
+    val.setAttribute('x', d.x + d.w/2); val.setAttribute('y', BASE - 8);
+    val.setAttribute('text-anchor', 'middle');
+    val.setAttribute('class', 'd-lbl');
+    g.appendChild(val);
+
+    var lbl = document.createElementNS(NS, 'text');
+    lbl.setAttribute('x', d.x + d.w/2); lbl.setAttribute('y', BASE + 22);
+    lbl.setAttribute('text-anchor', 'middle');
+    lbl.setAttribute('class', 'd-lbl-sm');
+    lbl.textContent = d.name;
+    g.appendChild(lbl);
+
+    var act = document.createElementNS(NS, 'text');
+    act.setAttribute('x', d.x + d.w/2); act.setAttribute('y', BASE + 40);
+    act.setAttribute('text-anchor', 'middle');
+    act.setAttribute('class', 'd-num');
+    act.setAttribute('fill', 'var(--pink)');
+    act.textContent = d.act;
+    g.appendChild(act);
+
+    return { bar: bar, val: val };
+  });
+
+  var caption = document.getElementById('replayCaption');
+  var stories = [
+    'V1 · 1 thread = 1 grid point · accumulator in a private register · atoms in __constant__ (64 KB) → warp broadcast',
+    'V2 · each thread computes 4 adjacent points · dy²+dz² and charge hoisted to registers · 48 → 25 instructions / 4 pts',
+    'V3 · half-warp coalescing, 16 threads per row segment · grid padded to 16-word rows · deferred reads/writes → occupancy',
+    'MULTI-GPU · CPU p-threads feed a task pool of 2D slices to 3 GPUs · 131× single-core · month-long batch → 2 hours'
+  ];
+
+  var steps = defs.map(function(d, i){
+    return {
+      label: stories[i],
+      dur: i === 3 ? 3.5 : 2.5,
+      at: function(t){
+        for (var k = 0; k < defs.length; k++){
+          var target = (k < i) ? defs[k].v : (k === i ? t * defs[i].v : 0);
+          var bh = h(target);
+          nodes[k].bar.setAttribute('y', BASE - bh);
+          nodes[k].bar.setAttribute('height', bh);
+          nodes[k].val.setAttribute('y', BASE - bh - 8);
+          nodes[k].val.textContent = target > 0 ? Math.round(target) : '';
+        }
+        caption.textContent = (t >= 1 || i > 0) ? 'GFLOPS · rung ' + (i + 1) + ' of 4' : 'GFLOPS';
+      }
+    };
+  });
+
+  GPUScrubber.create(document.getElementById('replayScrub'), steps, { loop:true, autoplay:true, label:'GFLOPS replay' });
+})();
+</script>
+</body>
+</html>

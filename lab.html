@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Lab — GPU Explorer</title>
+  <meta name="description" content="Six cumulative Colab notebooks and the local path — run every idea from the acts yourself.">
+  <link rel="stylesheet" href="assets/tokens.css">
+  <link rel="stylesheet" href="assets/base.css">
+  <link rel="stylesheet" href="assets/components.css">
+  <style>
+    /* ---------- lab page styles (tokens + base classes only) ---------- */
+    .hero { padding-block: clamp(64px, 10vh, 108px) clamp(36px, 6vh, 60px); }
+    .hero-rule {
+      width: 64px; height: 3px; border-radius: 2px;
+      background: var(--pink); margin: 26px 0 22px;
+    }
+    .hero .lede { max-width: 46em; }
+
+    /* § 1 — the cumulative ladder */
+    .ladder-top {
+      display: flex; justify-content: space-between; align-items: baseline;
+      gap: 24px; flex-wrap: wrap; margin-bottom: 26px;
+    }
+    .ladder-note { font-size: 15px; color: var(--ink-2); margin: 0; max-width: 40em; }
+    .ladder-progress {
+      font-family: var(--font-mono); font-size: 12px; color: var(--ink-3);
+      margin: 0; white-space: nowrap;
+    }
+    .ladder-list {
+      display: flex; flex-direction: column; gap: 20px;
+      max-width: 820px;
+    }
+    /* staggered ascent: each rung steps one notch further right */
+    .nb {
+      margin-left: calc(var(--step) * 32px);
+      background: var(--paper-2);
+      border: 1px solid var(--line);
+      border-left: 4px solid var(--teal);
+      border-radius: var(--radius-sm);
+      padding: 20px 24px 22px;
+    }
+    .nb-head {
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 12px; flex-wrap: wrap; margin-bottom: 4px;
+    }
+    .nb-head .kicker { margin-bottom: 0; }
+    .nb h3 { margin: 8px 0 12px; }
+    .nb-do, .nb-see {
+      display: flex; gap: 10px; align-items: baseline;
+      font-size: 15.5px; line-height: 1.55; color: var(--ink-2); margin: 0 0 8px;
+    }
+    .nb-tag {
+      flex: none;
+      font-family: var(--font-mono); font-size: 10.5px; font-weight: 500;
+      text-transform: uppercase; letter-spacing: .1em;
+      padding: 2px 9px; border-radius: 999px; color: var(--ink);
+      transform: translateY(-1px);
+    }
+    .nb-do .nb-tag { background: var(--blue-soft); }   /* action — control */
+    .nb-see .nb-tag { background: var(--pink-soft); }  /* observation — annotation */
+    .colab-btn { margin-top: 10px; }
+    .nb-ready {
+      font-family: var(--font-mono); font-size: 11px; line-height: 1.4;
+      padding: 3px 10px; border-radius: 999px;
+      background: var(--paper-3); border: 1px solid var(--line);
+      color: var(--ink-2); white-space: nowrap;
+      transition: background .3s var(--ease), border-color .3s var(--ease);
+    }
+    .nb-ready.ready {
+      background: var(--teal-soft); border-color: var(--teal); color: var(--ink);
+    }
+    .release-note {
+      display: inline-block;
+      font-family: var(--font-mono); font-size: 12px; line-height: 1.5;
+      color: var(--ink-2);
+      border: 1px dashed var(--line-2); border-radius: 999px;
+      padding: 7px 16px; margin-top: 26px;
+      transition: background .3s var(--ease), border-color .3s var(--ease);
+    }
+    .release-note.flash { background: var(--pink-soft); border-color: var(--pink); }
+
+    /* § 2 — the local path */
+    .local-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(220px, .8fr); gap: 32px; align-items: start; }
+    .local-list { margin: 0 0 1.2em; }
+    .local-list li { margin-bottom: 10px; }
+    .local-list .req { font-weight: 600; color: var(--ink); }
+    @media (max-width: 860px) {
+      .local-grid { grid-template-columns: 1fr; gap: 20px; }
+    }
+    @media (max-width: 700px) {
+      .nb { margin-left: calc(var(--step) * 10px); padding: 18px; }
+      .ladder-progress { white-space: normal; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ================= hook ================= -->
+  <header class="hero">
+    <div class="wrap">
+      <span class="kicker">RUN IT</span>
+      <h1>Six notebooks. One kernel, growing.</h1>
+      <div class="hero-rule" aria-hidden="true"></div>
+      <p class="lede">
+        The deal: every notebook is <em>cumulative</em> — n·2 opens with n·1's kernel already
+        written, n·3 with n·2's. You never start from an empty file. And you don't need an
+        NVIDIA GPU of your own: every notebook runs free in Google Colab, straight from the browser.
+      </p>
+    </div>
+  </header>
+
+  <!-- ================= § 1 — the ladder ================= -->
+  <section class="sec-2" id="ladder">
+    <div class="wrap">
+      <span class="kicker">§ 1 — THE LADDER</span>
+      <h2>Start at the bottom rung. Climb by building.</h2>
+      <div class="ladder-top">
+        <p class="ladder-note">
+          Each rung imports the rung above it — read top to bottom, build top to bottom.
+          The hints on the right sharpen as you finish the acts.
+        </p>
+        <p class="ladder-progress" id="lab-progress-line" aria-live="polite">checking your progress…</p>
+      </div>
+
+      <!-- VERIFY: replace each href="#" below with the real Colab notebook URL when the notebooks publish -->
+      <div class="ladder-list">
+
+        <article class="nb" style="--step:0" data-notebook="n1" data-label="n·1" data-acts="act01,act02">
+          <div class="nb-head">
+            <span class="kicker">NOTEBOOK n·1 · STARTS FROM ZERO · ACTS 01–02</span>
+            <span class="nb-ready" aria-live="polite"></span>
+          </div>
+          <h3>First light — vector addition</h3>
+          <p class="nb-do"><span class="nb-tag">you'll do</span>
+            Write your first <code>__global__</code> kernel, launch it with
+            <code>&lt;&lt;&lt;grid, block&gt;&gt;&gt;</code>, and move data with
+            <code>cudaMalloc</code> / <code>cudaMemcpy</code> / <code>cudaFree</code>.</p>
+          <p class="nb-see"><span class="nb-tag">you'll see</span>
+            One thread add two floats, then 65,536 of them — and the host↔device copies
+            that bookend the math.</p>
+          <a class="btn colab-btn" href="#">Open in Colab</a>
+        </article>
+
+        <article class="nb" style="--step:1" data-notebook="n2" data-label="n·2" data-acts="act02">
+          <div class="nb-head">
+            <span class="kicker">NOTEBOOK n·2 · BUILDS ON n·1 · ACT 02</span>
+            <span class="nb-ready" aria-live="polite"></span>
+          </div>
+          <h3>Coordinates — 2D kernels, guards, a transpose skeleton</h3>
+          <p class="nb-do"><span class="nb-tag">you'll do</span>
+            Graduate from flat IDs to <code>Row</code>/<code>Col</code> index math, wrap every
+            access in bounds guards, and sketch a matrix transpose.</p>
+          <p class="nb-see"><span class="nb-tag">you'll see</span>
+            Threads that fall outside the matrix — and why an out-of-range thread still has
+            to exit politely.</p>
+          <a class="btn colab-btn" href="#">Open in Colab</a>
+        </article>
+
+        <article class="nb" style="--step:2" data-notebook="n3" data-label="n·3" data-acts="act04,act05">
+          <div class="nb-head">
+            <span class="kicker">NOTEBOOK n·3 · BUILDS ON n·2 · ACTS 04–05</span>
+            <span class="nb-ready" aria-live="polite"></span>
+          </div>
+          <h3>Tiles — shared-memory matmul</h3>
+          <p class="nb-do"><span class="nb-tag">you'll do</span>
+            Stage <code>TILE_WIDTH × TILE_WIDTH</code> tiles through <code>__shared__</code>,
+            coordinate the load with <code>__syncthreads()</code>, and time the naive matmul
+            against the tiled one.</p>
+          <p class="nb-see"><span class="nb-tag">you'll see</span>
+            The 2N³ → 2N³/16 collapse in global reads — each loaded element reused
+            TILE_WIDTH times.</p>
+          <a class="btn colab-btn" href="#">Open in Colab</a>
+        </article>
+
+        <article class="nb" style="--step:3" data-notebook="n4" data-label="n·4" data-acts="act06,act07">
+          <div class="nb-head">
+            <span class="kicker">NOTEBOOK n·4 · BUILDS ON n·3 · ACTS 06–07</span>
+            <span class="nb-ready" aria-live="polite"></span>
+          </div>
+          <h3>Forks &amp; rulers — divergence and coalescing</h3>
+          <p class="nb-do"><span class="nb-tag">you'll do</span>
+            Time a divergent reduction against a contiguous one; stride a warp down columns
+            and across rows of a row-major matrix.</p>
+          <p class="nb-see"><span class="nb-tag">you'll see</span>
+            Warp time = the sum of both branch paths; 32 separate DRAM reads shrink to a
+            single burst.</p>
+          <a class="btn colab-btn" href="#">Open in Colab</a>
+        </article>
+
+        <article class="nb" style="--step:4" data-notebook="n5" data-label="n·5" data-acts="act08,act09">
+          <div class="nb-head">
+            <span class="kicker">NOTEBOOK n·5 · BUILDS ON n·4 · ACTS 08–09</span>
+            <span class="nb-ready" aria-live="polite"></span>
+          </div>
+          <h3>The cliff — occupancy, unrolling, fast math</h3>
+          <p class="nb-do"><span class="nb-tag">you'll do</span>
+            Grow registers-per-thread until resident blocks drop off the SM, add
+            <code>#pragma unroll</code>, and swap <code>sinf</code> for <code>__sinf</code>.</p>
+          <p class="nb-see"><span class="nb-tag">you'll see</span>
+            One register tip the SM from 3 resident blocks to 2 — and exactly how many ULP
+            you traded away for the fast intrinsic.</p>
+          <a class="btn colab-btn" href="#">Open in Colab</a>
+        </article>
+
+        <article class="nb" style="--step:5" data-notebook="n6" data-label="n·6" data-acts="act10">
+          <div class="nb-head">
+            <span class="kicker">NOTEBOOK n·6 · BUILDS ON n·5 · ACT 10</span>
+            <span class="nb-ready" aria-live="polite"></span>
+          </div>
+          <h3>The replay — your kernel, tuned</h3>
+          <p class="nb-do"><span class="nb-tag">you'll do</span>
+            Rebuild a capstone-style kernel — gather instead of scatter, hoist per-thread
+            constants into registers, coalesce the writes — then tune it yourself.</p>
+          <p class="nb-see"><span class="nb-tag">you'll see</span>
+            Your own GFLOPS printed at the end — the same replay that took the DCS kernel
+            from 186 to 291.</p>
+          <a class="btn colab-btn" href="#">Open in Colab</a>
+        </article>
+
+      </div>
+
+      <p class="release-note" id="lab-release-note">
+        notebook links go live with the release
+      </p>
+    </div>
+  </section>
+
+  <!-- ================= § 2 — the local path ================= -->
+  <section id="local">
+    <div class="wrap">
+      <span class="kicker">§ 2 — THE LOCAL PATH</span>
+      <h2>Run locally instead</h2>
+      <div class="local-grid">
+        <div>
+          <p class="lede" style="font-size:1.1rem;">
+            Prefer your own silicon? The same kernels run on your machine with three things:
+          </p>
+          <ul class="local-list">
+            <li><span class="req">An NVIDIA GPU</span> — any CUDA-capable one. Nothing exotic.</li>
+            <li><span class="req">The CUDA toolkit</span> — that's what puts <code>nvcc</code> on your path.</li>
+            <li><span class="req">A <code>.cu</code> file</span> — compile it, run it:</li>
+          </ul>
+          <pre><code>nvcc kernel.cu -o kernel && ./kernel</code></pre>
+          <p>
+            Behind the scenes, <code>nvcc</code> splits the file in two: host code goes to your
+            regular C++ compiler, device code goes to <code>nvcc</code> itself.
+          </p>
+        </div>
+        <aside class="margin-note">
+          <p><strong>No GPU at all?</strong> Every page on this site — every diagram, every
+          simulation, every checkpoint — works with no GPU whatsoever. The acts teach;
+          the notebooks are just where the ink meets the silicon. Colab fills that gap
+          kindly.</p>
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <script src="assets/progress.js"></script>
+  <script src="assets/diagrams.js"></script>
+  <script src="assets/nav.js" data-page="lab"></script>
+  <script>
+  /* ---------- wiring: readiness hints + release-note flash ---------- */
+  (function () {
+    'use strict';
+
+    var cards = Array.prototype.slice.call(document.querySelectorAll('.nb[data-acts]'));
+    var line = document.getElementById('lab-progress-line');
+
+    /* 'act04' -> '04' */
+    function num(id) { return id.slice(3); }
+
+    function paint() {
+      var P = window.GPUProgress ? window.GPUProgress.all() : { acts: {}, count: 0 };
+
+      cards.forEach(function (card) {
+        var acts = card.getAttribute('data-acts').split(',');
+        var done = acts.filter(function (a) { return P.acts[a]; });
+        var pill = card.querySelector('.nb-ready');
+        if (!pill) { return; }
+        var ready = done.length === acts.length;
+        pill.classList.toggle('ready', ready);
+        pill.textContent = ready
+          ? "you're ready for " + card.getAttribute('data-label')
+          : 'unlocks with act' + (acts.length > 1 ? 's ' : ' ') +
+            acts.map(num).join(' · ') +
+            (done.length ? ' — ' + done.length + ' of ' + acts.length + ' read' : '');
+      });
+
+      if (line) {
+        line.textContent = P.count === 0
+          ? 'no acts read yet — hints sharpen as you go'
+          : "you've read " + P.count + " of 10 acts";
+      }
+    }
+
+    /* Colab links are placeholders until release: flash the note instead of jumping */
+    var note = document.getElementById('lab-release-note');
+    document.querySelectorAll('.colab-btn').forEach(function (btn) {
+      btn.addEventListener('click', function (e) {
+        e.preventDefault();
+        if (note) {
+          note.classList.remove('flash');
+          void note.offsetWidth; /* restart the transition */
+          note.classList.add('flash');
+        }
+      });
+    });
+
+    if (window.GPUProgress) { window.GPUProgress.onChange(paint); }
+    paint();
+  })();
+  </script>
+</body>
+</html>
