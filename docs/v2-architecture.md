@@ -135,7 +135,7 @@ are the through-line every act keeps, not a ceiling.
 A ~20-line tiled matmul kernel appears on the home page with every CUDA keyword
 blacked-out (`<span class="redacted">`). Reading an act "un-redacts" its tokens
 (localStorage: `gpux2-progress`): Act 02 releases the launch/indexing keywords, Act 03
-the two `__syncthreads()` calls, Act 05 the `__shared__` tiles — after The Tile the
+the two `__syncthreads()` calls, Act 05 the `__shared__` tiles — after Act 05 the
 kernel is fully legible, and the remaining acts teach you to make it fast. A readout
 ("N of 13 tokens still classified") and a "your GPU" die-shot map on home fill in per
 completed act; `map.html` (added after this contract) is the standalone deep-dive
@@ -147,17 +147,17 @@ companion to that die map.
 
 | File | Section | Content |
 |---|---|---|
-| `index.html` | Home | Hook hero (the redacted kernel), the Two Machines story, the 10-act path map, the die-shot progress map |
-| `acts/01-two-machines.html` | §1 Two Machines | latency vs throughput, the silicon budget argument |
-| `acts/02-launch.html` | §2 The Launch | grid/block/thread, SPMD, `<<<>>>`, index math, bounds guards |
-| `acts/03-machine-room.html` | §3 The Machine Room | blocks→SMs, warps, SIMT, scheduler, `__syncthreads()` scope |
-| `acts/04-ladder.html` | §4 The Ladder | memory hierarchy, arithmetic intensity, scope/lifetime table |
-| `acts/05-tile.html` | §5 The Tile | shared memory tiling, edge guards, traffic math 2N³→2N³/16 |
-| `acts/06-fork.html` | §6 The Fork | warp divergence, lane masks, reduction example |
-| `acts/07-ruler.html` | §7 The Ruler | coalescing, DRAM bursts, transpose, shared-mem staging |
-| `acts/08-cliff.html` | §8 The Cliff | registers/shared limits, occupancy cliff, granularity/unroll |
-| `acts/09-bit.html` | §9 The Bit | IEEE 754, denormals, ULP, non-associativity, reduction order |
-| `acts/10-capstone.html` | §10 The Replay | DCS case study: 186→259→291 GFLOPS (+863 multi-GPU), the optimization replay |
+| `index.html` | Home | Hook hero (the redacted kernel), the Latency vs. Throughput story, the 10-act path map, the die-shot progress map |
+| `acts/01-two-machines.html` | §1 Latency vs. Throughput | latency vs throughput, the silicon budget argument |
+| `acts/02-launch.html` | §2 Grids, Blocks & Threads | grid/block/thread, SPMD, `<<<>>>`, index math, bounds guards |
+| `acts/03-machine-room.html` | §3 SMs, Warps & Latency Hiding | blocks→SMs, warps, SIMT, scheduler, `__syncthreads()` scope |
+| `acts/04-ladder.html` | §4 The Memory Hierarchy | memory hierarchy, arithmetic intensity, scope/lifetime table |
+| `acts/05-tile.html` | §5 Shared-Memory Tiling | shared memory tiling, edge guards, traffic math 2N³→2N³/16 |
+| `acts/06-fork.html` | §6 Warp Divergence | warp divergence, lane masks, reduction example |
+| `acts/07-ruler.html` | §7 Memory Coalescing | coalescing, DRAM bursts, transpose, shared-mem staging |
+| `acts/08-cliff.html` | §8 Registers & Occupancy | registers/shared limits, occupancy cliff, granularity/unroll |
+| `acts/09-bit.html` | §9 Floating-Point Precision | IEEE 754, denormals, ULP, non-associativity, reduction order |
+| `acts/10-capstone.html` | §10 The DCS Case Study | DCS case study: 186→259→291 GFLOPS (+863 multi-GPU), the optimization replay |
 | `map.html` | The Machine | standalone drill-down: one die, every layer — whole GPU → SMs → CUDA cores, with breadcrumbs |
 | `lab.html` | Lab | 6 cumulative Colab notebooks index + local run instructions |
 | `atlas.html` | Atlas | searchable reference: vocabulary, tables, formula cards, a thread's life |

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <script>try{var t=localStorage.getItem('gpux2-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-<title>06 · The Fork — GPU Explorer</title>
+<title>06 · Warp Divergence — GPU Explorer</title>
 <meta name="description" content="A warp is 32 lanes under one instruction. Divergence serializes both paths — shape predicates so whole warps agree.">
 <link rel="stylesheet" href="../assets/tokens.css">
 <link rel="stylesheet" href="../assets/base.css">
@@ -25,7 +25,7 @@
 <!-- ============ HOOK ============ -->
 <section class="sec-3" id="hook">
   <div class="wrap">
-    <p class="kicker">Act 06 · The Fork · PMPP Ch. 6</p>
+    <p class="kicker">Act 06 · Warp Divergence · PMPP Ch. 6</p>
     <h1>One instruction, thirty-two opinions</h1>
     <p class="lede">Thirty-two lanes, one instruction. What happens when they disagree?</p>
     <p>A warp executes <em>one instruction at a time</em> for all 32 of its lanes — one program counter marching
@@ -339,7 +339,7 @@ warp time = T_then + T_else — a clean 2× on that instruction stream</code></p
     <div class="runcard">
       <p>The lab's reduction bench runs both predicates across strides 256→1 and times the warps. Guess the gap, then measure it.</p>
       <a class="btn" href="../lab.html">Open the lab</a>
-      <a class="btn-ghost" href="07-ruler.html">Next: 07 · The Ruler →</a>
+      <a class="btn-ghost" href="07-ruler.html">Next: 07 · Memory Coalescing →</a>
     </div>
   </div>
 </section>
@@ -347,8 +347,8 @@ warp time = T_then + T_else — a clean 2× on that instruction stream</code></p
 <script src="../assets/progress.js"></script>
 <script src="../assets/diagrams.js"></script>
 <script src="../assets/nav.js" data-page="act" data-act="06"
-        data-prev="acts/05-tile.html|05 · The Tile"
-        data-next="acts/07-ruler.html|07 · The Ruler"></script>
+        data-prev="acts/05-tile.html|05 · Shared-Memory Tiling"
+        data-next="acts/07-ruler.html|07 · Memory Coalescing"></script>
 <script>
 document.querySelectorAll('.check-btn').forEach(function(b){
   b.addEventListener('click', function(){ b.closest('.check').classList.toggle('open'); });

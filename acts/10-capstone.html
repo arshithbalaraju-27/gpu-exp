@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <script>try{var t=localStorage.getItem('gpux2-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-<title>10 · The Replay — GPU Explorer</title>
+<title>10 · The DCS Case Study — GPU Explorer</title>
 <meta name="description" content="Capstone: one electrostatics kernel climbs from 186 to 863 GFLOPS using every trick from the nine acts.">
 <link rel="stylesheet" href="../assets/tokens.css">
 <link rel="stylesheet" href="../assets/base.css">
@@ -14,8 +14,8 @@
 <!-- ============ HOOK ============ -->
 <section class="sec-2">
   <div class="wrap">
-    <p class="kicker">Act 10 · The Replay · PMPP Ch. 9</p>
-    <h1>The Replay: the optimization ladder</h1>
+    <p class="kicker">Act 10 · The DCS Case Study · PMPP Ch. 9</p>
+    <h1>The DCS Case Study: one kernel climbing 186 → 863 GFLOPS</h1>
     <p class="lede">Nine lenses, one kernel. Watch the same problem climb from
     <strong>186 to 863 GFLOPS</strong>.</p>
     <p class="margin-note" id="replayProgress" hidden></p>
@@ -46,7 +46,7 @@
 <!-- ============ THE REPLAY (SCRUBBER) ============ -->
 <section class="sec-2">
   <div class="wrap">
-    <p class="kicker">The Replay</p>
+    <p class="kicker">Version by Version</p>
     <h2>Direct Coulomb Summation (DCS) — four rungs</h2>
     <p>The same DCS kernel, rewritten four times. Bars are
     GFLOPS. Under each bar: the act that unlocked the rung.</p>
@@ -75,11 +75,11 @@
     <h2>Each rung, in one breath</h2>
     <div class="ledger">
       <div class="ledger-row"><span class="ltag ltag-teal">V1 · 186</span>
-        <p class="ledger-text"><strong>Grid-centric gather</strong>: 1 thread = 1 grid point, accumulating in a <strong>private register</strong> — no scatter, no atomics. The base C code's three nested loops compile straight down: the outer two become the 2D thread grid, the innermost loop body becomes each thread's code. Atom coordinates &amp; charges live in <code>__constant__</code> memory (64&nbsp;KB chunks): every thread in a warp reads the <em>same</em> atom → broadcast + cache reuse. The arithmetic-intensity audit says it shouldn't work — <strong>9 FP ops per 4 memory elements</strong>, under the 8:1 ratio the machine wants — but all four accesses hit the <em>same</em> atom across the warp, so the constant-cache broadcast pushes the effective ratio <strong>past 10:1</strong> and global bandwidth stops being the limiter. <a href="../acts/05-tile.html">05 · The Tile</a></p></div>
+        <p class="ledger-text"><strong>Grid-centric gather</strong>: 1 thread = 1 grid point, accumulating in a <strong>private register</strong> — no scatter, no atomics. The base C code's three nested loops compile straight down: the outer two become the 2D thread grid, the innermost loop body becomes each thread's code. Atom coordinates &amp; charges live in <code>__constant__</code> memory (64&nbsp;KB chunks): every thread in a warp reads the <em>same</em> atom → broadcast + cache reuse. The arithmetic-intensity audit says it shouldn't work — <strong>9 FP ops per 4 memory elements</strong>, under the 8:1 ratio the machine wants — but all four accesses hit the <em>same</em> atom across the warp, so the constant-cache broadcast pushes the effective ratio <strong>past 10:1</strong> and global bandwidth stops being the limiter. <a href="../acts/05-tile.html">05 · Shared-Memory Tiling</a></p></div>
       <div class="ledger-row"><span class="ltag ltag-teal">V2 · 259</span>
-        <p class="ledger-text"><strong>Thread granularity</strong>: each thread computes <strong>4 adjacent row points</strong>; the per-thread invariants (dy²+dz², the charge) are hoisted into registers. Instructions per 4 points: <strong>48 → 25</strong>, and constant-memory accesses 16 → 4. The price is more registers per thread — fewer blocks per SM — but the book's verdict is that it's <em>"a good tradeoff providing an excellent performance improvement."</em> <a href="../acts/08-cliff.html">08 · The Cliff</a></p></div>
+        <p class="ledger-text"><strong>Thread granularity</strong>: each thread computes <strong>4 adjacent row points</strong>; the per-thread invariants (dy²+dz², the charge) are hoisted into registers. Instructions per 4 points: <strong>48 → 25</strong>, and constant-memory accesses 16 → 4. The price is more registers per thread — fewer blocks per SM — but the book's verdict is that it's <em>"a good tradeoff providing an excellent performance improvement."</em> <a href="../acts/08-cliff.html">08 · Registers &amp; Occupancy</a></p></div>
       <div class="ledger-row"><span class="ltag ltag-teal">V3 · 291</span>
-        <p class="ledger-text"><strong>Half-warp coalescing</strong>: 16 consecutive threads cover a row segment, stride 16, and each thread widens to <strong>8 grid points</strong> (the G80's sweet spot); <strong>grid padding</strong> so every row lands on a 16-word boundary (x-dim padded to a multiple of 8×16 = 128 elements); global reads/writes deferred to the end of the kernel — the shorter live range <strong>saves eight registers</strong> → occupancy. The padding bill: a 100×100 slice pads to 128×112 — <strong>43% more elements</strong> (a fully padded 3D grid would cost 60%, which is exactly why the design walks 2D slices). <a href="../acts/07-ruler.html">07 · The Ruler</a> + <a href="../acts/08-cliff.html">08 · The Cliff</a></p></div>
+        <p class="ledger-text"><strong>Half-warp coalescing</strong>: 16 consecutive threads cover a row segment, stride 16, and each thread widens to <strong>8 grid points</strong> (the G80's sweet spot); <strong>grid padding</strong> so every row lands on a 16-word boundary (x-dim padded to a multiple of 8×16 = 128 elements); global reads/writes deferred to the end of the kernel — the shorter live range <strong>saves eight registers</strong> → occupancy. The padding bill: a 100×100 slice pads to 128×112 — <strong>43% more elements</strong> (a fully padded 3D grid would cost 60%, which is exactly why the design walks 2D slices). <a href="../acts/07-ruler.html">07 · Memory Coalescing</a> + <a href="../acts/08-cliff.html">08 · Registers &amp; Occupancy</a></p></div>
       <div class="ledger-row"><span class="ltag ltag-blue">Multi · 863</span>
         <p class="ledger-text"><strong>Pipeline across GPUs</strong>: CPU p-threads — one per GPU, which the CUDA runtime requires — run a task pool of 2D grid slices over 3 GPUs. <strong>131×</strong> a single core; experiments that took a month on a PC box now take a <strong>few hours</strong>. (The book points at the WorkForce framework for the tedious, error-prone mechanics.)</p></div>
     </div>
@@ -211,7 +211,7 @@
 <pre id="capKernel"><code><span class="tk-kw">#define</span> TILE <span class="tk-num">16</span>
 
 <span class="tk-kw">__global__</span> <span class="tk-kw">void</span> <span class="tk-fn">matMulTiled</span>(<span class="tk-kw">float</span>* Md, <span class="tk-kw">float</span>* Nd, <span class="tk-kw">float</span>* Pd, <span class="tk-kw">int</span> W) {
-  <span class="tk-kw">__shared__</span> <span class="tk-kw">float</span> Mds[TILE][TILE];          <span class="tk-cm"><a href="../acts/05-tile.html">// ← 05 · The Tile: stage through shared</a></span>
+  <span class="tk-kw">__shared__</span> <span class="tk-kw">float</span> Mds[TILE][TILE];          <span class="tk-cm"><a href="../acts/05-tile.html">// ← 05 · Shared-Memory Tiling: stage through shared</a></span>
   <span class="tk-kw">__shared__</span> <span class="tk-kw">float</span> Nds[TILE][TILE];
 
   <span class="tk-kw">int</span> row = blockIdx.y*TILE + threadIdx.y;
@@ -291,11 +291,11 @@ GPU launch floor            <span class="tk-num">~110 ms</span>      <span class
       move drawing on, and what does each contribute?</p>
       <button class="check-btn btn-ghost" type="button">Reveal</button>
       <div class="check-ans">
-        <p><strong>08 · The Cliff</strong> — thread granularity: one thread, several
-        outputs, loaded rows reused. <strong>05 · The Tile</strong> — the reuse
+        <p><strong>08 · Registers &amp; Occupancy</strong> — thread granularity: one thread, several
+        outputs, loaded rows reused. <strong>05 · Shared-Memory Tiling</strong> — the reuse
         instinct itself: anything loaded once should be worked many times before
-        it's discarded. The register hoisting is Cliff; the "reuse the load" is
-        Tile.</p>
+        it's discarded. The register hoisting is Act 08; the "reuse the load" is
+        Act 05.</p>
       </div>
     </div>
 
@@ -344,7 +344,7 @@ GPU launch floor            <span class="tk-num">~110 ms</span>      <span class
 <script src="../assets/progress.js"></script>
 <script src="../assets/diagrams.js"></script>
 <script src="../assets/nav.js" data-page="act" data-act="10"
-        data-prev="acts/09-bit.html|09 · The Bit"
+        data-prev="acts/09-bit.html|09 · Floating-Point Precision"
         data-next="lab.html|The Lab — run the notebooks"></script>
 <script>
 document.querySelectorAll('.check-btn').forEach(function(b){
@@ -380,11 +380,11 @@ document.querySelectorAll('.check-btn').forEach(function(b){
 
   var defs = [
     { x: 100, w: 110, v: 186, fill: 'var(--gold-soft)',  stroke: 'var(--gold)',
-      name: 'V1 · gather + __constant__', act: '05 · The Tile' },
+      name: 'V1 · gather + __constant__', act: '05 · Shared-Memory Tiling' },
     { x: 250, w: 110, v: 259, fill: 'var(--gold-soft)',  stroke: 'var(--gold)',
-      name: 'V2 · 4 points/thread',       act: '08 · The Cliff' },
+      name: 'V2 · 4 points/thread',       act: '08 · Registers & Occupancy' },
     { x: 400, w: 110, v: 291, fill: 'var(--teal-soft)',  stroke: 'var(--teal)',
-      name: 'V3 · coalesced + padded',    act: '07 · The Ruler' },
+      name: 'V3 · coalesced + padded',    act: '07 · Memory Coalescing' },
     { x: 550, w: 110, v: 863, fill: 'var(--blue-soft)',  stroke: 'var(--blue)',
       name: '3 GPUs · task pool',         act: 'pipeline' }
   ];

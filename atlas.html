@@ -172,91 +172,91 @@
         <dl class="vocab">
           <div class="term" data-search="spmd single program multiple data one kernel millions of threads same code different data">
             <dt>SPMD</dt>
-            <dd>One kernel function, thousands to millions of lightweight threads. Every thread runs the same code on different data — the parallelism comes from the launch, not from writing different programs. <a class="term-act" href="acts/02-launch.html">Act 02 · The Launch</a></dd>
+            <dd>One kernel function, thousands to millions of lightweight threads. Every thread runs the same code on different data — the parallelism comes from the launch, not from writing different programs. <a class="term-act" href="acts/02-launch.html">Act 02 · Grids, Blocks &amp; Threads</a></dd>
           </div>
           <div class="term" data-search="grid all thread blocks of one launch largest unit hierarchy">
             <dt>Grid</dt>
-            <dd>All the thread blocks of a single kernel launch — the largest unit in CUDA's hierarchy. One launch, one grid of thread blocks. <a class="term-act" href="acts/02-launch.html">Act 02 · The Launch</a></dd>
+            <dd>All the thread blocks of a single kernel launch — the largest unit in CUDA's hierarchy. One launch, one grid of thread blocks. <a class="term-act" href="acts/02-launch.html">Act 02 · Grids, Blocks &amp; Threads</a></dd>
           </div>
           <div class="term" data-search="thread block group of threads 512 early 1024 modern one sm shared memory syncthreads">
             <dt>Block</dt>
-            <dd>A 1D, 2D, or 3D thread block (up to 512 threads early, 1024 modern) that lands on one SM together. Threads in a block can share memory and synchronize with each other. <a class="term-act" href="acts/03-machine-room.html">Act 03 · The Machine Room</a></dd>
+            <dd>A 1D, 2D, or 3D thread block (up to 512 threads early, 1024 modern) that lands on one SM together. Threads in a block can share memory and synchronize with each other. <a class="term-act" href="acts/03-machine-room.html">Act 03 · SMs, Warps &amp; Latency Hiding</a></dd>
           </div>
           <div class="term" data-search="thread smallest unit of execution threadidx private registers one output element">
             <dt>Thread</dt>
-            <dd>The smallest executable unit, with its own <code>threadIdx</code> and private registers. One thread typically computes one output element. <a class="term-act" href="acts/02-launch.html">Act 02 · The Launch</a></dd>
+            <dd>The smallest executable unit, with its own <code>threadIdx</code> and private registers. One thread typically computes one output element. <a class="term-act" href="acts/02-launch.html">Act 02 · Grids, Blocks &amp; Threads</a></dd>
           </div>
           <div class="term" data-search="warp 32 consecutive threads execution unit lockstep linearized x fastest">
             <dt>Warp</dt>
-            <dd>32 consecutive threads of a block, taken in linearized order (x fastest). The warp is the unit the hardware actually executes — its lanes step in lockstep. <a class="term-act" href="acts/03-machine-room.html">Act 03 · The Machine Room</a></dd>
+            <dd>32 consecutive threads of a block, taken in linearized order (x fastest). The warp is the unit the hardware actually executes — its lanes step in lockstep. <a class="term-act" href="acts/03-machine-room.html">Act 03 · SMs, Warps &amp; Latency Hiding</a></dd>
           </div>
           <div class="term" data-search="simt single instruction multiple threads lanes masked branch">
             <dt>SIMT</dt>
-            <dd>Single-instruction, multiple-thread (SIMT) execution: one instruction drives 32 lanes at once. Lanes that take a different branch get masked off for that pass. <a class="term-act" href="acts/03-machine-room.html">Act 03 · The Machine Room</a></dd>
+            <dd>Single-instruction, multiple-thread (SIMT) execution: one instruction drives 32 lanes at once. Lanes that take a different branch get masked off for that pass. <a class="term-act" href="acts/03-machine-room.html">Act 03 · SMs, Warps &amp; Latency Hiding</a></dd>
           </div>
           <div class="term" data-search="sm streaming multiprocessor cuda cores warp schedulers registers shared memory hosts blocks">
             <dt>SM</dt>
-            <dd>Streaming multiprocessor (SM): the GPU's working village — CUDA cores (the book's streaming processors, SPs), warp schedulers, registers, and shared memory. It hosts several blocks at once, as resources allow. <a class="term-act" href="acts/03-machine-room.html">Act 03 · The Machine Room</a></dd>
+            <dd>Streaming multiprocessor (SM): the GPU's working village — CUDA cores (the book's streaming processors, SPs), warp schedulers, registers, and shared memory. It hosts several blocks at once, as resources allow. <a class="term-act" href="acts/03-machine-room.html">Act 03 · SMs, Warps &amp; Latency Hiding</a></dd>
           </div>
           <div class="term" data-search="cuda core streaming processor sp arithmetic lane inside sm">
             <dt>CUDA core</dt>
-            <dd>A single streaming processor (SP) inside an SM — the arithmetic lane where a thread's instructions actually execute. <a class="term-act" href="acts/03-machine-room.html">Act 03 · The Machine Room</a></dd>
+            <dd>A single streaming processor (SP) inside an SM — the arithmetic lane where a thread's instructions actually execute. <a class="term-act" href="acts/03-machine-room.html">Act 03 · SMs, Warps &amp; Latency Hiding</a></dd>
           </div>
           <div class="term" data-search="kernel __global__ function runs on device launched from host code">
             <dt>Kernel</dt>
-            <dd>A <code>__global__</code> function that runs on the device, launched from host code. One kernel is executed by a whole grid. <a class="term-act" href="acts/02-launch.html">Act 02 · The Launch</a></dd>
+            <dd>A <code>__global__</code> function that runs on the device, launched from host code. One kernel is executed by a whole grid. <a class="term-act" href="acts/02-launch.html">Act 02 · Grids, Blocks &amp; Threads</a></dd>
           </div>
           <div class="term" data-search="launch config execution configuration grid dim block dim dim3 kernel call angles">
             <dt>Launch config</dt>
-            <dd>The <code>&lt;&lt;&lt;gridDim, blockDim&gt;&gt;&gt;</code> execution configuration on a kernel call, developer-defined via <code>dim3</code>. It decides how the grid is carved up. <a class="term-act" href="acts/02-launch.html">Act 02 · The Launch</a></dd>
+            <dd>The <code>&lt;&lt;&lt;gridDim, blockDim&gt;&gt;&gt;</code> execution configuration on a kernel call, developer-defined via <code>dim3</code>. It decides how the grid is carved up. <a class="term-act" href="acts/02-launch.html">Act 02 · Grids, Blocks &amp; Threads</a></dd>
           </div>
           <div class="term" data-search="shared memory on-chip block scope 1-2 cycles __shared__ scratchpad tile staging">
             <dt>Shared memory</dt>
-            <dd>On-chip memory scoped to one block (~1–2 cycles). Fast like a register, visible to the whole block — the tile's staging ground. <a class="term-act" href="acts/05-tile.html">Act 05 · The Tile</a></dd>
+            <dd>On-chip memory scoped to one block (~1–2 cycles). Fast like a register, visible to the whole block — the tile's staging ground. <a class="term-act" href="acts/05-tile.html">Act 05 · Shared-Memory Tiling</a></dd>
           </div>
           <div class="term" data-search="global memory off-chip dram whole grid app lifetime 100-800 cycles slow gddr">
             <dt>Global memory</dt>
-            <dd>Off-chip DRAM visible to every thread of every block, for the app's whole lifetime. Big and slow: 100–800 cycles per touch. <a class="term-act" href="acts/04-ladder.html">Act 04 · The Ladder</a></dd>
+            <dd>Off-chip DRAM visible to every thread of every block, for the app's whole lifetime. Big and slow: 100–800 cycles per touch. <a class="term-act" href="acts/04-ladder.html">Act 04 · The Memory Hierarchy</a></dd>
           </div>
           <div class="term" data-search="register file sm pool registers partitioned resident threads fastest finite occupancy">
             <dt>Register file</dt>
-            <dd>Each SM's pool of registers, dynamically partitioned among resident threads. The fastest storage (~1 cycle) — and finite, which is exactly how it caps occupancy. <a class="term-act" href="acts/08-cliff.html">Act 08 · The Cliff</a></dd>
+            <dd>Each SM's pool of registers, dynamically partitioned among resident threads. The fastest storage (~1 cycle) — and finite, which is exactly how it caps occupancy. <a class="term-act" href="acts/08-cliff.html">Act 08 · Registers &amp; Occupancy</a></dd>
           </div>
           <div class="term" data-search="coalescing 32 lanes consecutive aligned addresses merged one dram burst transaction 64-128b">
             <dt>Coalescing</dt>
-            <dd>When 32 lanes read consecutive aligned addresses, the hardware merges them into one (or few) DRAM burst transactions of 64–128B. Free speed — if you lay out the access correctly. <a class="term-act" href="acts/07-ruler.html">Act 07 · The Ruler</a></dd>
+            <dd>When 32 lanes read consecutive aligned addresses, the hardware merges them into one (or few) DRAM burst transactions of 64–128B. Free speed — if you lay out the access correctly. <a class="term-act" href="acts/07-ruler.html">Act 07 · Memory Coalescing</a></dd>
           </div>
           <div class="term" data-search="control divergence lanes same warp different branch paths serialized sum of both paths per-warp">
             <dt>Divergence</dt>
-            <dd>Control divergence — lanes in the <em>same</em> warp taking different branch paths: the hardware serializes both, so warp time = the sum of the paths. Different warps taking different paths is not divergence. <a class="term-act" href="acts/06-fork.html">Act 06 · The Fork</a></dd>
+            <dd>Control divergence — lanes in the <em>same</em> warp taking different branch paths: the hardware serializes both, so warp time = the sum of the paths. Different warps taking different paths is not divergence. <a class="term-act" href="acts/06-fork.html">Act 06 · Warp Divergence</a></dd>
           </div>
           <div class="term" data-search="occupancy fraction of sm resources resident warps thread slots registers shared memory latency hiding">
             <dt>Occupancy</dt>
-            <dd>How much of an SM's resources — thread slots, registers, shared memory — actually host resident warps. More resident warps means more latency hiding. <a class="term-act" href="acts/08-cliff.html">Act 08 · The Cliff</a></dd>
+            <dd>How much of an SM's resources — thread slots, registers, shared memory — actually host resident warps. More resident warps means more latency hiding. <a class="term-act" href="acts/08-cliff.html">Act 08 · Registers &amp; Occupancy</a></dd>
           </div>
           <div class="term" data-search="tile tile_width sub-matrix staged through shared memory reused tile_width times 16x16">
             <dt>Tile</dt>
-            <dd>A <code>TILE_WIDTH × TILE_WIDTH</code> sub-matrix staged through shared memory. Each loaded element gets reused TILE_WIDTH times. <a class="term-act" href="acts/05-tile.html">Act 05 · The Tile</a></dd>
+            <dd>A <code>TILE_WIDTH × TILE_WIDTH</code> sub-matrix staged through shared memory. Each loaded element gets reused TILE_WIDTH times. <a class="term-act" href="acts/05-tile.html">Act 05 · Shared-Memory Tiling</a></dd>
           </div>
           <div class="term" data-search="__syncthreads barrier within block only blocks cannot synchronize transparent scalability">
             <dt><code>__syncthreads()</code></dt>
-            <dd>A barrier for one block: every thread arrives, then every thread continues. Blocks cannot synchronize with each other — which is what makes scaling transparent. <a class="term-act" href="acts/03-machine-room.html">Act 03 · The Machine Room</a></dd>
+            <dd>A barrier for one block: every thread arrives, then every thread continues. Blocks cannot synchronize with each other — which is what makes scaling transparent. <a class="term-act" href="acts/03-machine-room.html">Act 03 · SMs, Warps &amp; Latency Hiding</a></dd>
           </div>
           <div class="term" data-search="arithmetic intensity flops per byte moved naive matmul 2n3 reads memory bound">
             <dt>Arithmetic intensity</dt>
-            <dd>FLOPs per byte moved. Naive matmul does 2N³ global reads for N² outputs — heavily memory-bound, which is the whole problem tiling solves. <a class="term-act" href="acts/04-ladder.html">Act 04 · The Ladder</a></dd>
+            <dd>FLOPs per byte moved. Naive matmul does 2N³ global reads for N² outputs — heavily memory-bound, which is the whole problem tiling solves. <a class="term-act" href="acts/04-ladder.html">Act 04 · The Memory Hierarchy</a></dd>
           </div>
           <div class="term" data-search="ulp unit in the last place gap adjacent representables 0.5 ulp ideal __sinf 2 ulp fast intrinsic">
             <dt>ULP</dt>
-            <dd>Unit in the Last Place: the gap between adjacent representable floats. Ideal error is 0.5 ULP; the fast intrinsic <code>__sinf</code> trades at least 2 ULP for speed. <a class="term-act" href="acts/09-bit.html">Act 09 · The Bit</a></dd>
+            <dd>Unit in the Last Place: the gap between adjacent representable floats. Ideal error is 0.5 ULP; the fast intrinsic <code>__sinf</code> trades at least 2 ULP for speed. <a class="term-act" href="acts/09-bit.html">Act 09 · Floating-Point Precision</a></dd>
           </div>
           <div class="term" data-search="denormal exponent zero nonzero mantissa 0.xx fills underflow gap evenly gradual">
             <dt>Denormal</dt>
-            <dd>A number with exponent 0 and nonzero mantissa: the <code>0.xx₂</code> form that fills the gap below the smallest normalized float, evenly. <a class="term-act" href="acts/09-bit.html">Act 09 · The Bit</a></dd>
+            <dd>A number with exponent 0 and nonzero mantissa: the <code>0.xx₂</code> form that fills the gap below the smallest normalized float, evenly. <a class="term-act" href="acts/09-bit.html">Act 09 · Floating-Point Precision</a></dd>
           </div>
           <div class="term" data-search="constant memory __constant__ read-only cached 64kb chunks broadcast warp reads same address">
             <dt>Constant memory</dt>
-            <dd><code>__constant__</code>, read-only, cached in 64KB chunks. Shines when every lane in a warp reads the same address — one broadcast serves them all. <a class="term-act" href="acts/10-capstone.html">Act 10 · The Replay</a></dd>
+            <dd><code>__constant__</code>, read-only, cached in 64KB chunks. Shines when every lane in a warp reads the same address — one broadcast serves them all. <a class="term-act" href="acts/10-capstone.html">Act 10 · The DCS Case Study</a></dd>
           </div>
         </dl>
       </div>

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <script>try{var t=localStorage.getItem('gpux2-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-<title>04 · The Ladder — GPU Explorer</title>
+<title>04 · The Memory Hierarchy — GPU Explorer</title>
 <meta name="description" content="CUDA device memories: registers, local, shared, global, and constant storage—their scope, lifetime, latency, and reuse rules.">
 <link rel="stylesheet" href="../assets/tokens.css">
 <link rel="stylesheet" href="../assets/base.css">
@@ -14,8 +14,8 @@
 <!-- ============ HOOK ============ -->
 <section>
   <div class="wrap">
-    <span class="kicker">Act 04 · The Ladder · PMPP Ch. 5</span>
-    <h1>The Ladder: CUDA device memories</h1>
+    <span class="kicker">Act 04 · The Memory Hierarchy · PMPP Ch. 5</span>
+    <h1>The Memory Hierarchy: CUDA device memories</h1>
     <p class="lede">Global memory can take <strong>hundreds of cycles</strong> to answer, and a
     naive matrix multiplication asks it for <strong>2N³ floats</strong>. CUDA’s memory types put
     different visibility, lifetime, capacity, and speed within the programmer’s control. Performance
@@ -370,10 +370,10 @@ acc[k] = v;          <span class="tk-cm">// k is not a compile-time constant</sp
 
 <script src="../assets/progress.js"></script>
 <script src="../assets/diagrams.js"></script>
-<!-- acts/05-tile.html follows (Tile act, per docs/v2-content-source.md §5) -->
+<!-- acts/05-tile.html follows (Shared-Memory Tiling act, per docs/v2-content-source.md §5) -->
 <script src="../assets/nav.js" data-page="act" data-act="04"
-        data-prev="acts/03-machine-room.html|03 · The Machine Room"
-        data-next="acts/05-tile.html|05 · The Tile"></script>
+        data-prev="acts/03-machine-room.html|03 · SMs, Warps &amp; Latency Hiding"
+        data-next="acts/05-tile.html|05 · Shared-Memory Tiling"></script>
 <script>
 /* ---------- checkpoints ---------- */
 document.querySelectorAll('.check').forEach(function(card,i){

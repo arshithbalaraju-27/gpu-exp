@@ -17,23 +17,23 @@ Every act is structured as **The Trade**: Constraint (physical why) → Design
 
 | Act | File | Question it answers |
 |-----|------|---------------------|
-| 01 · Two Machines | `acts/01-two-machines.html` | Why does a second machine exist inside your computer? |
-| 02 · The Launch | `acts/02-launch.html` | One line of C, and a million workers show up — who are they? |
-| 03 · The Machine Room | `acts/03-machine-room.html` | You launched 1,024 threads — where are they actually standing? |
-| 04 · The Ladder | `acts/04-ladder.html` | One shelf is 800× more expensive — a naive kernel visits it 2N³ times. |
-| 05 · The Tile | `acts/05-tile.html` | The block already brought the data — the 2N³→2N³/16 trick. |
-| 06 · The Fork | `acts/06-fork.html` | 32 lanes, one instruction — what happens when they disagree? |
-| 07 · The Ruler | `acts/07-ruler.html` | Same 32 lanes, same instruction — one version costs 32× more. |
-| 08 · The Cliff | `acts/08-cliff.html` | One extra register per thread made the kernel a third slower. |
-| 09 · The Bit | `acts/09-bit.html` | 2.0 + 0.25 + 0.25 can equal 2.0 on a GPU. Both answers are right. |
-| 10 · The Replay | `acts/10-capstone.html` | The same problem climbing 186 → 863 GFLOPS, rung by rung. |
+| 01 · Latency vs. Throughput | `acts/01-two-machines.html` | Why does a second machine exist inside your computer? |
+| 02 · Grids, Blocks & Threads | `acts/02-launch.html` | One line of C, and a million workers show up — who are they? |
+| 03 · SMs, Warps & Latency Hiding | `acts/03-machine-room.html` | You launched 1,024 threads — where are they actually standing? |
+| 04 · The Memory Hierarchy | `acts/04-ladder.html` | One shelf is 800× more expensive — a naive kernel visits it 2N³ times. |
+| 05 · Shared-Memory Tiling | `acts/05-tile.html` | The block already brought the data — the 2N³→2N³/16 trick. |
+| 06 · Warp Divergence | `acts/06-fork.html` | 32 lanes, one instruction — what happens when they disagree? |
+| 07 · Memory Coalescing | `acts/07-ruler.html` | Same 32 lanes, same instruction — one version costs 32× more. |
+| 08 · Registers & Occupancy | `acts/08-cliff.html` | One extra register per thread made the kernel a third slower. |
+| 09 · Floating-Point Precision | `acts/09-bit.html` | 2.0 + 0.25 + 0.25 can equal 2.0 on a GPU. Both answers are right. |
+| 10 · The DCS Case Study | `acts/10-capstone.html` | The same problem climbing 186 → 863 GFLOPS, rung by rung. |
 
 Around the ten acts sit three companions:
 
 | Page | Role |
 |------|------|
-| `map.html` — *The Machine* | One die, every layer: an interactive drill-down from the whole GPU to its CUDA cores — the silicon behind Act 03's machine room. |
-| `lab.html` — *The Lab* | Six cumulative Colab notebooks (first light → tiles → forks & rulers → the cliff → the replay) plus the local-run path. |
+| `map.html` — *The Machine* | One die, every layer: an interactive drill-down from the whole GPU to its CUDA cores — the silicon behind Act 03's SMs and warps. |
+| `lab.html` — *The Lab* | Six cumulative Colab notebooks (first light → tiles → divergence & coalescing → occupancy → the capstone) plus the local-run path. |
 | `atlas.html` — *The Atlas* | Searchable reference: vocabulary, the four tables worth pinning up, formula cards, and a thread's life from launch to retire. |
 
 ## Where it comes from — the book
@@ -45,16 +45,16 @@ Every act distills real chapters of *Programming Massively Parallel Processors*
 | Site page | Book chapters | What it distills |
 |-----------|---------------|------------------|
 | Home — the premise | Ch. 1 §1.1–1.2 | Why a second machine exists: GPUs as parallel computers; architecture of a modern GPU |
-| 01 · Two Machines | Ch. 1–2 | The CPU/GPU silicon-budget argument; heterogeneous computing; from GPGPU hacks to CUDA |
-| 02 · The Launch | Ch. 3 | Data parallelism, CUDA program structure, device memories & data transfer, kernel functions and threading |
-| 03 · The Machine Room | Ch. 4 | Thread organization (grid → block → warp), `blockIdx`/`threadIdx`, `__syncthreads()` and transparent scalability, scheduling & latency tolerance |
-| 04 · The Ladder | Ch. 5 §5.1–5.2, §5.4 | CUDA device memory types and their costs; memory as a limiting factor to parallelism |
-| 05 · The Tile | Ch. 5 §5.3 | The tiling strategy for reducing global memory traffic; boundary conditions and zero-padding |
-| 06 · The Fork | Ch. 6 §6.1 | More on thread execution: warp divergence, and the reduction kernel that fixes it |
-| 07 · The Ruler | Ch. 6 §6.2 | Global memory bandwidth: DRAM bursts and memory coalescing |
-| 08 · The Cliff | Ch. 6 §6.3–6.6 | Dynamic partitioning of SM resources (occupancy), data prefetching, instruction mix, thread granularity |
-| 09 · The Bit | Ch. 7 | IEEE 754 format, representable numbers, special bit patterns, arithmetic accuracy & rounding, algorithm considerations |
-| 10 · The Replay | Ch. 9 | Case study: molecular visualization — Direct Coulomb Summation climbing 186 → 259 → 291 GFLOPS, then multi-GPU (§9.6) to 863 |
+| 01 · Latency vs. Throughput | Ch. 1–2 | The CPU/GPU silicon-budget argument; heterogeneous computing; from GPGPU hacks to CUDA |
+| 02 · Grids, Blocks & Threads | Ch. 3 | Data parallelism, CUDA program structure, device memories & data transfer, kernel functions and threading |
+| 03 · SMs, Warps & Latency Hiding | Ch. 4 | Thread organization (grid → block → warp), `blockIdx`/`threadIdx`, `__syncthreads()` and transparent scalability, scheduling & latency tolerance |
+| 04 · The Memory Hierarchy | Ch. 5 §5.1–5.2, §5.4 | CUDA device memory types and their costs; memory as a limiting factor to parallelism |
+| 05 · Shared-Memory Tiling | Ch. 5 §5.3 | The tiling strategy for reducing global memory traffic; boundary conditions and zero-padding |
+| 06 · Warp Divergence | Ch. 6 §6.1 | More on thread execution: warp divergence, and the reduction kernel that fixes it |
+| 07 · Memory Coalescing | Ch. 6 §6.2 | Global memory bandwidth: DRAM bursts and memory coalescing |
+| 08 · Registers & Occupancy | Ch. 6 §6.3–6.6 | Dynamic partitioning of SM resources (occupancy), data prefetching, instruction mix, thread granularity |
+| 09 · Floating-Point Precision | Ch. 7 | IEEE 754 format, representable numbers, special bit patterns, arithmetic accuracy & rounding, algorithm considerations |
+| 10 · The DCS Case Study | Ch. 9 | Case study: molecular visualization — Direct Coulomb Summation climbing 186 → 259 → 291 GFLOPS, then multi-GPU (§9.6) to 863 |
 | `map.html` | Ch. 1 §1.2, Ch. 4 | The hardware view: device → SMs → lanes, the machine the acts keep referring to |
 | `lab.html` | Ch. 1–9 | The notebooks track the acts one stage behind |
 | `atlas.html` | Ch. 3–7 | Vocabulary (Ch. 3–7), tables (Ch. 5 & 7), formula cards and a thread's life (Ch. 3–6) |

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <script>try{var t=localStorage.getItem('gpux2-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-<title>07 · The Ruler — GPU Explorer</title>
+<title>07 · Memory Coalescing — GPU Explorer</title>
 <meta name="description" content="DRAM moves in bursts: coalescing turns 32 memory reads into one.">
 <link rel="stylesheet" href="../assets/tokens.css">
 <link rel="stylesheet" href="../assets/base.css">
@@ -14,8 +14,8 @@
 <!-- ============ HOOK ============ -->
 <section class="sec-2">
   <div class="wrap">
-    <p class="kicker">Act 07 · The Ruler · PMPP Ch. 6, §6.2</p>
-    <h1>The Ruler: measuring warp divergence</h1>
+    <p class="kicker">Act 07 · Memory Coalescing · PMPP Ch. 6, §6.2</p>
+    <h1>Memory Coalescing: 32 consecutive addresses collapse into one DRAM burst</h1>
     <p class="lede">Same instruction, same 32 lanes — one version costs 32× more.
     Only the <em>direction</em> differs.</p>
   </div>
@@ -300,8 +300,8 @@ DRAM transactions per instruction: 1          ~124 B of each burst wasted
 <script src="../assets/progress.js"></script>
 <script src="../assets/diagrams.js"></script>
 <script src="../assets/nav.js" data-page="act" data-act="07"
-        data-prev="acts/06-fork.html|06 · The Fork"
-        data-next="acts/08-cliff.html|08 · The Cliff"></script>
+        data-prev="acts/06-fork.html|06 · Warp Divergence"
+        data-next="acts/08-cliff.html|08 · Registers &amp; Occupancy"></script>
 <script>
 document.querySelectorAll('.check-btn').forEach(function(b){
   b.addEventListener('click', function(){ b.closest('.check').classList.toggle('open'); });

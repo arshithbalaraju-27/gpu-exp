@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <script>try{var t=localStorage.getItem('gpux2-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-<title>05 · The Tile — GPU Explorer</title>
+<title>05 · Shared-Memory Tiling — GPU Explorer</title>
 <meta name="description" content="Tiled matrix multiplication: shared-memory reuse, coalesced tile loads, edge guards, and global-traffic arithmetic.">
 <link rel="stylesheet" href="../assets/tokens.css">
 <link rel="stylesheet" href="../assets/base.css">
@@ -32,8 +32,8 @@
 <!-- ============ HOOK ============ -->
 <section class="sec-3" id="hook">
   <div class="wrap">
-    <p class="kicker">Act 05 · The Tile · PMPP Ch. 5, §6.2</p>
-    <h1>The Tile: make global memory rare</h1>
+    <p class="kicker">Act 05 · Shared-Memory Tiling · PMPP Ch. 5, §6.2</p>
+    <h1>Shared-Memory Tiling: make global memory rare</h1>
     <p class="lede">A global value can be hundreds of cycles away, and global bandwidth is finite.
     A thread block can still make that value serve sixteen multiply-accumulates instead of one.</p>
     <p>Naive matmul repeatedly asks global memory for overlapping rows and columns. The book’s answer
@@ -482,7 +482,7 @@ kernel&lt;&lt;&lt;grid, block, <span class="tk-hl">bytes</span>&gt;&gt;&gt;(A, B
       reduction for a divisible width first. Then try N = 100 with 16-wide tiles: the expected count
       is 140,000 valid reads with these guards, not the idealized 125,000.</p>
       <a class="btn" href="../lab.html">Open the lab</a>
-      <a class="btn-ghost" href="06-fork.html">Next: 06 · The Fork →</a>
+      <a class="btn-ghost" href="06-fork.html">Next: 06 · Warp Divergence →</a>
     </div>
   </div>
 </section>
@@ -490,8 +490,8 @@ kernel&lt;&lt;&lt;grid, block, <span class="tk-hl">bytes</span>&gt;&gt;&gt;(A, B
 <script src="../assets/progress.js"></script>
 <script src="../assets/diagrams.js"></script>
 <script src="../assets/nav.js" data-page="act" data-act="05"
-        data-prev="acts/04-ladder.html|04 · The Ladder"
-        data-next="acts/06-fork.html|06 · The Fork"></script>
+        data-prev="acts/04-ladder.html|04 · The Memory Hierarchy"
+        data-next="acts/06-fork.html|06 · Warp Divergence"></script>
 <script>
 document.querySelectorAll('.check').forEach(function(card,i){
   var b=card.querySelector('.check-btn'),a=card.querySelector('.check-ans');

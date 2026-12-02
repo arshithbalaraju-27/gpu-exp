@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <script>try{var t=localStorage.getItem('gpux2-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-<title>02 · The Launch — GPU Explorer</title>
+<title>02 · Grids, Blocks &amp; Threads — GPU Explorer</title>
 <meta name="description" content="Anatomy of a CUDA kernel launch: grids, blocks, threads, SPMD, and the cost of moving data.">
 <link rel="stylesheet" href="../assets/tokens.css">
 <link rel="stylesheet" href="../assets/base.css">
@@ -22,7 +22,7 @@
 <!-- ============ HOOK ============ -->
 <section class="sec-2">
   <div class="wrap">
-    <p class="kicker">Act 02 · The Launch · PMPP Ch. 3</p>
+    <p class="kicker">Act 02 · Grids, Blocks &amp; Threads · PMPP Ch. 3</p>
     <h1>One line of C, and a million workers show up. Who are&nbsp;they?</h1>
     <p class="lede">CUDA is ANSI C plus a handful of extensions — <code>.cu</code> files go through
     <code>nvcc</code>, which splits your file into host code (compiled by GCC/MSVC, run on the CPU)
@@ -387,8 +387,8 @@ d_c[i] = d_a[i] + d_b[i];   <span class="tk-cm">// no guard</span></pre>
 <script src="../assets/progress.js"></script>
 <script src="../assets/diagrams.js"></script>
 <script src="../assets/nav.js" data-page="act" data-act="02"
-        data-prev="acts/01-two-machines.html|01 · Two Machines"
-        data-next="acts/03-machine-room.html|03 · The Machine Room"></script>
+        data-prev="acts/01-two-machines.html|01 · Latency vs. Throughput"
+        data-next="acts/03-machine-room.html|03 · SMs, Warps &amp; Latency Hiding"></script>
 <script>
 document.querySelectorAll('.check').forEach((card,i)=>{
   const b=card.querySelector('.check-btn'), a=card.querySelector('.check-ans');

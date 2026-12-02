@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <script>try{var t=localStorage.getItem('gpux2-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-<title>09 · The Bit — GPU Explorer</title>
+<title>09 · Floating-Point Precision — GPU Explorer</title>
 <meta name="description" content="IEEE 754: why (2.0 + 0.25) + 0.25 can round to 2.0 while 2.0 + (0.25 + 0.25) is exactly 2.5 — and why parallel sums are often MORE accurate.">
 <link rel="stylesheet" href="../assets/tokens.css">
 <link rel="stylesheet" href="../assets/base.css">
@@ -27,8 +27,8 @@
 <!-- ============ HOOK ============ -->
 <section class="sec-2">
   <div class="wrap">
-    <p class="kicker">Act 09 · The Bit · PMPP Ch. 7</p>
-    <h1>The Bit: floating-point precision</h1>
+    <p class="kicker">Act 09 · Floating-Point Precision · PMPP Ch. 7</p>
+    <h1>Floating-Point Precision: IEEE 754, ULPs, and sums that aren't associative</h1>
     <p class="lede">Add it left to right and the small change vanishes:
     (2.0 + 0.25) + 0.25 → 2.0. Pair the smalls first and it survives:
     2.0 + (0.25 + 0.25) → 2.5. Same bits, same machine — only the
@@ -386,8 +386,8 @@ float vs double:       error × 2^29 ≈ <span class="tk-num">500,000,000</span>
 <script src="../assets/progress.js"></script>
 <script src="../assets/diagrams.js"></script>
 <script src="../assets/nav.js" data-page="act" data-act="09"
-        data-prev="acts/08-cliff.html|08 · The Cliff"
-        data-next="acts/10-capstone.html|10 · The Replay"></script>
+        data-prev="acts/08-cliff.html|08 · Registers &amp; Occupancy"
+        data-next="acts/10-capstone.html|10 · The DCS Case Study"></script>
 <script>
 document.querySelectorAll('.check-btn').forEach(function(b){
   b.addEventListener('click', function(){ b.closest('.check').classList.toggle('open'); });

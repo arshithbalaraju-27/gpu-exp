@@ -7,8 +7,8 @@
      <script src="../assets/nav.js"
              data-page="home|act|lab|atlas"
              data-act="01"
-             data-prev="acts/01-two-machines.html|01 · Two Machines"
-             data-next="acts/03-machine-room.html|03 · The Machine Room"></script>
+             data-prev="acts/01-two-machines.html|01 · Latency vs. Throughput"
+             data-next="acts/03-machine-room.html|03 · SMs, Warps & Latency Hiding"></script>
 
    data-act marks an act page: renders "ACT 04/10" in the nav and
    auto-marks GPUProgress ('act' + NN). Load progress.js first.
@@ -98,7 +98,7 @@
   }
 
   /* Act pages have no breadcrumb config; read their title instead
-     ("04 · The Ladder — GPU Explorer" -> "04 · The Ladder"). */
+     ("04 · The Memory Hierarchy — GPU Explorer" -> "04 · The Memory Hierarchy"). */
   function crumbLabel() {
     if (page === 'act') {
       var t = document.title || '';

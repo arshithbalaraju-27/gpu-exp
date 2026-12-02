@@ -184,7 +184,7 @@
           <p class="hero-start">
             The beats follow Kirk &amp; Hwu's <strong>Programming Massively Parallel
             Processors</strong>: the premise, then one optimization per act, then a full
-            replay. Start with <a href="acts/01-two-machines.html">Act 01 · Two Machines</a> —
+            replay. Start with <a href="acts/01-two-machines.html">Act 01 · Latency vs. Throughput</a> —
             no GPU, no CUDA install, nothing to run until you want to.
           </p>
           <p class="hero-start" style="margin-top:12px;">
@@ -196,24 +196,24 @@
 
         <figure class="fig">
           <pre class="kernel-pre"><code><span class="tk-cm">// host — the launch configuration (a story for Act 02)</span>
-<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §2 · The Launch">dim3</span> gridDim(N/TILE, N/TILE), blockDim(TILE, TILE);
-matmulTiled<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §2 · The Launch">&lt;&lt;&lt;gridDim, blockDim&gt;&gt;&gt;</span>(dA, dB, dC, N);
+<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §2 · Grids, Blocks &amp; Threads">dim3</span> gridDim(N/TILE, N/TILE), blockDim(TILE, TILE);
+matmulTiled<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §2 · Grids, Blocks &amp; Threads">&lt;&lt;&lt;gridDim, blockDim&gt;&gt;&gt;</span>(dA, dB, dC, N);
 
 <span class="tk-cm">// device — one block computes one TILE×TILE patch of C</span>
-<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §2 · The Launch">__global__</span> <span class="tk-kw">void</span> <span class="tk-fn">matmulTiled</span>(<span class="tk-kw">const</span> <span class="tk-id">float</span>* A, <span class="tk-kw">const</span> <span class="tk-id">float</span>* B, <span class="tk-id">float</span>* C, <span class="tk-id">int</span> N) {
-  <span class="tk-kw redacted" data-act="act05" data-tip="unlocks in §5 · The Tile">__shared__</span> <span class="tk-id">float</span> tileA[TILE][TILE];
-  <span class="tk-kw redacted" data-act="act05" data-tip="unlocks in §5 · The Tile">__shared__</span> <span class="tk-id">float</span> tileB[TILE][TILE];
-  <span class="tk-id">int</span> tx = <span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §2 · The Launch">threadIdx</span>.x, ty = <span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §2 · The Launch">threadIdx</span>.y;
-  <span class="tk-id">int</span> row = <span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §2 · The Launch">blockIdx</span>.y * <span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §2 · The Launch">blockDim</span>.y + ty;
-  <span class="tk-id">int</span> col = <span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §2 · The Launch">blockIdx</span>.x * <span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §2 · The Launch">blockDim</span>.x + tx;
+<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §2 · Grids, Blocks &amp; Threads">__global__</span> <span class="tk-kw">void</span> <span class="tk-fn">matmulTiled</span>(<span class="tk-kw">const</span> <span class="tk-id">float</span>* A, <span class="tk-kw">const</span> <span class="tk-id">float</span>* B, <span class="tk-id">float</span>* C, <span class="tk-id">int</span> N) {
+  <span class="tk-kw redacted" data-act="act05" data-tip="unlocks in §5 · Shared-Memory Tiling">__shared__</span> <span class="tk-id">float</span> tileA[TILE][TILE];
+  <span class="tk-kw redacted" data-act="act05" data-tip="unlocks in §5 · Shared-Memory Tiling">__shared__</span> <span class="tk-id">float</span> tileB[TILE][TILE];
+  <span class="tk-id">int</span> tx = <span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §2 · Grids, Blocks &amp; Threads">threadIdx</span>.x, ty = <span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §2 · Grids, Blocks &amp; Threads">threadIdx</span>.y;
+  <span class="tk-id">int</span> row = <span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §2 · Grids, Blocks &amp; Threads">blockIdx</span>.y * <span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §2 · Grids, Blocks &amp; Threads">blockDim</span>.y + ty;
+  <span class="tk-id">int</span> col = <span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §2 · Grids, Blocks &amp; Threads">blockIdx</span>.x * <span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §2 · Grids, Blocks &amp; Threads">blockDim</span>.x + tx;
   <span class="tk-id">float</span> sum = <span class="tk-num">0.0f</span>;
   <span class="tk-kw">for</span> (<span class="tk-id">int</span> t = <span class="tk-num">0</span>; t &lt; N/TILE; ++t) {  <span class="tk-cm">// march down the tiles</span>
     tileA[ty][tx] = A[row*N + t*TILE + tx];
     tileB[ty][tx] = B[(t*TILE + ty)*N + col];
-    <span class="tk-fn redacted" data-act="act03" data-tip="unlocks in §3 · The Machine Room">__syncthreads</span>();               <span class="tk-cm">// the tile has landed</span>
+    <span class="tk-fn redacted" data-act="act03" data-tip="unlocks in §3 · SMs, Warps &amp; Latency Hiding">__syncthreads</span>();               <span class="tk-cm">// the tile has landed</span>
     <span class="tk-kw">for</span> (<span class="tk-id">int</span> k = <span class="tk-num">0</span>; k &lt; TILE; ++k)
       sum += tileA[ty][k] * tileB[k][tx];
-    <span class="tk-fn redacted" data-act="act03" data-tip="unlocks in §3 · The Machine Room">__syncthreads</span>();               <span class="tk-cm">// everyone done reading it</span>
+    <span class="tk-fn redacted" data-act="act03" data-tip="unlocks in §3 · SMs, Warps &amp; Latency Hiding">__syncthreads</span>();               <span class="tk-cm">// everyone done reading it</span>
   }
   C[row*N + col] = sum;              <span class="tk-cm">// ragged edges: Act 05 tells that story</span>
 }</code></pre>
@@ -352,7 +352,7 @@ matmulTiled<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §
             follows from that trade.
           </p>
           <p style="margin-top:14px;">
-            <a href="acts/01-two-machines.html">Read Act 01 · Two Machines →</a>
+            <a href="acts/01-two-machines.html">Read Act 01 · Latency vs. Throughput →</a>
           </p>
         </aside>
       </div>
@@ -374,7 +374,7 @@ matmulTiled<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §
       <nav class="pathmap" aria-label="The ten acts">
         <a class="prow" data-act-link="act01" href="acts/01-two-machines.html">
           <span class="pbody">
-            <span class="ptitle">Two Machines</span>
+            <span class="ptitle">Latency vs. Throughput</span>
             <span class="ptrade" style="display:block;">Latency or throughput: two ways to spend one silicon budget.</span>
             <span class="pmeta" style="display:block;">Act 01 · <span class="pdur">≈ 10 min read</span><span class="pread">read</span></span>
           </span>
@@ -382,7 +382,7 @@ matmulTiled<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §
         </a>
         <a class="prow" data-act-link="act02" href="acts/02-launch.html">
           <span class="pbody">
-            <span class="ptitle">The Launch</span>
+            <span class="ptitle">Grids, Blocks &amp; Threads</span>
             <span class="ptrade" style="display:block;">Grids, blocks, threads — and the index math that names every worker.</span>
             <span class="pmeta" style="display:block;">Act 02 · <span class="pdur">≈ 12 min read</span><span class="pread">read</span></span>
           </span>
@@ -390,7 +390,7 @@ matmulTiled<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §
         </a>
         <a class="prow" data-act-link="act03" href="acts/03-machine-room.html">
           <span class="pbody">
-            <span class="ptitle">The Machine Room</span>
+            <span class="ptitle">SMs, Warps &amp; Latency Hiding</span>
             <span class="ptrade" style="display:block;">Blocks land on SMs, pack into warps, and hide each other's stalls.</span>
             <span class="pmeta" style="display:block;">Act 03 · <span class="pdur">≈ 12 min read</span><span class="pread">read</span></span>
           </span>
@@ -398,7 +398,7 @@ matmulTiled<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §
         </a>
         <a class="prow" data-act-link="act04" href="acts/04-ladder.html">
           <span class="pbody">
-            <span class="ptitle">The Ladder</span>
+            <span class="ptitle">The Memory Hierarchy</span>
             <span class="ptrade" style="display:block;">Registers, shared, global: a memory ladder where each rung costs ~100× more.</span>
             <span class="pmeta" style="display:block;">Act 04 · <span class="pdur">≈ 12 min read</span><span class="pread">read</span></span>
           </span>
@@ -406,7 +406,7 @@ matmulTiled<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §
         </a>
         <a class="prow" data-act-link="act05" href="acts/05-tile.html">
           <span class="pbody">
-            <span class="ptitle">The Tile</span>
+            <span class="ptitle">Shared-Memory Tiling</span>
             <span class="ptrade" style="display:block;">Load a tile into shared memory once, reuse it sixteen times.</span>
             <span class="pmeta" style="display:block;">Act 05 · <span class="pdur">≈ 15 min read</span><span class="pread">read</span></span>
           </span>
@@ -414,7 +414,7 @@ matmulTiled<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §
         </a>
         <a class="prow" data-act-link="act06" href="acts/06-fork.html">
           <span class="pbody">
-            <span class="ptitle">The Fork</span>
+            <span class="ptitle">Warp Divergence</span>
             <span class="ptrade" style="display:block;">When lanes of one warp disagree, the hardware pays for both paths.</span>
             <span class="pmeta" style="display:block;">Act 06 · <span class="pdur">≈ 10 min read</span><span class="pread">read</span></span>
           </span>
@@ -422,7 +422,7 @@ matmulTiled<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §
         </a>
         <a class="prow" data-act-link="act07" href="acts/07-ruler.html">
           <span class="pbody">
-            <span class="ptitle">The Ruler</span>
+            <span class="ptitle">Memory Coalescing</span>
             <span class="ptrade" style="display:block;">Coalescing: 32 consecutive addresses collapse into one DRAM burst.</span>
             <span class="pmeta" style="display:block;">Act 07 · <span class="pdur">≈ 10 min read</span><span class="pread">read</span></span>
           </span>
@@ -430,7 +430,7 @@ matmulTiled<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §
         </a>
         <a class="prow" data-act-link="act08" href="acts/08-cliff.html">
           <span class="pbody">
-            <span class="ptitle">The Cliff</span>
+            <span class="ptitle">Registers &amp; Occupancy</span>
             <span class="ptrade" style="display:block;">One register too many, and a whole block falls off the SM.</span>
             <span class="pmeta" style="display:block;">Act 08 · <span class="pdur">≈ 12 min read</span><span class="pread">read</span></span>
           </span>
@@ -438,7 +438,7 @@ matmulTiled<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §
         </a>
         <a class="prow" data-act-link="act09" href="acts/09-bit.html">
           <span class="pbody">
-            <span class="ptitle">The Bit</span>
+            <span class="ptitle">Floating-Point Precision</span>
             <span class="ptrade" style="display:block;">Floats lie politely: ULPs, denormals, and sums that aren't associative.</span>
             <span class="pmeta" style="display:block;">Act 09 · <span class="pdur">≈ 12 min read</span><span class="pread">read</span></span>
           </span>
@@ -446,7 +446,7 @@ matmulTiled<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §
         </a>
         <a class="prow" data-act-link="act10" href="acts/10-capstone.html">
           <span class="pbody">
-            <span class="ptitle">The Replay</span>
+            <span class="ptitle">The DCS Case Study</span>
             <span class="ptrade" style="display:block;">The capstone: one real kernel, optimized from 186 to 291 GFLOPS.</span>
             <span class="pmeta" style="display:block;">Act 10 · <span class="pdur">≈ 15 min read</span><span class="pread">read</span></span>
           </span>

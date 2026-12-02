@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <script>try{var t=localStorage.getItem('gpux2-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-<title>03 · The Machine Room — GPU Explorer</title>
+<title>03 · SMs, Warps &amp; Latency Hiding — GPU Explorer</title>
 <meta name="description" content="Blocks land on SMs, split into warps of 32, and hide each other's latency.">
 <link rel="stylesheet" href="../assets/tokens.css">
 <link rel="stylesheet" href="../assets/base.css">
@@ -14,8 +14,8 @@
 <!-- ============ HOOK ============ -->
 <section>
   <div class="wrap">
-    <span class="kicker">Act 03 · The Machine Room · PMPP Ch. 4 + §6.1</span>
-    <h1>The Machine Room: from blocks to warps</h1>
+    <span class="kicker">Act 03 · SMs, Warps &amp; Latency Hiding · PMPP Ch. 4 + §6.1</span>
+    <h1>SMs, Warps &amp; Latency Hiding: from blocks to warps</h1>
     <p class="lede">You launched 1,024 threads. Where are they actually standing? Down one level,
     thread blocks become tenants of streaming multiprocessors (SMs), threads roll up into warps
     of 32, and the hardware quietly
@@ -445,8 +445,8 @@ tid = threadIdx.x
 <script src="../assets/progress.js"></script>
 <script src="../assets/diagrams.js"></script>
 <script src="../assets/nav.js" data-page="act" data-act="03"
-        data-prev="acts/02-launch.html|02 · The Launch"
-        data-next="acts/04-ladder.html|04 · The Ladder"></script>
+        data-prev="acts/02-launch.html|02 · Grids, Blocks &amp; Threads"
+        data-next="acts/04-ladder.html|04 · The Memory Hierarchy"></script>
 <script>
 /* ---------- checkpoints ---------- */
 document.querySelectorAll('.check').forEach(function(card,i){

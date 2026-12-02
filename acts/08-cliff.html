@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <script>try{var t=localStorage.getItem('gpux2-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-<title>08 · The Cliff — GPU Explorer</title>
+<title>08 · Registers &amp; Occupancy — GPU Explorer</title>
 <meta name="description" content="One extra register per thread can drop an SM from 3 resident blocks to 2 — a 33% parallelism cliff.">
 <link rel="stylesheet" href="../assets/tokens.css">
 <link rel="stylesheet" href="../assets/base.css">
@@ -14,8 +14,8 @@
 <!-- ============ HOOK ============ -->
 <section class="sec-2">
   <div class="wrap">
-    <p class="kicker">Act 08 · The Cliff · PMPP Ch. 6, §6.3</p>
-    <h1>The Cliff: registers and occupancy</h1>
+    <p class="kicker">Act 08 · Registers &amp; Occupancy · PMPP Ch. 6, §6.3</p>
+    <h1>Registers &amp; Occupancy: how many warps an SM can keep resident</h1>
     <p class="lede">You added ONE register per thread. Your kernel got a third
     slower. Nothing else changed.</p>
   </div>
@@ -429,8 +429,8 @@
 <script src="../assets/progress.js"></script>
 <script src="../assets/diagrams.js"></script>
 <script src="../assets/nav.js" data-page="act" data-act="08"
-        data-prev="acts/07-ruler.html|07 · The Ruler"
-        data-next="acts/09-bit.html|09 · The Bit"></script>
+        data-prev="acts/07-ruler.html|07 · Memory Coalescing"
+        data-next="acts/09-bit.html|09 · Floating-Point Precision"></script>
 <script>
 document.querySelectorAll('.check-btn').forEach(function(b){
   b.addEventListener('click', function(){ b.closest('.check').classList.toggle('open'); });
