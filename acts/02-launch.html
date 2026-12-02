@@ -10,6 +10,14 @@
 <link rel="stylesheet" href="../assets/components.css">
 </head>
 <body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+  <defs>
+    <pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="7" height="7" fill="var(--coral-soft)"/>
+      <line x1="0" y1="0" x2="0" y2="7" stroke="var(--coral)" stroke-width="2" opacity=".55"/>
+    </pattern>
+  </defs>
+</svg>
 
 <!-- ============ HOOK ============ -->
 <section class="sec-2">
@@ -20,7 +28,9 @@
     <code>nvcc</code>, which splits your file into host code (compiled by GCC/MSVC, run on the CPU)
     and device code (compiled by nvcc, run on the GPU). The strangest-looking extension is the
     launch itself — the execution configuration: <code>kernel&lt;&lt;&lt;grid, block&gt;&gt;&gt;(args)</code>. Between the triple
-    angle brackets you say how many workers to hire. This act opens that line up.</p>
+    angle brackets you choose the grid and block dimensions. These “workers” are lightweight logical
+    threads, not a million physical cores; Act 03 maps them onto the hardware. This act opens the
+    launch line itself.</p>
   </div>
 </section>
 
@@ -29,16 +39,34 @@
   <div class="wrap">
     <p class="kicker">The Trade</p>
     <h2>Two machines, one launch line</h2>
-    <p style="max-width:62ch">Every launch line is a handshake between two machines that cannot see each other's
-    memory: the CPU cannot reach GPU DRAM, the GPU cannot reach yours, and so every array a
-    kernel touches must live in device memory first. What the line actually launches is one
-    <strong>grid</strong> of <strong>thread blocks</strong>, each block a squad of
-    <strong>threads</strong> all running the same function — SPMD, same program, many data.</p>
-    <p style="max-width:62ch">Nobody hands you a loop index, mind: each thread works out its own coordinate from
-    built-in IDs and guards it against the data size. The consolation is that the identities
-    themselves are free — <code>threadIdx</code>, <code>blockIdx</code>,
-    <code>blockDim</code> arrive with the job, and <code>&lt;&lt;&lt;grid, block&gt;&gt;&gt;</code>
-    does the hiring.</p>
+    <div class="ledger">
+      <div class="ledger-row">
+        <span class="ltag ltag-coral">Constraint</span>
+        <p class="ledger-text">In the book’s classic CUDA model, host and device have separate memory
+        spaces. A host pointer is not a device allocation: before the kernel reads an array, its data
+        must be copied into device global memory.</p>
+      </div>
+      <div class="ledger-row">
+        <span class="ltag ltag-blue">Design</span>
+        <p class="ledger-text">A launch creates one <strong>grid</strong> of equally shaped
+        <strong>thread blocks</strong>. Every thread executes the same kernel — SPMD — but predefined
+        coordinates let it select different data. These CUDA threads are much lighter than CPU
+        threads; the hardware can generate and schedule them in very few cycles.</p>
+      </div>
+      <div class="ledger-row">
+        <span class="ltag ltag-gold">Tax</span>
+        <p class="ledger-text">You choose whole grid and block dimensions, round up for partial
+        blocks, and transfer inputs and results. You must also translate loop indices into global
+        addresses and suppress every out-of-range thread.</p>
+      </div>
+      <div class="ledger-row">
+        <span class="ltag ltag-teal">Trick</span>
+        <p class="ledger-text">Derive a global index from <code>blockIdx</code>,
+        <code>threadIdx</code>, and <code>blockDim</code>, then guard with the logical data size:
+        <code>if (i &lt; n)</code>. The grid replaces the outer loops; each thread retains only the
+        work for its assigned element.</p>
+      </div>
+    </div>
   </div>
 </section>
 
@@ -129,8 +157,23 @@
       <figcaption>Fig. 3 — The journey of one vector add: <code>cudaMalloc</code> makes room in
       device DRAM, <code>cudaMemcpy</code> carries inputs across (expensive — that's why the hop is
       coral), the kernel computes on-device, then <code>cudaMemcpy</code> brings results back and
-      <code>cudaFree</code> cleans up. Count the coral hops; Act 5 is about minimizing them.</figcaption>
+      <code>cudaFree</code> cleans up. These input/output transfers are distinct from the kernel’s
+      later global-memory reads: Act 05 reduces the latter with on-chip reuse, not the mandatory
+      first copy of the inputs.</figcaption>
     </figure>
+    <pre><span class="tk-kw">size_t</span> bytes = n * <span class="tk-kw">sizeof</span>(<span class="tk-kw">float</span>);
+<span class="tk-fn">cudaMalloc</span>((<span class="tk-kw">void</span>**)&amp;d_a, bytes);  <span class="tk-cm">// allocate on the device</span>
+<span class="tk-fn">cudaMalloc</span>((<span class="tk-kw">void</span>**)&amp;d_b, bytes);
+<span class="tk-fn">cudaMalloc</span>((<span class="tk-kw">void</span>**)&amp;d_c, bytes);
+<span class="tk-fn">cudaMemcpy</span>(d_a, h_a, bytes, <span class="tk-id">cudaMemcpyHostToDevice</span>);
+<span class="tk-fn">cudaMemcpy</span>(d_b, h_b, bytes, <span class="tk-id">cudaMemcpyHostToDevice</span>);
+add&lt;&lt;&lt;(n + <span class="tk-num">31</span>)/<span class="tk-num">32</span>, <span class="tk-num">32</span>&gt;&gt;&gt;(d_a, d_b, d_c, n);
+<span class="tk-fn">cudaMemcpy</span>(h_c, d_c, bytes, <span class="tk-id">cudaMemcpyDeviceToHost</span>);
+<span class="tk-cm">// cudaFree(d_a), cudaFree(d_b), cudaFree(d_c) afterward</span></pre>
+    <p style="max-width:66ch"><code>cudaMemcpy</code> takes destination, source, byte count, and
+    direction. The host uses the same allocation size for every vector; only the input vectors need
+    the initial copy. The launch rounds the block count up, which is exactly where the overhang
+    example below comes from.</p>
   </div>
 </section>
 
@@ -254,8 +297,9 @@ d_c[i] = d_a[i] + d_b[i];   <span class="tk-cm">// no guard</span></pre>
 <pre id="fix-code">int i = blockIdx.x*blockDim.x + threadIdx.x;
 <span class="tk-kw tk-hl" data-bind="guard">if (i &lt; n)</span>
     d_c[i] = d_a[i] + d_b[i];</pre>
-        <p>The guard costs one comparison per thread. Threads past the end run it, fail it, and do
-        nothing. Hover the guard to see where it bites:</p>
+        <p>The guard contributes one integer comparison per thread. Threads past the end evaluate it,
+        fail it, and skip the two input loads, the addition, and the output store. Hover the guard to
+        see where it bites:</p>
         <svg id="fig-guard" class="diag" viewBox="0 0 900 90" width="100%" role="img" aria-label="Guard stops overhang threads">
           <g id="grd-cells"><!-- injected --></g>
           <rect class="d-note" data-bind="guard" x="736" y="18" width="150" height="40" rx="4"/>
@@ -306,7 +350,8 @@ d_c[i] = d_a[i] + d_b[i];   <span class="tk-cm">// no guard</span></pre>
       data. How many threads launch? How many actually work?</p>
       <button class="check-btn btn-ghost">Reveal</button>
       <div class="check-ans"><p><code>ceil(100/32) = 4</code> blocks → 4 × 32 = <strong>128</strong>
-      threads launch; only <strong>100</strong> work. The other 28 pass the guard and exit.</p></div>
+      threads launch; indices 0–99 enter the guarded body. The other 28 <strong>fail</strong>
+      <code>i &lt; n</code>, skip the addition and all three memory accesses, and retire.</p></div>
     </div>
     <div class="check">
       <p><strong>2.</strong> You write a helper that is only ever called from inside kernels. Which
@@ -345,7 +390,15 @@ d_c[i] = d_a[i] + d_b[i];   <span class="tk-cm">// no guard</span></pre>
         data-prev="acts/01-two-machines.html|01 · Two Machines"
         data-next="acts/03-machine-room.html|03 · The Machine Room"></script>
 <script>
-document.querySelectorAll('.check-btn').forEach(b=>b.addEventListener('click',()=>b.closest('.check').classList.toggle('open')));
+document.querySelectorAll('.check').forEach((card,i)=>{
+  const b=card.querySelector('.check-btn'), a=card.querySelector('.check-ans');
+  if(!b||!a)return;
+  a.id='act02-check-'+i;
+  b.type='button'; b.setAttribute('aria-controls',a.id);
+  function reveal(open){card.classList.toggle('open',open);b.setAttribute('aria-expanded',String(open));a.setAttribute('aria-hidden',String(!open));}
+  b.addEventListener('click',()=>reveal(!card.classList.contains('open')));
+  reveal(false);
+});
 
 GPUFlow.pulse('#fig-copy');
 

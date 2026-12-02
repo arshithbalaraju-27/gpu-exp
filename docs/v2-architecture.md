@@ -1,15 +1,10 @@
 # GPU Explorer v2 — Site Architecture & Design Contract
 
-**Status:** v1.0 — the binding contract for the v2 revamp. Every page-worker builds against this file.
-
----
-
-## 0. What v2 is
-
-A complete revamp of GPU Explorer: an interactive, visual-first course on **how a GPU is
-designed, why it is designed that way, and how CUDA lets you use it**. Audience: curious
-developers who know how to program but have zero CUDA/GPU experience. Tone: a warm,
-well-illustrated field guide — not a marketing site, not a dark hacker dashboard.
+**Status:** v1.0 — the binding contract the v2 site was built against; the shipped site
+follows it. The v2 revamp of GPU Explorer: an interactive, visual-first course on **how a
+GPU is designed, why it is designed that way, and how CUDA lets you use it**. Audience:
+curious developers who know how to program but have zero CUDA/GPU experience. Tone: a
+warm, well-illustrated field guide — not a marketing site, not a dark hacker dashboard.
 
 **Non-negotiable conventions (inherited from v0):** static multi-page site, vanilla
 HTML/CSS/JS only, **no build step, fully offline** (local fonts only, no CDN), every
@@ -73,8 +68,13 @@ pink = human annotation/highlight`. If a diagram uses a color, it uses one of th
 one of these meanings. Never violet/lavender anywhere. No purple/cyan gradients, no
 gradient orbs.
 
+(The values above are the light "paper" theme — the default. A dark "Night Lab" theme,
+added after this contract, re-maps the same token names in `[data-theme="dark"]` within
+`tokens.css`; the semantics are unchanged, only the ink values move.)
+
 ### Type
-- **Fraunces** (display serif, optical size axis) — h1–h3, figure titles. Weights 500–700, `SOFT` axis on.
+- **Fraunces** (display serif, variable woff2, weight axis 400–700) — h1–h3, figure
+  titles; pages use weights 500–700.
 - **Karla** — body, UI labels, diagram labels.
 - **JetBrains Mono** — code, memory addresses, cycle counts.
 - Local `@font-face` only (woff2 in `assets/fonts/`). System fonts are fallbacks only.
@@ -84,7 +84,9 @@ gradient orbs.
 - Asymmetric compositions encouraged: wide figure + narrow margin note is the default
   reading unit ("figure-and-marginalia"). Deliberately break grid symmetry between
   sections; vary section density (a dense diagram wall follows an airy statement break).
-- Sections read like numbered paper sections: `§ 3.2` kickers in mono caps.
+- Sections read like numbered paper sections: mono-caps kickers. As built, acts name
+  their beats ("The Trade", "The Poke", "Trap & Fix") while `lab.html`/`atlas.html`
+  number theirs ("§ 1 — THE LADDER", "§ 2 — VOCABULARY").
 
 ---
 
@@ -96,7 +98,7 @@ are inline SVG (no canvas, no three.js in v2) driven by one shared engine.
 ### Shared engine: `assets/diagrams.js`
 - `GPUFlow` helper: builds SVG paths with `stroke-dasharray` "pulse" animation, direction
   control, speed, and pause. Every animated path uses class `flow` + CSS var `--flow-dur`.
-- **One scrubber component** (`GPUScrubber`): play/pause, step, 0.25×–4× speed, timeline.
+- **One scrubber component** (`GPUScrubber`): play/pause, step, 0.5×–4× speed, timeline.
   Every animated diagram on every page is a consumer of the same scrubber. `prefers-reduced-motion` freezes all pulses.
 - `GPUStep` helper: cycle-stepped simulations (fetch → issue → execute → writeback;
   load → sync → compute) expose `step(n)` so checkpoints can ask "what happens on cycle 7?"
@@ -114,7 +116,7 @@ are inline SVG (no canvas, no three.js in v2) driven by one shared engine.
 - **Code ↔ diagram binding**: hovering a highlighted token in a code snippet highlights
   the corresponding diagram element (class `data-bind="token-id"`).
 
-### Page anatomy (every act page, in order)
+### Page anatomy (the canonical act-page skeleton, in order)
 1. **Hook** — one counterintuitive question, set large in Fraunces.
 2. **The Trade** — 4-row ledger card: *Constraint → Design → Tax → Trick*. (Persistent,
    collapsible margin version on subsequent sections.)
@@ -125,11 +127,19 @@ are inline SVG (no canvas, no three.js in v2) driven by one shared engine.
 7. **Run it** — one card linking to the matching Colab notebook (external, marked).
 8. **Next** — footer prev/next act navigation.
 
+Acts extend this skeleton with extra teaching sections as their topic demands (Act 05 adds
+"The Kernel" and "Boundary Conditions"; Act 08 adds a "Deep Dive") — the eight beats above
+are the through-line every act keeps, not a ceiling.
+
 ### The redacted kernel (site-wide progress mechanic)
 A ~20-line tiled matmul kernel appears on the home page with every CUDA keyword
-blacked-out (`<span class="redacted">`). Each act "un-redacts" its tokens when read
-(localStorage: `gpux2-progress`). By the capstone the kernel is fully legible. Also a
-"your GPU" die-shot map on home that fills in per completed act.
+blacked-out (`<span class="redacted">`). Reading an act "un-redacts" its tokens
+(localStorage: `gpux2-progress`): Act 02 releases the launch/indexing keywords, Act 03
+the two `__syncthreads()` calls, Act 05 the `__shared__` tiles — after The Tile the
+kernel is fully legible, and the remaining acts teach you to make it fast. A readout
+("N of 13 tokens still classified") and a "your GPU" die-shot map on home fill in per
+completed act; `map.html` (added after this contract) is the standalone deep-dive
+companion to that die map.
 
 ---
 
@@ -138,7 +148,7 @@ blacked-out (`<span class="redacted">`). Each act "un-redacts" its tokens when r
 | File | Section | Content |
 |---|---|---|
 | `index.html` | Home | Hook hero (the redacted kernel), the Two Machines story, the 10-act path map, the die-shot progress map |
-| `acts/01-two-machines.html` | §1 Why GPUs exist | latency vs throughput, the silicon budget argument |
+| `acts/01-two-machines.html` | §1 Two Machines | latency vs throughput, the silicon budget argument |
 | `acts/02-launch.html` | §2 The Launch | grid/block/thread, SPMD, `<<<>>>`, index math, bounds guards |
 | `acts/03-machine-room.html` | §3 The Machine Room | blocks→SMs, warps, SIMT, scheduler, `__syncthreads()` scope |
 | `acts/04-ladder.html` | §4 The Ladder | memory hierarchy, arithmetic intensity, scope/lifetime table |
@@ -147,12 +157,18 @@ blacked-out (`<span class="redacted">`). Each act "un-redacts" its tokens when r
 | `acts/07-ruler.html` | §7 The Ruler | coalescing, DRAM bursts, transpose, shared-mem staging |
 | `acts/08-cliff.html` | §8 The Cliff | registers/shared limits, occupancy cliff, granularity/unroll |
 | `acts/09-bit.html` | §9 The Bit | IEEE 754, denormals, ULP, non-associativity, reduction order |
-| `acts/10-capstone.html` | §10 The Ladder | DCS case study: 186→259→291 GFLOPS, the optimization replay |
+| `acts/10-capstone.html` | §10 The Replay | DCS case study: 186→259→291 GFLOPS (+863 multi-GPU), the optimization replay |
+| `map.html` | The Machine | standalone drill-down: one die, every layer — whole GPU → SMs → CUDA cores, with breadcrumbs |
 | `lab.html` | Lab | 6 cumulative Colab notebooks index + local run instructions |
-| `atlas.html` | Atlas | searchable reference: vocabulary, tables, formula cards |
+| `atlas.html` | Atlas | searchable reference: vocabulary, tables, formula cards, a thread's life |
 
 Shared: `assets/tokens.css`, `assets/base.css`, `assets/components.css`,
-`assets/diagrams.js`, `assets/nav.js` (injected nav + progress), `assets/progress.js`.
+`assets/diagrams.js`, `assets/nav.js` (injected site nav + prev/next act chips),
+`assets/progress.js` (localStorage reading progress).
+
+Which book chapter each act distills is tabulated in the
+[README](../README.md#where-it-comes-from--the-book) and in
+[`v2-content-source.md`](v2-content-source.md).
 
 v2 branch starts clean: old v0 pages are deleted on this branch (they remain on `main`).
 `assets/fonts/` is replaced with the new font set. `engine/`, `tests/`, `docs/` v0 specs

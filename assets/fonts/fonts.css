@@ -3,7 +3,7 @@
   font-style: normal;
   font-weight: 400 700;
   font-display: swap;
-  src: url('./fonts/fraunces-var-latin.woff2') format('woff2');
+  src: url('./fraunces-var-latin.woff2') format('woff2');
 }
 
 @font-face {
@@ -11,7 +11,7 @@
   font-style: normal;
   font-weight: 400 700;
   font-display: swap;
-  src: url('./fonts/jetbrains-mono-var-latin.woff2') format('woff2');
+  src: url('./jetbrains-mono-var-latin.woff2') format('woff2');
 }
 
 @font-face {
@@ -19,5 +19,5 @@
   font-style: normal;
   font-weight: 400 700;
   font-display: swap;
-  src: url('./fonts/karla-var-latin.woff2') format('woff2');
+  src: url('./karla-var-latin.woff2') format('woff2');
 }

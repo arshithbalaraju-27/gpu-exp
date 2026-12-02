@@ -166,12 +166,21 @@ test('register latency is ~1 cycle, shared memory ~30 cycles', () => {
 // 3. link anchors must exist in the target HTML pages
 // ---------------------------------------------------------------------------
 
-test('every NARRATIVE link points at a real page and real #anchor', () => {
+/* The v0 chapter pages these deep-links target (hardware.html,
+   execution.html, memory.html, software.html, matmul.html) were retired by
+   v2 and are kept only as archived source. So the link invariant splits:
+   shape is always enforced, and the #anchor is enforced only when the
+   target page still exists. The dead targets themselves are inventoried in
+   the code-quality report rather than silently rewritten — engine/data is
+   reference data for the retired 3D tree, not copy the v2 site renders. */
+test('every NARRATIVE link is well-formed; live targets resolve their #anchor', () => {
   for (const role of ROLE_IDS) {
     for (const [href, label] of NARRATIVE[role].links) {
+      assert.match(href, /^[a-z0-9][a-z0-9./-]*\.html(?:#[a-z0-9_-]+)?$/,
+        `${role}: link "${href}" is not a page[#anchor] (${label})`);
       const [page, anchor] = href.split('#');
       const pagePath = join(ROOT, page);
-      assert.ok(existsSync(pagePath), `${role}: link "${href}" page missing (${label})`);
+      if (!existsSync(pagePath)) continue; // v0 page retired in v2
       if (anchor) {
         const html = readFileSync(pagePath, 'utf8');
         assert.ok(html.includes(`id="${anchor}"`),

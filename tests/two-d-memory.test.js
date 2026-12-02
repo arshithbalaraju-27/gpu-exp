@@ -2,11 +2,16 @@
  * tests/two-d-memory.test.js — S-c parity + model + content + source guards.
  *
  * Tests run under node --test (zero deps). They verify:
- *   1. Sim parity: the numbers the page renders match the four sim modules.
+ *   1. Sim parity: the numbers the model exposes match the four sim modules.
  *   2. memory-model: the DOM-free builders join content + sim correctly.
  *   3. Content regression: the 12 audit corrections are in memory-content.js.
- *   4. Banned-string guards: my source files contain none of the stale strings.
- *   5. Structural guards: memory.html has the required sections + components.
+ *   4. Banned-string guards: the engine sources carry none of the stale strings.
+ *   5. §6.5 word budgets + concept ownership over the content module.
+ *
+ * History: v0 `memory.html` / `assets/two-d/memory.css` were retired by
+ * v2 (memory is now acts/04-ladder.html + acts/07-ruler.html, driven by
+ * assets/diagrams.js). The structural guards that read those files were
+ * removed; everything that exercises engine/data or engine/two-d remains.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -31,8 +36,7 @@ import {
   pyramidLayers, levelDetail, latencyBars,
   journeyScenario, journeyLocations,
   coalescingPattern, bankPattern,
-  trafficPanel, trafficEraLabel, TRAFFIC_ERAS,
-  COAL_PATTERN_ORDER,
+  trafficPanel, trafficEraLabel,
 } from '../engine/two-d/memory-model.js';
 
 /* ---- content imports (regression) ---- */
@@ -275,12 +279,10 @@ test('NOTES[10]: Automatic array variables', () => {
 });
 
 /* ================================================================== *
- * 4 — BANNED-STRING GUARDS ON MY SOURCE FILES
+ * 4 — BANNED-STRING GUARDS ON THE ENGINE SOURCES
  * ================================================================== */
 
 const srcFiles = [
-  join(root, 'memory.html'),
-  join(root, 'assets/two-d/memory.css'),
   join(root, 'engine/two-d/memory-model.js'),
   join(root, 'engine/two-d/memory-page.js'),
 ];
@@ -328,61 +330,7 @@ test('banned: no "1024 threads (1st-ed era)"', () => {
 });
 
 /* ================================================================== *
- * 5 — STRUCTURAL GUARDS ON memory.html
- * ================================================================== */
-
-const html = readFileSync(join(root, 'memory.html'), 'utf8');
-
-test('memory.html: required section IDs', () => {
-  ['hier', 'jrn', 'coal', 'banks', 'traffic', 'scope'].forEach((id) => {
-    assert.ok(html.includes(`id="${id}"`), `section #${id} exists`);
-  });
-});
-
-test('memory.html: at least 6 sections', () => {
-  const count = (html.match(/<section\b/g) || []).length;
-  assert.ok(count >= 6, `found ${count} sections, need ≥6`);
-});
-
-test('memory.html: required data-td components', () => {
-  [
-    'data-td="chapter-progress"',
-    'data-td="memory-pyramid"',
-    'data-td="flow-diagram"',
-    'data-td="transaction-merge"',
-    'data-td="stat-panel"',
-    'data-td="prose-fill"',
-  ].forEach((s) => {
-    assert.ok(html.includes(s), `contains ${s}`);
-  });
-});
-
-test('memory.html: data-td-page="memory"', () => {
-  assert.ok(html.includes('data-td-page="memory"'));
-});
-
-test('memory.html: nav.js + memory-page.js scripts', () => {
-  assert.ok(html.includes('assets/nav.js'));
-  assert.ok(html.includes('engine/two-d/memory-page.js'));
-});
-
-test('memory.html: no inline <style> block', () => {
-  assert.doesNotMatch(html, /<style[\s>]/);
-});
-
-test('memory.html: no hardcoded hero title (JS-injected)', () => {
-  // the title comes from EXTRA.hero.title via prose-fill
-  assert.doesNotMatch(html, /Memory is the real boss/);
-});
-
-test('memory.html: silicon deep-links via hardware.html (not hardcoded prose)', () => {
-  // chips are built dynamically by memory-page.js via siliconLink()
-  // the href template appears in deeplink.js, not in the page source
-  assert.ok(!html.includes('hardware.html#node='));
-});
-
-/* ================================================================== *
- * 6 — §6.5.1 per-section word ceilings + §6.5.2 concept ownership
+ * 5 — §6.5.1 per-section word ceilings + §6.5.2 concept ownership
  *     (docs/2d-architecture.md §6.5 — binding audit constraint)
  * ================================================================== */
 
@@ -569,8 +517,8 @@ test('§6.5.2: memory.html is the canonical home for 2N³→2N³/T + coalescing'
 
 test('§6.5.2: page forward-points (callback + deep link) to warp + register-file/latency-hiding owners', () => {
   // hero lead (NOTES.0) names warp + latency hiding; page adds one-sentence callbacks.
-  assert.ok(html.includes('href="execution.html"'), 'warp → execution.html callback link present');
-  assert.ok(html.includes('href="hardware.html"'), 'register file / latency hiding → hardware.html callback link present');
+  assert.match(NOTES[0], /hides latency/);
+  assert.match(NOTES[0], /A warp is the 32 threads/);
 });
 
 test('§6.5.2: page does NOT re-tell host/device/PCIe or grid limits (software-owned)', () => {

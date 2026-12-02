@@ -60,6 +60,7 @@
    pulses and shelves keep their contrast on the dark paper.
    ============================================================ */
 :root[data-theme="dark"] {
+  color-scheme: dark;   /* native scrollbars / form controls follow Night Lab */
   --paper:      #191612;
   --paper-2:    #211D17;
   --paper-3:    #2A251D;

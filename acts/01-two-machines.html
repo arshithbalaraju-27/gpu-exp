@@ -17,11 +17,11 @@
     <p class="kicker">Act 01 · Two Machines · PMPP Ch. 1–2</p>
     <h1>Why does your computer keep a second machine secret inside&nbsp;it?</h1>
     <p class="lede">Your silicon budget is finite. Every square millimeter of the die must be spent
-    on <em>something</em>: control logic, cache, or arithmetic. The CPU spends almost everything on
-    control and cache so that <em>one</em> stream of instructions runs as fast as possible. The GPU
-    makes the opposite bet: strip the control down, keep the caches small, and spend the savings on
-    thousands of simple arithmetic lanes. Two machines, two philosophies — and your program is
-    allowed to use both.</p>
+    on <em>something</em>: control logic, cache, or arithmetic. The CPU devotes substantial area to
+    sophisticated control and large caches so that sequential code finishes quickly. The GPU makes a
+    different bet: simpler control per thread, smaller caches, and far more chip area for arithmetic.
+    Its throughput comes from having many independent threads ready to work. Two machines, two
+    philosophies — and a CUDA program uses both.</p>
   </div>
 </section>
 
@@ -30,15 +30,32 @@
   <div class="wrap">
     <p class="kicker">The Trade</p>
     <h2>What each machine gave up</h2>
-    <p style="max-width:62ch">Transistors are finite and the memory wall is real: DRAM cannot feed a fast single
-    stream, and a CPU core that waits on memory is an expensive core doing nothing. So the GPU
-    gives up the deep prediction and the huge caches, banks the savings, and spends them on
-    hundreds of simple cores per chip — streaming multiprocessors (SMs), grouped so that one
-    <em>shared</em> instruction cache and one strip of control logic serve many lanes at once.</p>
-    <p style="max-width:62ch">The rent is thinking in thousands of threads, and code that leans on all that fancy
-    control will suffer. The payoff is CUDA: plain C with an execution configuration — write one
-    function in the SPMD style, <em>same program, many threads</em>, and the hardware fans it out
-    for you.</p>
+    <div class="ledger">
+      <div class="ledger-row">
+        <span class="ltag ltag-coral">Constraint</span>
+        <p class="ledger-text">Chip area and power are finite. Control and cache reduce the wait for
+        one instruction stream, but they do not themselves increase peak arithmetic throughput.</p>
+      </div>
+      <div class="ledger-row">
+        <span class="ltag ltag-blue">Design</span>
+        <p class="ledger-text">A CPU uses sophisticated control to extract instruction-level
+        parallelism while preserving sequential semantics. A GPU instead arrays streaming
+        multiprocessors (SMs); within each SM, streaming processors share control logic and an
+        instruction cache, leaving more area for floating-point datapaths.</p>
+      </div>
+      <div class="ledger-row">
+        <span class="ltag ltag-gold">Tax</span>
+        <p class="ledger-text">The GPU accepts longer individual memory waits and spends less on
+        branch prediction and cache per thread. It needs enough independent threads to cover those
+        waits; a serial dependency chain leaves its extra arithmetic idle.</p>
+      </div>
+      <div class="ledger-row">
+        <span class="ltag ltag-teal">Trick</span>
+        <p class="ledger-text">Use heterogeneous execution: sequential and control-heavy phases stay
+        on the host, while data-parallel kernels run on the device. When one thread stalls, the SM
+        schedules another ready warp rather than making the whole chip wait.</p>
+      </div>
+    </div>
   </div>
 </section>
 
@@ -46,17 +63,17 @@
 <section class="sec-3">
   <div class="wrap">
     <p class="kicker">Poke It</p>
-    <h2>Same job, two machines</h2>
-    <p class="lede">Hand the same 1,000-piece job to each machine and press play. The CPU walks one
-    piece through a deep pipeline — fetch, branch-predict, cache, execute. The GPU's shared control
-    strip broadcasts <em>one</em> instruction and thousands of shallow teal lanes chew through the
-    pieces together, fed by the coral DRAM stream.</p>
+    <h2>Same job, two ways to spend a silicon budget</h2>
+    <p class="lede">Press play and compare the design priorities. On the left, control and cache work
+    to shorten one instruction stream. On the right, shared SM control issues an instruction for one
+    32-thread warp. A GPU has many warps, not one giant warp: each warp can wait or make progress
+    independently.</p>
 
     <figure class="fig">
       <svg id="poke1" class="diag" viewBox="0 0 900 340" width="100%" role="img" aria-label="CPU deep pipeline versus GPU wide lanes">
         <!-- CPU panel -->
         <g id="p1-cpu">
-          <text class="d-lbl" x="30" y="34" font-weight="700">THE CPU — a latency machine</text>
+          <text class="d-lbl" x="30" y="34" font-weight="700">THE CPU — sequential-code latency</text>
           <rect class="d-ctl" x="30" y="60" width="150" height="36" rx="4"/>
           <text class="d-lbl-sm" x="105" y="82" text-anchor="middle">control + branch predict</text>
           <rect class="d-box" x="30" y="108" width="150" height="36" rx="4"/>
@@ -72,33 +89,34 @@
           <text class="d-lbl-sm" x="278" y="193" text-anchor="middle">execute</text>
           <path class="flow" d="M 278 60 V 204" data-dur="1.6"/>
           <circle id="p1-dot" cx="210" cy="74" r="5" fill="var(--coral)" opacity="1"/>
-          <text class="d-lbl-sm" x="30" y="238">one worker · one deep pipeline</text>
-          <text class="d-lbl-sm" x="30" y="256">optimized to finish ONE stream fast</text>
+          <text class="d-lbl-sm" x="30" y="238">one stream · sophisticated pipeline</text>
+          <text class="d-lbl-sm" x="30" y="256">optimized for sequential-code performance</text>
           <g id="p1-cpunote" opacity="0">
-            <rect class="d-note" x="30" y="270" width="296" height="34" rx="4"/>
-            <text class="d-lbl-sm" x="178" y="291" text-anchor="middle">one instruction at a time — predicted &amp; cached</text>
+            <rect class="d-note" x="30" y="270" width="350" height="34" rx="4"/>
+            <text class="d-lbl-sm" x="205" y="291" text-anchor="middle">control + cache reduce stalls; neither does the arithmetic</text>
           </g>
         </g>
         <!-- GPU panel -->
         <g id="p1-gpu" opacity="0.25">
-          <text class="d-lbl" x="470" y="34" font-weight="700">THE GPU — a throughput machine</text>
+          <text class="d-lbl" x="470" y="34" font-weight="700">THE GPU — throughput of many threads</text>
           <rect id="p1-ctl" class="d-ctl" x="470" y="60" width="400" height="30" rx="4"/>
-          <text class="d-lbl-sm" x="670" y="79" text-anchor="middle">shared control — broadcasts one instruction to everyone</text>
-          <g id="p1-lanes"><!-- 32 lanes, 8 x 4 --></g>
+          <text class="d-lbl-sm" x="670" y="79" text-anchor="middle">one SM issues one instruction for this warp</text>
+          <g id="p1-lanes"><!-- 32 lanes of one warp, 8 x 4 --></g>
+          <text id="p1-batch" class="d-num" x="850" y="232" text-anchor="end" opacity="0">32 independent threads in this sample warp</text>
           <rect class="d-shelf" x="470" y="252" width="400" height="30" rx="4"/>
-          <text class="d-lbl-sm" x="670" y="271" text-anchor="middle">GDDR DRAM — the coral feed</text>
-          <path class="flow" d="M 670 252 V 216" data-dur="0.9"/>
+          <text class="d-lbl-sm" x="670" y="271" text-anchor="middle">GDDR DRAM — high bandwidth, long latency</text>
+          <path class="flow" d="M 670 252 V 216" data-dur="0.9" style="stroke:var(--coral)"/>
           <text class="d-lbl-sm" x="470" y="216" opacity="0"><!-- spacer --></text>
           <g id="p1-gpunote" opacity="0">
             <rect class="d-note" x="470" y="296" width="400" height="34" rx="4"/>
-            <text class="d-lbl-sm" x="670" y="317" text-anchor="middle">same instruction, thousands of lanes — they finish together</text>
+            <text class="d-lbl-sm" x="670" y="317" text-anchor="middle">other warps remain available while this one waits</text>
           </g>
         </g>
       </svg>
       <div id="poke1-ui"></div>
-      <figcaption>Fig. 1 — Scrub the timeline: the left panel runs one slow pulse through a deep
-      pipeline; the right panel's shared control broadcasts to every teal lane while coral DRAM
-      streams data in.</figcaption>
+      <figcaption>Fig. 1 — A design sketch, not a timing benchmark. The left pulse visits the
+      mechanisms that reduce sequential latency; the right highlights the 32 lanes of one sample
+      warp. Other warps are what let an SM keep working through long-latency operations.</figcaption>
     </figure>
   </div>
 </section>
@@ -116,51 +134,67 @@
           <rect class="d-ctl"  x="130" y="40" width="219" height="34"/>
           <rect class="d-box"  x="349" y="40" width="328" height="34"/>
           <rect class="d-reg"  x="677" y="40" width="183" height="34"/>
-          <text class="d-lbl-sm" x="239" y="61" text-anchor="middle">control ~30%</text>
-          <text class="d-lbl-sm" x="513" y="61" text-anchor="middle">cache ~45%</text>
-          <text class="d-lbl-sm" x="768" y="61" text-anchor="middle">ALU ~25%</text>
+          <text class="d-lbl-sm" x="239" y="61" text-anchor="middle">sophisticated control</text>
+          <text class="d-lbl-sm" x="513" y="61" text-anchor="middle">large caches</text>
+          <text class="d-lbl-sm" x="768" y="61" text-anchor="middle">arithmetic</text>
           <text class="d-lbl" x="20" y="146">GPU die</text>
           <rect class="d-ctl"  x="130" y="120" width="37"  height="34"/>
           <rect class="d-box"  x="167" y="120" width="110" height="34"/>
           <rect class="d-reg"  x="277" y="120" width="583" height="34"/>
-          <text class="d-lbl-sm" x="148" y="141" text-anchor="middle">~5%</text>
-          <text class="d-lbl-sm" x="222" y="141" text-anchor="middle">cache ~15%</text>
-          <text class="d-lbl-sm" x="568" y="141" text-anchor="middle">ALU — hundreds of simple cores ~80%</text>
-          <text class="d-num" x="130" y="186">impressionistic shares — NOT to scale</text>
+          <text class="d-lbl-sm" x="148" y="141" text-anchor="middle">control</text>
+          <text class="d-lbl-sm" x="222" y="141" text-anchor="middle">small cache</text>
+          <text class="d-lbl-sm" x="568" y="141" text-anchor="middle">many floating-point datapaths</text>
+          <text class="d-num" x="130" y="186">relative emphasis only — no proportions implied</text>
         </svg>
-        <figcaption>Fig. 2 — Impressionistic die budgets. The CPU buys control and cache with most
-        of its transistors; the GPU spends them on arithmetic lanes instead. <!-- VERIFY --></figcaption>
+        <figcaption>Fig. 2 — The book’s qualitative die-budget sketch (its Fig. 1.2), not a floorplan
+        or a percentage breakdown. CPU area emphasizes cache and control; GPU area emphasizes
+        floating-point datapath.</figcaption>
       </figure>
       <aside class="margin-note">
-        <p>Nothing in the book gives exact percentages — read the bars as a <em>shape</em>, not a
-        spec. The point: the GPU can afford hundreds of cores precisely because each one reuses the
-        same shared control.</p>
+        <p>The saving is <strong>per thread</strong>, not “no control anywhere.” Each SM still has
+        fetch/dispatch hardware and an instruction cache, shared by its SPs. With fewer control
+        transistors per execution thread, the GPU needs a large population of threads to keep those
+        datapaths occupied.</p>
       </aside>
     </div>
 
-    <pre>job        = 1,000 identical pieces
+    <pre>serial chain:      y₁ → y₂ → … → y₁₀₀₀     1,000 dependent steps
+                   extra parallel workers cannot break the chain
 
-CPU  time ≈ 1,000 turns × time-per-piece
-            (one deep pipeline, one piece at a time)
+independent work:  1,000 pieces ÷ 32 ideal lanes = ⌈1000 / 32⌉ = 32 batches
+                   an arithmetic model, not a promise of 32 hardware cycles
 
-GPU  time ≈ (1,000 ÷ lanes) × time-per-piece
-          = 1 turn, when every lane does the same small thing
-            (thousands of shallow lanes working side by side)</pre>
+historical context (PMPP, 2009): peak floating-point capability ≈ 10:1
+                   GPU : CPU — peak execution resources, NOT application speedup</pre>
 
     <figure class="fig">
-      <svg id="fig-chef" class="diag" viewBox="0 0 900 200" width="100%" role="img" aria-label="Chef versus food truck line">
-        <text class="d-lbl" x="30" y="30" font-weight="700">The chef (latency)</text>
-        <circle class="d-reg" cx="120" cy="86" r="22"/>
-        <rect class="d-reg" x="96" y="112" width="48" height="52" rx="8"/>
-        <rect class="d-box" x="104" y="52" width="32" height="14" rx="3"/>
-        <path class="flow" d="M 160 138 H 400" data-dur="1.4"/>
-        <text class="d-lbl-sm" x="30" y="188">one order at a time, start to finish — slow per order, superb for one</text>
-        <text class="d-lbl" x="470" y="30" font-weight="700">The food-truck line (throughput)</text>
-        <g><!-- 8 stalls + queue --></g>
-        <text class="d-lbl-sm" x="470" y="188">many simple stations, one dish each — a long line still moves fast</text>
+      <svg id="fig-split" class="diag" viewBox="0 0 900 240" width="100%" role="img" aria-label="A CUDA application alternates between sequential host phases and data-parallel device grids">
+        <defs>
+          <marker id="split-arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+            <path d="M0,0 L6,3 L0,6 Z" fill="var(--blue)"/>
+          </marker>
+        </defs>
+        <text class="d-lbl" x="26" y="28">HOST · serial / control-heavy phases</text>
+        <rect class="d-ctl" x="26" y="48" width="170" height="48" rx="10"/>
+        <text class="d-lbl-sm" x="111" y="68" text-anchor="middle">prepare inputs</text>
+        <text class="d-lbl-sm" x="111" y="84" text-anchor="middle">ordinary CPU code</text>
+        <path d="M206 72 H250" fill="none" stroke="var(--blue)" stroke-width="2" marker-end="url(#split-arrow)"/>
+        <rect class="d-reg" x="266" y="38" width="368" height="112" rx="12"/>
+        <text class="d-lbl" x="286" y="62">GRID 0 · data-parallel kernel</text>
+        <text class="d-lbl-sm" x="286" y="82">many independent threads</text>
+        <g id="split-threads"></g>
+        <path d="M644 96 H692" fill="none" stroke="var(--blue)" stroke-width="2" marker-end="url(#split-arrow)"/>
+        <rect class="d-ctl" x="708" y="48" width="166" height="48" rx="10"/>
+        <text class="d-lbl-sm" x="791" y="68" text-anchor="middle">consume result</text>
+        <text class="d-lbl-sm" x="791" y="84" text-anchor="middle">host resumes</text>
+        <path d="M792 112 V188 H626" fill="none" stroke="var(--blue)" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#split-arrow)"/>
+        <rect class="d-reg" x="282" y="166" width="330" height="44" rx="8"/>
+        <text class="d-lbl-sm" x="447" y="184" text-anchor="middle">GRID 1 · a later data-parallel phase</text>
+        <text class="d-lbl-sm" x="447" y="200" text-anchor="middle">one program; the right machine for each phase</text>
+        <text class="d-lbl-sm" x="26" y="230">schematic control flow — transfer details arrive in Act 02</text>
       </svg>
-      <figcaption>Fig. 3 — One chef vs a line of trucks. Neither is "better": they win at
-      different jobs.</figcaption>
+      <figcaption>Fig. 3 — Heterogeneous execution (PMPP §3.2): host phases and device grids
+      complement each other. The GPU is not a replacement for the CPU.</figcaption>
     </figure>
 
     <figure class="fig">
@@ -169,7 +203,7 @@ GPU  time ≈ (1,000 ÷ lanes) × time-per-piece
         <text class="d-lbl" x="195" y="68" text-anchor="middle">Early GPGPU</text>
         <text class="d-lbl-sm" x="195" y="90" text-anchor="middle">compute disguised as graphics:</text>
         <text class="d-lbl-sm" x="195" y="104" text-anchor="middle">textures, triangles, pixel shaders</text>
-        <path class="flow" d="M 370 75 H 480" data-dur="1.2"/>
+        <path d="M 370 75 H 480" fill="none" stroke="var(--blue)" stroke-width="2" stroke-dasharray="5 4"/>
         <rect class="d-reg" x="490" y="40" width="380" height="70" rx="6"/>
         <text class="d-lbl" x="680" y="68" text-anchor="middle">CUDA + Tesla</text>
         <text class="d-lbl-sm" x="680" y="90" text-anchor="middle">C extensions · random load/store</text>
@@ -177,8 +211,9 @@ GPU  time ≈ (1,000 ÷ lanes) × time-per-piece
         <rect class="d-note" x="370" y="118" width="160" height="24" rx="4"/>
         <text class="d-lbl-sm" x="450" y="134" text-anchor="middle">no triangles required</text>
       </svg>
-      <figcaption>Fig. 4 — Before CUDA, general computation had to pretend to be a picture.
-      CUDA + Tesla let you just write C.</figcaption>
+      <figcaption>Fig. 4 — Early GPGPU work was expressed through graphics APIs. CUDA added a
+      general-purpose parallel programming interface in both hardware and familiar C/C++ tools
+      (PMPP §1.1).</figcaption>
     </figure>
   </div>
 </section>
@@ -224,8 +259,9 @@ GPU  time ≈ (1,000 ÷ lanes) × time-per-piece
       <p><strong>2.</strong> The same simple formula, recomputed independently across 4 million
       cells. Which machine?</p>
       <button class="check-btn btn-ghost">Reveal</button>
-      <div class="check-ans"><p>The GPU. Same operation, independent data — the data-parallel
-      shape. Thousands of lanes each take a cell and all finish together.</p></div>
+      <div class="check-ans"><p>The GPU is the natural fit. The same operation on independent data
+      exposes abundant data parallelism, so many threads can make progress concurrently. Enough
+      independent work also gives schedulers ready warps when other warps wait on memory.</p></div>
     </div>
     <div class="check">
       <p><strong>3.</strong> A branchy recursive parser walking a document tree. Which machine —
@@ -255,63 +291,63 @@ GPU  time ≈ (1,000 ÷ lanes) × time-per-piece
 <script src="../assets/nav.js" data-page="act" data-act="01"
         data-next="acts/02-launch.html|02 · The Launch"></script>
 <script>
-document.querySelectorAll('.check-btn').forEach(b=>b.addEventListener('click',()=>b.closest('.check').classList.toggle('open')));
+document.querySelectorAll('.check').forEach((card,i)=>{
+  const b=card.querySelector('.check-btn'), a=card.querySelector('.check-ans');
+  if(!b||!a)return;
+  a.id='act01-check-'+i;
+  b.type='button'; b.setAttribute('aria-controls',a.id);
+  function reveal(open){card.classList.toggle('open',open);b.setAttribute('aria-expanded',String(open));a.setAttribute('aria-hidden',String(!open));}
+  b.addEventListener('click',()=>reveal(!card.classList.contains('open')));
+  reveal(false);
+});
 
 GPUFlow.pulse('#poke1');
-GPUFlow.pulse('#fig-chef');
-GPUFlow.pulse('#fig-hist');
 
-// build the 32 GPU lanes (8 x 4)
+// Build one 32-lane sample warp and a small device-grid population.
 (function(){
+  const NS='http://www.w3.org/2000/svg';
   const g = document.getElementById('p1-lanes');
   for (let k = 0; k < 32; k++) {
-    const r = document.createElementNS('http://www.w3.org/2000/svg','rect');
+    const r = document.createElementNS(NS,'rect');
     r.setAttribute('class','d-reg d-hover');
     r.setAttribute('id','p1-lane'+k);
-    r.setAttribute('x', 470 + (k%8)*50);
-    r.setAttribute('y', 104 + Math.floor(k/8)*34);
-    r.setAttribute('width', 44); r.setAttribute('height', 28);
-    r.setAttribute('rx', 3);
+    r.setAttribute('x', 470 + (k%8)*44);
+    r.setAttribute('y', 104 + Math.floor(k/8)*30);
+    r.setAttribute('width', 38); r.setAttribute('height', 24);
+    r.setAttribute('rx', 5);
     g.appendChild(r);
   }
-  // food-truck stalls + queue
-  const t = document.querySelector('#fig-chef g');
-  for (let k = 0; k < 8; k++) {
-    const s = document.createElementNS('http://www.w3.org/2000/svg','rect');
-    s.setAttribute('class','d-box');
-    s.setAttribute('x', 470 + k*52); s.setAttribute('y', 92);
-    s.setAttribute('width', 44); s.setAttribute('height', 44); s.setAttribute('rx', 4);
-    t.appendChild(s);
-    const q = document.createElementNS('http://www.w3.org/2000/svg','circle');
-    q.setAttribute('cx', 492 + k*52); q.setAttribute('cy', 152); q.setAttribute('r', 5);
-    q.setAttribute('fill','var(--teal)');
-    t.appendChild(q);
+  const grid=document.getElementById('split-threads');
+  for(let k=0;k<24;k++){
+    const r=document.createElementNS(NS,'rect');
+    r.setAttribute('class','d-reg');
+    r.setAttribute('x',286+(k%12)*27);
+    r.setAttribute('y',96+Math.floor(k/12)*25);
+    r.setAttribute('width',21); r.setAttribute('height',18); r.setAttribute('rx',4);
+    grid.appendChild(r);
   }
-  const f = document.createElementNS('http://www.w3.org/2000/svg','path');
-  f.setAttribute('class','flow'); f.setAttribute('d','M 470 170 H 870'); f.setAttribute('data-dur','1.1');
-  t.appendChild(f);
 })();
 
 const p1set = (id,v)=>{ const el=document.getElementById(id); if(el) el.style.opacity=v; };
 const p1lanes = Array.from({length:32},(_,k)=>document.getElementById('p1-lane'+k));
 GPUScrubber.create(document.getElementById('poke1-ui'), [
-  { label:'CPU: one deep pipeline, one slow pulse', dur:2.2,
+  { label:'CPU: control + cache optimize one stream', dur:2.2,
     at:(t)=>{ p1set('p1-cpu',1); p1set('p1-gpu',0.25); p1set('p1-dot',1);
       const d=document.getElementById('p1-dot'); if(d) d.setAttribute('cy',(74+t*150).toFixed(1));
-      p1set('p1-cpunote',0); p1set('p1-gpunote',0); } },
-  { label:'Latency machine: finish ONE stream fast', dur:1.8,
+      p1set('p1-cpunote',0); p1set('p1-gpunote',0); p1set('p1-batch',0); } },
+  { label:'Latency: reduce stalls in sequential code', dur:1.8,
     at:(t)=>{ p1set('p1-cpu',1); p1set('p1-gpu',0.25); p1set('p1-dot',1);
       const d=document.getElementById('p1-dot'); if(d) d.setAttribute('cy',(74+t*150).toFixed(1));
-      p1set('p1-cpunote', t>0.3?1:0); p1set('p1-gpunote',0); } },
-  { label:'GPU: shared control broadcasts one instruction', dur:1.8,
+      p1set('p1-cpunote', t>0.3?1:0); p1set('p1-gpunote',0); p1set('p1-batch',0); } },
+  { label:'GPU: one instruction for a 32-thread warp', dur:1.8,
     at:(t)=>{ p1set('p1-cpu',0.35); p1set('p1-gpu',1); p1set('p1-dot',0); p1set('p1-cpunote',0);
-      p1lanes.forEach((el,k)=>{ if(el) el.style.opacity = (k/32 < t) ? 1 : 0.3; });
-      p1set('p1-gpunote',0); } },
-  { label:'Throughput machine: everyone finishes together', dur:2.2,
+      p1lanes.forEach(el=>{ if(el) el.style.opacity = t<0.2 ? 0.35 : 1; });
+      p1set('p1-gpunote',0); p1set('p1-batch',t>0.2?1:0); } },
+  { label:'Throughput: other resident warps supply ready work', dur:2.2,
     at:(t)=>{ p1set('p1-cpu',0.35); p1set('p1-gpu',1); p1set('p1-dot',0); p1set('p1-cpunote',0);
       p1lanes.forEach(el=>{ if(el) el.style.opacity = 1; });
-      p1set('p1-gpunote', t>0.4?1:0); } }
-], { loop:true });
+      p1set('p1-gpunote', t>0.3?1:0); p1set('p1-batch',1); } }
+], { loop:true, label:'CPU and GPU design-budget comparison' });
 </script>
 </body>
 </html>

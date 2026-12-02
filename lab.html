@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <script>try{var t=localStorage.getItem('gpux2-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-  <title>The Lab — GPU Explorer</title>
-  <meta name="description" content="Six cumulative Colab notebooks and the local path — run every idea from the acts yourself.">
+  <title>The Lab — six cumulative Colab notebooks · GPU Explorer</title>
+  <meta name="description" content="Six cumulative Colab notebooks, each built on the last, plus a local nvcc path — run every idea from the acts without a GPU of your own.">
   <link rel="stylesheet" href="assets/tokens.css">
   <link rel="stylesheet" href="assets/base.css">
   <link rel="stylesheet" href="assets/components.css">
@@ -61,6 +61,9 @@
     .nb-do .nb-tag { background: var(--blue-soft); }   /* action — control */
     .nb-see .nb-tag { background: var(--pink-soft); }  /* observation — annotation */
     .colab-btn { margin-top: 10px; }
+    .nb-read { margin: 12px 0 0; font-size: 13.5px; color: var(--ink-3); }
+    .nb-read a { color: var(--ink-2); }
+    .nb-read a:hover { color: var(--blue); }
     .nb-ready {
       font-family: var(--font-mono); font-size: 11px; line-height: 1.4;
       padding: 3px 10px; border-radius: 999px;
@@ -141,6 +144,7 @@
             One thread add two floats, then 65,536 of them — and the host↔device copies
             that bookend the math.</p>
           <a class="btn colab-btn" href="#">Open in Colab</a>
+          <p class="nb-read">Read first → <a href="acts/01-two-machines.html">Act 01 · Two Machines</a> · <a href="acts/02-launch.html">Act 02 · The Launch</a></p>
         </article>
 
         <article class="nb" style="--step:1" data-notebook="n2" data-label="n·2" data-acts="act02">
@@ -156,6 +160,7 @@
             Threads that fall outside the matrix — and why an out-of-range thread still has
             to exit politely.</p>
           <a class="btn colab-btn" href="#">Open in Colab</a>
+          <p class="nb-read">Read first → <a href="acts/02-launch.html">Act 02 · The Launch</a></p>
         </article>
 
         <article class="nb" style="--step:2" data-notebook="n3" data-label="n·3" data-acts="act04,act05">
@@ -172,6 +177,7 @@
             The 2N³ → 2N³/16 collapse in global reads — each loaded element reused
             TILE_WIDTH times.</p>
           <a class="btn colab-btn" href="#">Open in Colab</a>
+          <p class="nb-read">Read first → <a href="acts/04-ladder.html">Act 04 · The Ladder</a> · <a href="acts/05-tile.html">Act 05 · The Tile</a></p>
         </article>
 
         <article class="nb" style="--step:3" data-notebook="n4" data-label="n·4" data-acts="act06,act07">
@@ -187,6 +193,7 @@
             Warp time = the sum of both branch paths; 32 separate DRAM reads shrink to a
             single burst.</p>
           <a class="btn colab-btn" href="#">Open in Colab</a>
+          <p class="nb-read">Read first → <a href="acts/06-fork.html">Act 06 · The Fork</a> · <a href="acts/07-ruler.html">Act 07 · The Ruler</a></p>
         </article>
 
         <article class="nb" style="--step:4" data-notebook="n5" data-label="n·5" data-acts="act08,act09">
@@ -202,6 +209,7 @@
             One register tip the SM from 3 resident blocks to 2 — and exactly how many ULP
             you traded away for the fast intrinsic.</p>
           <a class="btn colab-btn" href="#">Open in Colab</a>
+          <p class="nb-read">Read first → <a href="acts/08-cliff.html">Act 08 · The Cliff</a> · <a href="acts/09-bit.html">Act 09 · The Bit</a></p>
         </article>
 
         <article class="nb" style="--step:5" data-notebook="n6" data-label="n·6" data-acts="act10">
@@ -217,6 +225,7 @@
             Your own GFLOPS printed at the end — the same replay that took the DCS kernel
             from 186 to 291.</p>
           <a class="btn colab-btn" href="#">Open in Colab</a>
+          <p class="nb-read">Read first → <a href="acts/10-capstone.html">Act 10 · The Replay</a></p>
         </article>
 
       </div>

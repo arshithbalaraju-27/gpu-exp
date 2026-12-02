@@ -14,8 +14,8 @@
 <!-- ============ HOOK ============ -->
 <section class="sec-2">
   <div class="wrap">
-    <p class="kicker">ACT 07 · MEMORY COALESCING</p>
-    <h1>The Ruler</h1>
+    <p class="kicker">Act 07 · The Ruler · PMPP Ch. 6, §6.2</p>
+    <h1>The Ruler: measuring warp divergence</h1>
     <p class="lede">Same instruction, same 32 lanes — one version costs 32× more.
     Only the <em>direction</em> differs.</p>
   </div>
@@ -24,19 +24,30 @@
 <!-- ============ THE TRADE ============ -->
 <section>
   <div class="wrap">
-    <p>Memory never hands you a single float. DRAM moves in contiguous
-    <strong>64–128&nbsp;B bursts</strong>, so the few bytes you asked for arrive
-    swaddled in a lot you didn't. The hardware's apology for this is the
-    <strong>coalescer</strong>, which watches each warp instruction and folds
-    every lane address landing in the same burst into <strong>one
-    transaction</strong>.</p>
+    <p class="kicker">The Trade</p>
+    <h2>DRAM only sells in bulk</h2>
+    <p>Memory never hands you a single float. A DRAM cell is a <strong>very weak
+    capacitor</strong>: reading a stored 1 means letting it share its trickle of
+    charge with a sensor and waiting out a slow detection process. Because that is
+    so slow, DRAM cheats with parallelism — every time one location is touched,
+    <strong>many consecutive locations are sensed at once</strong>, a rank of
+    sensors working side by side, and the whole run is handed over at high speed.
+    The advertised bandwidth exists only for buyers in bulk. The hardware's apology
+    for this is the <strong>coalescer</strong>: when a warp executes one load, it
+    checks whether the lanes' addresses are <strong>consecutive</strong> — thread 0
+    at <em>N</em>, thread 1 at <em>N</em>+1, thread 2 at <em>N</em>+2 — and folds
+    the whole run into <strong>one DRAM transaction</strong>. The run's base must
+    also sit on a <strong>16-word (64&nbsp;B) boundary</strong>; the book flags that
+    alignment requirement in a footnote and defers the fix to Chapter 9, where
+    padded rows become exactly that fix (Act&nbsp;10 pays the bill).</p>
     <p>But walk down a <strong>column</strong> of row-major data and consecutive
-    threads sit 512&nbsp;B apart — the coalescer suddenly has nothing to merge,
-    and a single instruction pays for <strong>32 separate reads</strong>, most
-    of every burst discarded. Our habit is to let <code>threadIdx.x</code> run
-    along the <strong>fastest-changing dimension</strong> (the row), and when an
-    algorithm won't allow it, to transpose through <strong>shared memory</strong>:
-    coalesced going in, any order coming out.</p>
+    threads sit 512&nbsp;B apart — the coalescer has nothing to merge, and a single
+    instruction pays for <strong>32 separate transactions</strong>, each dragging
+    home a full burst so one lane can keep its 4&nbsp;B (Fig.&nbsp;4). Our habit is
+    to let <code>threadIdx.x</code> run along the <strong>fastest-changing
+    dimension</strong> (the row), and when an algorithm won't allow it, to
+    transpose through <strong>shared memory</strong>: coalesced going in, any order
+    coming out.</p>
     <p>Why does the row direction line up at all? Because <strong>both sides of
     the mapping are linearized</strong>. Act 03 showed that threads are
     <strong>linearized</strong> with <code>threadIdx.x</code> changing fastest,
@@ -56,22 +67,24 @@
 <!-- ============ POKE: BURST RULER SCRUBBER ============ -->
 <section class="sec-2">
   <div class="wrap">
-    <p class="kicker">POKE IT</p>
+    <p class="kicker">Poke It</p>
     <h2>One ruler, two directions</h2>
-    <p>Below is a slice of row-major memory, <code>Width = 8</code> floats wide
-    (8 of each warp's 32 lanes drawn). Press play and watch the same 32 lanes
-    cross the same array twice — across a row, then down a column.</p>
+    <p>Below is a window of a row-major matrix <code>M</code> with
+    <code>Width = 128</code> floats — the first 8 columns of rows 0–4, at
+    4&nbsp;B per cell; each row you step down starts 512&nbsp;B further in. Press
+    play and watch the same warp cross the same array twice — across row 2, then
+    down column 2.</p>
 
     <figure class="fig">
       <div id="rulerScrub"></div>
-      <svg id="rulerSvg" class="diag" viewBox="0 0 760 400" width="100%" style="max-height:none" role="img" aria-label="DRAM burst diagram: row access coalesces into one burst, column access causes 32 separate reads">
-        <text class="d-lbl" x="90" y="40">Row-major M · byte = 4 × (row·8 + col)</text>
+      <svg id="rulerSvg" class="diag" viewBox="0 0 760 410" width="100%" style="max-height:none" role="img" aria-label="DRAM burst diagram on a Width 128 row-major matrix: row access coalesces into one 128-byte burst, column access costs 32 bursts 512 bytes apart">
+        <text class="d-lbl" x="90" y="40">Row-major M · Width = 128 · cell r,c = M[r·128 + c] · 4 B each</text>
         <text class="d-num" id="rulerCountA" x="640" y="40" text-anchor="end"></text>
         <text class="d-num" id="rulerCountB" x="740" y="40" text-anchor="end"></text>
 
         <!-- memory grid -->
         <g id="rulerGrid">
-          <!-- cells injected by JS -->
+          <!-- cells + row-start byte labels injected by JS -->
         </g>
 
         <!-- MODE A: across the row -->
@@ -88,9 +101,10 @@
           <text id="rulerBLbl" class="d-lbl" x="620" y="120" fill="var(--coral)"></text>
         </g>
 
-        <text class="d-lbl-sm" x="90" y="388">teal chips = the 32 lanes' addresses (8 drawn) · coral = DRAM traffic</text>
+        <text class="d-lbl-sm" x="90" y="382">teal chips = the warp's 32 addresses · row: 8 of 32 lanes drawn · column: 5 of 32</text>
+        <text class="d-lbl-sm" x="90" y="398">coral = DRAM traffic · left labels = starting byte of each row (+512 B per row down)</text>
       </svg>
-      <figcaption>Fig. 1 — The burst ruler. Across a row: consecutive addresses merge into ONE transaction. Down a column: 32 separate fetches, each dragging home a full burst.</figcaption>
+      <figcaption>Fig. 1 — The burst ruler, on a <code>Width = 128</code> row-major matrix (first 8 columns of rows 0–4 drawn). Across row 2, the warp's 32 addresses run bytes 1,024–1,151 — one contiguous, 16-word-aligned run, so the coalescer folds them into ONE transaction. Down column 2, the same 32 lanes land 512&nbsp;B apart: nothing to merge, 32 transactions, ~124&nbsp;B of each burst discarded.</figcaption>
     </figure>
   </div>
 </section>
@@ -98,12 +112,13 @@
 <!-- ============ FIGURE: TRANSPOSE STAGING ============ -->
 <section>
   <div class="wrap">
-    <p class="kicker">THE ESCAPE HATCH</p>
+    <p class="kicker">The Escape Hatch</p>
     <h2>Stage through shared memory</h2>
     <p>When the algorithm forces a bad direction (transposes, tiled matmul's
     column sweep), don't fight DRAM — pay once, coalesced, then read back in
-    <em>any</em> order from on-chip shared memory. Hover the highlighted lines
-    ↔ diagram.</p>
+    <em>any</em> order from on-chip shared memory. The book's phrasing is exactly
+    this: "a tiled algorithm can be used to enable coalescing." Hover the
+    highlighted lines ↔ diagram.</p>
 
     <div class="figrow">
       <figure class="fig">
@@ -153,7 +168,7 @@
 <!-- ============ NUMBERS ============ -->
 <section class="sec-2">
   <div class="wrap">
-    <p class="kicker">NUMBERS</p>
+    <p class="kicker">Numbers</p>
     <h2>The same instruction, byte by byte</h2>
     <p>Row-major <code>M</code>, <code>Width = 128</code> floats, base byte 0.
     Every lane reads one 4&nbsp;B float.</p>
@@ -166,7 +181,37 @@ lane 31  → byte  1,148                    lane 31  → byte 15,880
 
 <span class="tk-hl">32 consecutive floats = 128 B → ONE burst</span>   <span class="tk-num">stride 512 B → 32 separate bursts,
 DRAM transactions per instruction: 1          ~124 B of each burst wasted
-                                              DRAM transactions: 32</span></code></pre>
+                                               DRAM transactions: 32</span></code></pre>
+
+    <figure class="fig">
+      <svg class="diag" viewBox="0 0 720 250" width="100%" role="img" aria-label="Anatomy of one wasted 128-byte burst: a 4-byte wanted sliver plus 124 bytes of hatched waste, repeated for 32 lanes, totalling 4096 bytes moved for 128 wanted">
+        <defs>
+          <pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect width="7" height="7" fill="var(--coral-soft)"/>
+            <line x1="0" y1="0" x2="0" y2="7" stroke="var(--coral)" stroke-width="2" opacity=".55"/>
+          </pattern>
+        </defs>
+        <text class="d-lbl" x="60" y="32">anatomy of ONE stride-512 transaction (Mode B, any lane)</text>
+
+        <!-- the 128 B burst, to scale: 4 B = 17.5 px -->
+        <text class="d-lbl-sm" x="69" y="52" text-anchor="middle" fill="var(--teal)">4 B wanted</text>
+        <text class="d-lbl-sm" x="360" y="52" text-anchor="middle" fill="var(--coral)">124 B sensed, delivered, discarded</text>
+        <rect x="60" y="60" width="17.5" height="44" rx="2" fill="var(--teal-soft)" stroke="var(--teal)" stroke-width="1.5"/>
+        <rect x="77.5" y="60" width="542.5" height="44" rx="2" class="d-stall"/>
+        <text class="d-num" x="60" y="122">0 B</text>
+        <text class="d-num" x="620" y="122" text-anchor="end">128 B</text>
+
+        <!-- the same shape, 32 times over -->
+        <text class="d-num" x="60" y="156">× 32 lanes:</text>
+        <g id="burstRow"></g>
+        <text class="d-lbl-sm" x="656" y="180">⋯ 32 in all</text>
+
+        <text class="d-num" x="60" y="216">32 bursts × 128 B = 4,096 B of DRAM traffic to deliver 32 × 4 B = 128 B — 97% discarded</text>
+        <text class="d-lbl-sm" x="60" y="238" fill="var(--coral)">the G80's global-memory ceiling is 86.4 GB/s (Ch. 5) — every discarded byte is bandwidth no warp ever gets back</text>
+      </svg>
+      <figcaption>Fig. 4 — What the column walk actually buys. Each of the 32 transactions senses and delivers a full 128&nbsp;B burst so one lane can keep its 4&nbsp;B — <strong>97% of the traffic is discarded</strong>. Against the G80's 86.4&nbsp;GB/s global-memory ceiling, the stride-512 pattern spends the budget 32× faster than the data justifies. Coalescing isn't an optimization; it's the difference between spending the bandwidth and burning it.</figcaption>
+    </figure>
+
     <p>Same warp, same instruction, same 32 numbers requested — 32× the DRAM
     traffic, because only the index arithmetic changed.</p>
   </div>
@@ -175,7 +220,7 @@ DRAM transactions per instruction: 1          ~124 B of each burst wasted
 <!-- ============ TRAP / FIX ============ -->
 <section>
   <div class="wrap">
-    <p class="kicker">TRAP &amp; FIX</p>
+    <p class="kicker">Trap &amp; Fix</p>
     <div class="pair">
       <div class="trap">
         <span class="pair-tag">Trap</span>
@@ -197,7 +242,7 @@ DRAM transactions per instruction: 1          ~124 B of each burst wasted
 <!-- ============ CHECKPOINT ============ -->
 <section class="sec-2">
   <div class="wrap">
-    <p class="kicker">CHECKPOINT</p>
+    <p class="kicker">Checkpoint</p>
     <h2>Can you read the ruler?</h2>
 
     <div class="check">
@@ -243,7 +288,7 @@ DRAM transactions per instruction: 1          ~124 B of each burst wasted
 <section>
   <div class="wrap">
     <div class="runcard">
-      <p class="kicker">RUN IT</p>
+      <p class="kicker">Run It</p>
       <h2>Feel the 32×</h2>
       <p>The lab has a row-vs-column micro-benchmark. Time both directions on a
       real GPU before you look at the answer.</p>
@@ -262,11 +307,10 @@ document.querySelectorAll('.check-btn').forEach(function(b){
   b.addEventListener('click', function(){ b.closest('.check').classList.toggle('open'); });
 });
 
-/* ---- build the memory grid + lane chips ---- */
+/* ---- build the memory grid + lane chips (Width = 128 window) ---- */
 (function(){
-  var svg = document.getElementById('rulerSvg');
   var NS = 'http://www.w3.org/2000/svg';
-  var X0 = 90, Y0 = 62, CW = 80, CH = 44, COLS = 8, ROWS = 5;
+  var X0 = 90, Y0 = 62, CW = 80, CH = 44, COLS = 8, ROWS = 5, WIDTH = 128;
 
   function el(tag, attrs, parent, txt){
     var n = document.createElementNS(NS, tag);
@@ -278,18 +322,20 @@ document.querySelectorAll('.check-btn').forEach(function(b){
 
   var grid = document.getElementById('rulerGrid');
   for (var r = 0; r < ROWS; r++){
+    /* starting byte of this row — shows the +512 B-per-row stride */
+    el('text', { x: X0 - 8, y: Y0 + r*CH + 25, 'text-anchor': 'end', class: 'd-lbl-sm' },
+      grid, (r * WIDTH * 4).toLocaleString('en-US') + ' B');
     for (var c = 0; c < COLS; c++){
       var x = X0 + c*CW, y = Y0 + r*CH;
       el('rect', { x:x, y:y, width:CW-4, height:CH-4, rx:3,
         fill:'var(--paper-2)', stroke:'var(--line-2)', 'stroke-width':1 }, grid);
       el('text', { x:x+(CW-4)/2, y:y+CH/2-1, 'text-anchor':'middle',
-        class:'d-num' }, grid, 'M[' + (r*COLS + c) + ']');
+        class:'d-num' }, grid, 'M[' + (r*WIDTH + c) + ']');
     }
   }
 
-  function chip(px, py, parent, id){
-    var g = el('g', { 'data-bind': id || null, opacity:0, tabindex:0 }, parent);
-    if (id) g.setAttribute('data-bind', id);
+  function chip(px, py, parent){
+    var g = el('g', { opacity: 0 }, parent);
     g.setAttribute('class', 'd-hover');
     el('rect', { x:px+8, y:py+4, width:CW-20, height:CH-12, rx:6,
       fill:'var(--teal-soft)', stroke:'var(--teal)', 'stroke-width':2 }, g);
@@ -309,6 +355,8 @@ document.querySelectorAll('.check-btn').forEach(function(b){
   var cntB = document.getElementById('rulerCountB');
   var gAE = document.getElementById('rulerA');
   var gBE = document.getElementById('rulerB');
+  var gB2Lbl = document.getElementById('rulerBLbl');
+  gB2Lbl.textContent = 'stride 512 B — every lane drags home a full 128 B burst for its 4 B';
 
   var rowSpan = COLS*CW, burstFull = rowSpan - 4;
   var fetchG = document.getElementById('rulerBFetch');
@@ -321,7 +369,7 @@ document.querySelectorAll('.check-btn').forEach(function(b){
 
   /* ---- scrubber: 2 steps, all drawing absolute from t01 ---- */
   var steps = [
-    { label: 'Mode A · 32 lanes across a row → ONE burst', dur: 3,
+    { label: 'Mode A · 32 lanes across row 2 → ONE 128 B burst', dur: 3,
       at: function(t){
         gAE.setAttribute('opacity', 1);
         gBE.setAttribute('opacity', 0);
@@ -330,12 +378,12 @@ document.querySelectorAll('.check-btn').forEach(function(b){
         var w = t * burstFull;
         burst.setAttribute('width', w);
         burstLbl.setAttribute('opacity', t > 0.55 ? 1 : 0);
-        burstLbl.textContent = 'ONE 64–128 B burst — coalescer merges all 32 addresses';
+        burstLbl.textContent = 'ONE 128 B burst · 32 lanes × 4 B · bytes 1,024–1,151 (8 of 32 cells drawn)';
         cntA.textContent = 'DRAM transactions: 1';
         cntB.textContent = '';
         for (var j = 0; j < fetches.length; j++) fetches[j].setAttribute('opacity', 0);
       } },
-    { label: 'Mode B · 32 lanes down a column → 32 little fetches', dur: 3,
+    { label: 'Mode B · 32 lanes down column 2 → 32 bursts, 512 B apart', dur: 3,
       at: function(t){
         gAE.setAttribute('opacity', 0);
         gBE.setAttribute('opacity', 1);
@@ -351,12 +399,31 @@ document.querySelectorAll('.check-btn').forEach(function(b){
         gB2Lbl.setAttribute('opacity', t > 0.8 ? 1 : 0);
       } }
   ];
-  var gB2Lbl = document.getElementById('rulerBLbl');
-  gB2Lbl.textContent = 'stride 32 B×… each lane drags home a whole burst';
 
   GPUScrubber.create(document.getElementById('rulerScrub'), steps, { loop:true, autoplay:true, label:'Burst ruler' });
   GPUFlow.pulse('#stageSvg');
   GPUFlow.bindCode(document.getElementById('stageSvg'), document.getElementById('stageCode'));
+})();
+
+/* ---- Fig. 4: the ×32 row of mini bursts, drawn to scale ---- */
+(function(){
+  var NS = 'http://www.w3.org/2000/svg';
+  var g = document.getElementById('burstRow');
+  if (!g) return;
+  var X = 160, Y = 166, W = 48, H = 18, N = 8, STEP = 60;
+  for (var i = 0; i < N; i++){
+    var x = X + i*STEP;
+    var waste = document.createElementNS(NS, 'rect');
+    waste.setAttribute('x', x); waste.setAttribute('y', Y);
+    waste.setAttribute('width', W); waste.setAttribute('height', H);
+    waste.setAttribute('rx', 2); waste.setAttribute('class', 'd-stall');
+    g.appendChild(waste);
+    var want = document.createElementNS(NS, 'rect');
+    want.setAttribute('x', x); want.setAttribute('y', Y);
+    want.setAttribute('width', W/32); want.setAttribute('height', H);
+    want.setAttribute('fill', 'var(--teal)');
+    g.appendChild(want);
+  }
 })();
 </script>
 </body>

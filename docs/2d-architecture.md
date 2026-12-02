@@ -1,5 +1,16 @@
 # GPU Explorer — 2D Chapter Architecture Spec
 
+> **LEGACY — v0 reference only.** This spec governed the v0 site's five 2D chapter pages
+> (`software.html`, `execution.html`, `memory.html`, `matmul.html`, `glossary.html`) and
+> its `engine/two-d/` component system. Those pages were removed from the `v2` branch
+> (they remain on `main`); the `engine/` tree and the `tests/two-d-*.test.js` parity
+> suite are kept in this branch for reference. Several documents this spec cites
+> (`docs/2d-visual-playbook.md`, `docs/content-bloat-audit.md`, `docs/rebuild-prompt-v3.md`,
+> `docs/content-audit.md` + `content-fixes.json`, `docs/tree-experience-spec.md`) were
+> deleted from `main` in the repo-cleanup commit (`1c90ee5`) — recover them from git
+> history if needed. **Nothing on the v2 site builds against this file.** The current
+> site contract is [`v2-architecture.md`](v2-architecture.md).
+
 **Status:** v1.1, SP2-authored. This is the contract every 2D chapter stream builds against.
 Interfaces pinned in §4 and §5 are frozen; streams build to them. Re-read after any compaction.
 The required visual-design source is now committed: **`docs/2d-visual-playbook.md`

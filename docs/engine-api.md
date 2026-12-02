@@ -1,5 +1,13 @@
 # GPU Explorer — 3D Engine API (wave 1)
 
+> **LEGACY — v0 reference only.** This documents the v0 site's three.js/WebGL engine,
+> which still lives under `engine/` in this branch but is **not used by any v2 page**
+> (the v2 site is static HTML/CSS/SVG with no WebGL). The v0 pages that consumed this
+> engine (`index.html`, `hardware.html`, `engine-demo.html`, and the chapter pages)
+> remain on the `main` branch. The regression entry point survives:
+> `node --import ./engine/dev/register.mjs engine/dev/smoke.mjs`. The current site
+> contract is [`v2-architecture.md`](v2-architecture.md).
+
 **Status:** shipped on branch `wave1-engine`. This document is the contract for the
 wave-2 page rebuilds. Every signature below is exactly what `engine/` exports today —
 verified by `engine/dev/smoke.mjs` (Node regression checks: modules import, machine

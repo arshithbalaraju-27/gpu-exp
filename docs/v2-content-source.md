@@ -1,9 +1,56 @@
-# v2 Content Source — distilled from the owner's study notes
+# v2 Content Source — distilled from the book
 
-Source: the owner's chapter notes on *Programming Massively Parallel Processors* (Kirk & Hwu).
-Facts below are the approved content basis for every act page. Do not contradict them.
+**Source of truth:** *Programming Massively Parallel Processors: A Hands-on Approach*,
+David B. Kirk & Wen-mei W. Hwu — 1st edition (© 2010, Morgan Kaufmann/Elsevier,
+ISBN 978-0-12-381472-2). The owner's copy of the full text is extracted, uncommitted, at
+`cudabook-fulltext.txt` (gitignored — copyrighted, never committed). Everything below was
+distilled from that text and from the owner's chapter notes. Facts in §1–§10 are the
+approved content basis for every act page. Do not contradict them.
+
 Hardware numbers reflect the book's era (early architectures: 512-thread blocks, 8,192
 registers/SM examples) — present them as the book's teaching examples, not as modern specs.
+
+## The book's chapters, and where this site uses them
+
+The book has twelve chapters. Line references below point into `cudabook-fulltext.txt`
+(the Contents pages); they are the evidence that the mapping is real, not aspirational.
+
+| Ch. | Title (as printed) | Fulltext lines | Used by this site |
+|-----|--------------------|----------------|-------------------|
+| 1 | Introduction | 133–139 | Act 01 (§1.1 GPUs as parallel computers, §1.2 architecture of a modern GPU); the home-page premise |
+| 2 | History of GPU Computing | 140–149 | Act 01 (GPGPU → CUDA/Tesla) |
+| 3 | Introduction to CUDA | 150–160 | Act 02 (§3.1–3.5: data parallelism, program structure, the matmul example, device memories, kernel functions and threading) |
+| 4 | CUDA Threads | 161–171 | Act 03 (§4.1–4.5: thread organization, `blockIdx`/`threadIdx`, synchronization & transparent scalability, thread assignment, scheduling & latency tolerance) |
+| 5 | CUDA Memories | 172–178 | Act 04 (§5.1–5.2 memory types, §5.4 memory as a limiting factor); Act 05 (§5.3 the tiling strategy) |
+| 6 | Performance Considerations | 179–187 | Act 06 (§6.1 thread execution/divergence), Act 07 (§6.2 global memory bandwidth/coalescing), Act 08 (§6.3–6.6 resources, prefetching, instruction mix, thread granularity) |
+| 7 | Floating Point Considerations | 188–197 | Act 09 (§7.1–7.5) |
+| 8 | Application Case Study: Advanced MRI Reconstruction | 198–211 | not covered |
+| 9 | Application Case Study: Molecular Visualization and Analysis | 212–220 | Act 10 (§9.1–9.6, the Direct Coulomb Summation replay) |
+| 10 | Parallel Programming and Computational Thinking | 221–227 | not covered (its themes surface informally in Act 10's lessons) |
+| 11 | A Brief Introduction to OpenCL | 228–236 | not covered |
+| 12 | Conclusion and Future Outlook | 237–257 | not covered |
+
+Anchor evidence for the site's headline numbers and claims (grep the fulltext):
+
+- Warp = 32 consecutive `threadIdx` values — Ch. 4, line 3162.
+- Tiling cuts global-memory traffic by TILE_WIDTH (16 for 16×16 tiles); 86.4 GB/s then
+  sustains ~345.6 GFLOPS on G80 — Ch. 5 §5.3, lines 3877–3884.
+- G80 SM: 8,192 registers, ≤768 threads; 10 regs/thread fills it, 11 regs/thread drops
+  residency 256 threads at a time (768 → 512, a ⅓ cut) — Ch. 5 §5.4, lines 3898–3907.
+- Parallel sum reduction (Fig. 6.2) has thread divergence; the rearranged version avoids
+  it — Ch. 6 §6.1, lines 4201–4235 and 4256–4294.
+- Memory coalescing (consecutive accesses merge into one transaction) — Ch. 6 §6.2,
+  lines 4320–4377; revisited in Ch. 9 §9.4 (contents line 217).
+- CUDA Occupancy Calculator for resource limits — Ch. 6 §6.3, line 4675.
+- The 5-bit format: addition forces right-shifting, 0.5 ULP best case; sequential vs
+  tree summation order changes the answer — Ch. 7 §7.4–7.5, pages 156–158 (lines
+  5486–5518).
+- DCS case study: 186 GFLOPS (line 6916) → 259 (lines 7004–7005) → 291 (line 7180) →
+  863 gigaflops / 131× speedup on three GPUs (line 7259) — Ch. 9.
+
+The site cites these chapters in its own chrome: each act header carries a
+`PMPP Ch. N` kicker, the Lab tracks "PMPP Ch. 1–9", and the Atlas sections cite
+Ch. 3–7 (vocabulary), Ch. 5 & 7 (tables), Ch. 3–6 (formula cards, a thread's life).
 
 ## §1 Two Machines (Ch 1–2)
 - CPU: sequential, control-heavy, big caches + branch prediction, minimizes single-thread latency.
@@ -62,7 +109,7 @@ registers/SM examples) — present them as the book's teaching examples, not as 
 - Shared memory is a finite SM resource: 32KB/block on a 64KB SM → max 2 blocks resident →
   occupancy impact.
 
-## §5 boundary conditions (part of Ch 5, used in §5 Tile act)
+## §5 The Tile — boundary conditions (Ch 5 §5.3, used in the Act 05 page)
 - 100×100 matrix with 16×16 tiles → ceil = 7×7 blocks = 112×112 threads; indices 100–111 overhang.
 - Three guards: (1) bounds-check global reads (`row < Height && col < Width`); (2) out-of-bounds
   threads write **0.0f** to the shared tile (zero-padding is invisible to dot products: x·0=0);
@@ -121,7 +168,7 @@ registers/SM examples) — present them as the book's teaching examples, not as 
   is not representable in the 1+2+2 format — needs 3 mantissa bits; 2.5 = 1.01₂×2¹ is). Parallel tree
   reductions are often MORE accurate; presorting data ascending helps parallel sum stability.
 
-## §10 Capstone (Ch 9 — DCS case study)
+## §10 The Replay — capstone (Ch 9 — DCS case study)
 - Problem: electrostatic potential maps for molecular docking; Direct Coulomb Summation
   Potential_j = Σ_i Charge_i / r_ij; M atoms × N grid points = O(M·N); realistic biomolecules =
   hundreds of billions of FLOPs.

@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <script>try{var t=localStorage.getItem('gpux2-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-  <title>GPU Explorer — a field guide to the silicon</title>
-  <meta name="description" content="One small CUDA kernel, read nine ways — an illustrated course on how GPUs are designed and how to program them.">
+  <title>GPU Explorer — a Kirk &amp; Hwu field guide, one kernel read ten ways</title>
+  <meta name="description" content="One small CUDA kernel, read ten ways — an illustrated course on GPU architecture and CUDA, following Kirk & Hwu's Programming Massively Parallel Processors.">
   <link rel="stylesheet" href="assets/tokens.css">
   <link rel="stylesheet" href="assets/base.css">
   <link rel="stylesheet" href="assets/components.css">
@@ -173,17 +173,24 @@
     <div class="wrap">
       <div class="hero-grid">
         <div>
-          <span class="kicker">A FIELD GUIDE TO THE SILICON</span>
-          <h1>One kernel, read nine&nbsp;ways.</h1>
+          <span class="kicker">A FIELD GUIDE TO THE SILICON · AFTER KIRK &amp; HWU'S PMPP</span>
+          <h1>One kernel, read ten&nbsp;ways.</h1>
           <p class="lede">
             GPU Explorer is a ten-act course on how GPUs are built and how CUDA puts
-            them to work. We take one small tiled matrix multiply — the kernel on the
-            right — and read it again and again, each act lifting a few more black
-            bars, until the machine underneath makes sense.
+            them to work. The spine is one small tiled matrix multiply — the kernel on
+            the right. Each act lifts a few more black bars off it, until by the last
+            page you can read every line and say why it is written that way.
           </p>
           <p class="hero-start">
-            Start with <a href="acts/01-two-machines.html">Act 01 · Two Machines</a> —
+            The beats follow Kirk &amp; Hwu's <strong>Programming Massively Parallel
+            Processors</strong>: the premise, then one optimization per act, then a full
+            replay. Start with <a href="acts/01-two-machines.html">Act 01 · Two Machines</a> —
             no GPU, no CUDA install, nothing to run until you want to.
+          </p>
+          <p class="hero-start" style="margin-top:12px;">
+            Read it in order · run it in <a href="lab.html">the Lab</a> ·
+            look it up in <a href="atlas.html">the Atlas</a> ·
+            see the silicon on <a href="map.html">the Machine</a>.
           </p>
         </div>
 
@@ -359,7 +366,8 @@ matmulTiled<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §
       <span class="kicker">THE PATH</span>
       <h2>Ten acts. One kernel. Then it's yours.</h2>
       <p class="lede" style="max-width:640px; margin-top:-4px;">
-        Each act is a short read with one interactive figure, one trap, and one fix.
+        Each act is a short read with one interactive figure, one trap, and one fix —
+        walking Kirk &amp; Hwu's arc in order, from the premise to the capstone replay.
         Finish an act and its share of the kernel above declassifies.
       </p>
 
@@ -448,7 +456,8 @@ matmulTiled<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §
 
       <p class="path-end">
         then — <a href="lab.html">the Lab: run it yourself</a> ·
-        <a href="atlas.html">the Atlas: keep the reference shelf at hand</a>
+        <a href="atlas.html">the Atlas: keep the reference shelf at hand</a> ·
+        <a href="map.html">the Machine: a GPU from die to CUDA core</a>
       </p>
     </div>
   </section>

@@ -36,6 +36,10 @@
     { href: pre + 'lab.html',        label: 'Lab',      match: 'lab' }
   ];
 
+  /* Breadcrumb names for the non-act pages (acts derive theirs from
+     their own <title> so no per-page config is needed). */
+  var CRUMB = { map: 'The Machine', atlas: 'Atlas', lab: 'Lab' };
+
   /* ---- theme (light paper default, "Night Lab" dark) ---- */
   var THEME_KEY = 'gpux2-theme';
   function applyTheme(t) {
@@ -67,6 +71,71 @@
     if (cls) { node.className = cls; }
     if (text != null) { node.textContent = text; }
     return node;
+  }
+
+  /* ---- shared chrome styles base.css doesn't own ----
+     The breadcrumb trail and footer section row are injected here so
+     every page (acts included) renders the identical structure. */
+  var CHROME_CSS =
+    '.breadcrumb{padding:12px 0 2px;font-family:var(--font-mono);font-size:12px;letter-spacing:.02em}' +
+    '.breadcrumb .wrap{display:flex;align-items:center;flex-wrap:wrap;gap:8px}' +
+    '.breadcrumb a{color:var(--ink-2);text-decoration:none;border-bottom:1px solid transparent;padding-bottom:1px}' +
+    '.breadcrumb a:hover{color:var(--ink);border-bottom-color:var(--line-2)}' +
+    '.breadcrumb .bc-sep{color:var(--ink-3)}' +
+    '.breadcrumb .bc-here{color:var(--ink)}' +
+    '.breadcrumb a:focus-visible{outline:2px solid var(--blue);outline-offset:2px;border-radius:3px}' +
+    '.footer-links{display:flex;flex-wrap:wrap;gap:6px 22px;margin-top:22px}' +
+    '.footer-links a{font-family:var(--font-mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3);text-decoration:none}' +
+    '.footer-links a:hover{color:var(--ink)}' +
+    '.footer-links a.active{color:var(--ink)}';
+
+  function injectChromeCss() {
+    if (document.getElementById('gx-chrome-css')) { return; }
+    var style = el('style');
+    style.id = 'gx-chrome-css';
+    style.textContent = CHROME_CSS;
+    (document.head || document.documentElement).appendChild(style);
+  }
+
+  /* Act pages have no breadcrumb config; read their title instead
+     ("04 · The Ladder — GPU Explorer" -> "04 · The Ladder"). */
+  function crumbLabel() {
+    if (page === 'act') {
+      var t = document.title || '';
+      var cut = t.indexOf(' \u2014 '); /* " — " */
+      var head = cut === -1 ? t : t.slice(0, cut);
+      return head || ('Act ' + act);
+    }
+    return CRUMB[page] || '';
+  }
+
+  /* Home > [The Path >] <here> — orientation that follows the book,
+     never a dead end (Home is always one click away). */
+  function buildBreadcrumb() {
+    if (page === 'home') { return null; }
+    var label = crumbLabel();
+    if (!label) { return null; }
+
+    var nav = el('nav', 'breadcrumb');
+    nav.setAttribute('aria-label', 'Breadcrumb');
+    var wrap = el('div', 'wrap');
+    nav.appendChild(wrap);
+
+    var home = el('a', null, 'Home');
+    home.href = pre + 'index.html';
+    wrap.appendChild(home);
+
+    if (page === 'act') {
+      wrap.appendChild(el('span', 'bc-sep', '\u203a'));
+      var pathLink = el('a', null, 'The Path');
+      pathLink.href = pre + 'index.html#path';
+      wrap.appendChild(pathLink);
+    }
+    wrap.appendChild(el('span', 'bc-sep', '\u203a'));
+    var here = el('span', 'bc-here', label);
+    here.setAttribute('aria-current', 'page');
+    wrap.appendChild(here);
+    return nav;
   }
 
   /* Small die/SM mark — rounded die face, teal outline, gold pips. */
@@ -161,11 +230,27 @@
       wrap.appendChild(actNav);
     }
 
+    /* Full-site section row — every page ends with the same map of
+       the book, so no page is a cul-de-sac. */
+    var links = el('nav', 'footer-links');
+    links.setAttribute('aria-label', 'Site sections');
+    var activeKey = page === 'act' ? 'path' : page;
+    LINKS.forEach(function (link) {
+      var a = el('a', link.match === activeKey ? 'active' : null, link.label);
+      a.href = link.href;
+      links.appendChild(a);
+    });
+    wrap.appendChild(links);
+
     return footer;
   }
 
   function init() {
-    document.body.insertBefore(buildHeader(), document.body.firstChild);
+    injectChromeCss();
+    var header = buildHeader();
+    document.body.insertBefore(header, document.body.firstChild);
+    var crumbs = buildBreadcrumb();
+    if (crumbs) { header.parentNode.insertBefore(crumbs, header.nextSibling); }
     document.body.appendChild(buildFooter());
 
     /* Auto-mark reading progress on act pages. */

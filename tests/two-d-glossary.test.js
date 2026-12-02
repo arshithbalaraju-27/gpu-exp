@@ -1,34 +1,21 @@
 /**
  * two-d-glossary.test.js — data parity, DOM-free interaction models, and the
- * declarative component contract for the 2D glossary + self-check page.
+ * content law for the glossary source data.
+ *
+ * History: the v0 `glossary.html` was retired by v2 (the vocabulary now
+ * lives in atlas.html, which is page-owned and not built from
+ * engine/data/glossary-data.js). The two page-shape tests and the HTML
+ * word-budget test were removed; every model/data assertion below remains.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 
 import { TERMS, QUIZ } from '../engine/data/glossary-data.js';
 
-const htmlUrl = new URL('../glossary.html', import.meta.url);
 const loadModel = () => import('../engine/two-d/glossary.js');
 const term = (name) => TERMS.find((entry) => entry.t === name);
 
-test('page: stable anchors, declarative sources, and derived-count bindings', async () => {
-  const html = await readFile(htmlUrl, 'utf8');
-  assert.match(html, /<body[^>]+data-td-page/);
-  assert.match(html, /<chapter-progress[^>]+data-td="chapter-progress"/);
-  assert.match(html, /id="glossary"[^>]+data-td="stat-panel"[^>]+data-td-source="engine\/data\/glossary-data\.js#TERMS"/);
-  assert.match(html, /id="quiz"[^>]+data-td="chapter-quiz"[^>]+data-td-source="engine\/data\/glossary-data\.js#QUIZ"/);
-  assert.match(html, /data-term-count/);
-  assert.match(html, /data-quiz-count/);
-  assert.match(html, /assets\/two-d\/styles\.css/);
-  assert.match(html, /assets\/two-d\/glossary\.css/);
-  assert.match(html, /engine\/two-d\/glossary\.js/);
-});
-
-test('page: no copied term or quiz arrays remain in the HTML', async () => {
-  const html = await readFile(htmlUrl, 'utf8');
-  assert.doesNotMatch(html, /(?:const|var)\s+(?:TERMS|QUIZ)\s*=/);
-  assert.doesNotMatch(html, /960 GB\/s|2N³ of them|megabytes per SM|fifteen years|9³-block/);
+test('data: the glossary ships 72 terms and 15 quiz questions', () => {
   assert.equal(TERMS.length, 72);
   assert.equal(QUIZ.length, 15);
 });
@@ -219,17 +206,6 @@ test('quiz: shuffle and restart clears progress and supports a different seed', 
 test('quiz: empty question sets fail explicitly instead of rendering a broken card', async () => {
   const { createQuizModel } = await loadModel();
   assert.throws(() => createQuizModel([]), /at least one question/);
-});
-
-test('content law: section narrative respects its per-ID word ceiling', async () => {
-  const html = await readFile(htmlUrl, 'utf8');
-  const ceilings = { 'hero-lead': 60, 'glossary-lead': 50, 'quiz-lead': 50 };
-  for (const [id, ceiling] of Object.entries(ceilings)) {
-    const match = html.match(new RegExp(`<([a-z][\\w-]*)\\b[^>]*\\bid="${id}"[^>]*>([\\s\\S]*?)<\\/\\1>`));
-    assert.ok(match, `missing #${id}`);
-    const words = match[2].replace(/<[^>]*>/g, ' ').trim().split(/\s+/).filter(Boolean);
-    assert.ok(words.length <= ceiling, `#${id} has ${words.length} words; ceiling is ${ceiling}`);
-  }
 });
 
 test('content law: source card bodies, details, and quiz explanations fit their budgets', () => {

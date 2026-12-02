@@ -4,12 +4,12 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <script>try{var t=localStorage.getItem('gpux2-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <title>09 · The Bit — GPU Explorer</title>
-<meta name="description" content="IEEE 754: why 2.0 + 0.25 + 0.25 can equal 2.0 on a GPU, and why parallel sums are often MORE accurate.">
+<meta name="description" content="IEEE 754: why (2.0 + 0.25) + 0.25 can round to 2.0 while 2.0 + (0.25 + 0.25) is exactly 2.5 — and why parallel sums are often MORE accurate.">
 <link rel="stylesheet" href="../assets/tokens.css">
 <link rel="stylesheet" href="../assets/base.css">
 <link rel="stylesheet" href="../assets/components.css">
 <style>
-  /* page-scoped: special bit-pattern cards (Fig 4) */
+  /* page-scoped: special bit-pattern cards (Fig 6) */
   .bit-patterns {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -27,17 +27,19 @@
 <!-- ============ HOOK ============ -->
 <section class="sec-2">
   <div class="wrap">
-    <p class="kicker">ACT 09 · IEEE 754 · PMPP CH. 7</p>
-    <h1>The Bit</h1>
-    <p class="lede">On a GPU, 2.0 + 0.25 + 0.25 can equal 2.0. Your CPU says 2.5.
-    Both are right.</p>
+    <p class="kicker">Act 09 · The Bit · PMPP Ch. 7</p>
+    <h1>The Bit: floating-point precision</h1>
+    <p class="lede">Add it left to right and the small change vanishes:
+    (2.0 + 0.25) + 0.25 → 2.0. Pair the smalls first and it survives:
+    2.0 + (0.25 + 0.25) → 2.5. Same bits, same machine — only the
+    <em>order</em> differed.</p>
   </div>
 </section>
 
 <!-- ============ THE TRADE ============ -->
 <section>
   <div class="wrap">
-    <p class="kicker">THE TRADE</p>
+    <p class="kicker">The Trade</p>
     <h2>What the format gives, what it takes back</h2>
     <p style="max-width: 62ch;">The trade here is old and unfixable: infinitely many reals have to
     squeeze into <strong>finitely many bits</strong>, so every float is a rounding of the truth.
@@ -57,10 +59,11 @@
 <!-- ============ POKE: 5-BIT SCRUBBER ============ -->
 <section class="sec-2">
   <div class="wrap">
-    <p class="kicker">POKE IT</p>
+    <p class="kicker">Poke It</p>
     <h2>A 5-bit computer loses the bit in front of you</h2>
     <p>Teaching model: <strong>1 sign bit · 2 exponent bits · 2 mantissa bits</strong>,
-    plus the hidden 1 → three mantissa positions, the last one hanging over a cliff.
+    plus the hidden 1 — three mantissa positions the register can hold
+    (1&nbsp;.&nbsp;b&nbsp;b); anything needing a <em>fourth</em> falls off the edge.
     Same numbers as the hook: 2.0 + 0.25 + 0.25.</p>
 
     <figure class="fig">
@@ -86,7 +89,52 @@
 
         <text class="d-lbl-sm" x="40" y="300">coral bits are exact arithmetic that the 5-bit register cannot keep</text>
       </svg>
-      <figcaption>Fig. 1 — Sequential addition aligns everything to the big exponent, so the small value is right-shifted into the cliff. Tree addition lets small values meet each other first — and lands on 2.5, the CPU's own answer, because 2.25 isn't representable in this 5-bit format at all (it needs three mantissa bits). <!-- VERIFY: 2.0/0.25 values + 1S+2E(excess-1)+2M format match book Ch 7 §7.5 sum-reduction example --></figcaption>
+      <figcaption>Fig. 1 — Sequential addition aligns everything to the big exponent, so 0.25 right-shifts three positions to 0.001₂ × 2¹ and its one bit lands past the register's edge: the exact sum 2.25 is a dead-even tie between 2.0 and 2.5, and rounding resolves it to 2.0. Tree addition lets the small values meet each other first — 0.25 + 0.25 = 0.5 exactly, then 2.0 + 0.5 = 1.01₂ × 2¹ = 2.5 exactly. No rounding anywhere.</figcaption>
+    </figure>
+
+    <figure class="fig">
+      <svg class="diag" viewBox="0 0 720 264" width="100%" role="img" aria-label="Number line around 2: representables at 1.75, 2.0, 2.5, 3.0, 3.5; the exact sum 2.25 sits exactly halfway between 2.0 and 2.5 and the tie rounds to even, back to 2.0">
+        <text class="d-lbl-sm" x="90" y="40" fill="var(--coral)">2.25 = 1.001₂ × 2¹ — the exact sum; not representable in 5 bits (needs a third stored bit)</text>
+        <line x1="250" y1="48" x2="250" y2="114" stroke="var(--coral)" stroke-width="1" stroke-dasharray="3 3"/>
+
+        <text class="d-lbl-sm" x="214" y="60" text-anchor="middle" fill="var(--blue)">tie → round to even (mantissa 1.00, last bit 0)</text>
+        <path d="M250 76 Q214 62 182 74" fill="none" stroke="var(--blue)" stroke-width="1.5"/>
+        <polygon points="174,74 188,68 188,80" fill="var(--blue)"/>
+
+        <!-- the line -->
+        <line x1="80" y1="120" x2="660" y2="120" stroke="var(--ink-3)" stroke-width="1.5"/>
+        <g fill="var(--teal)">
+          <circle cx="90"  cy="120" r="6"/><circle cx="170" cy="120" r="6"/>
+          <circle cx="330" cy="120" r="6"/><circle cx="490" cy="120" r="6"/><circle cx="650" cy="120" r="6"/>
+        </g>
+        <circle cx="250" cy="120" r="7" fill="var(--coral)"/>
+
+        <text class="d-num" x="90"  y="144" text-anchor="middle">1.75</text>
+        <text class="d-num" x="170" y="144" text-anchor="middle">2.0</text>
+        <text class="d-num" x="250" y="144" text-anchor="middle" fill="var(--coral)">2.25</text>
+        <text class="d-num" x="330" y="144" text-anchor="middle">2.5</text>
+        <text class="d-num" x="490" y="144" text-anchor="middle">3.0</text>
+        <text class="d-num" x="650" y="144" text-anchor="middle">3.5</text>
+        <text class="d-lbl-sm" x="90"  y="162" text-anchor="middle">1.11₂×2⁰</text>
+        <text class="d-lbl-sm" x="170" y="162" text-anchor="middle">1.00₂×2¹</text>
+        <text class="d-lbl-sm" x="330" y="162" text-anchor="middle">1.01₂×2¹</text>
+        <text class="d-lbl-sm" x="490" y="162" text-anchor="middle">1.10₂×2¹</text>
+        <text class="d-lbl-sm" x="650" y="162" text-anchor="middle">1.11₂×2¹</text>
+
+        <!-- half-ULP brackets -->
+        <line x1="170" y1="182" x2="250" y2="182" stroke="var(--ink-3)" stroke-width="1"/>
+        <line x1="170" y1="177" x2="170" y2="187" stroke="var(--ink-3)" stroke-width="1"/>
+        <line x1="250" y1="177" x2="250" y2="187" stroke="var(--ink-3)" stroke-width="1"/>
+        <line x1="250" y1="182" x2="330" y2="182" stroke="var(--ink-3)" stroke-width="1"/>
+        <line x1="330" y1="177" x2="330" y2="187" stroke="var(--ink-3)" stroke-width="1"/>
+        <text class="d-lbl-sm" x="210" y="200" text-anchor="middle">½ ULP</text>
+        <text class="d-lbl-sm" x="290" y="200" text-anchor="middle">½ ULP</text>
+        <text class="d-lbl-sm" x="250" y="218" text-anchor="middle">2.0 → 2.5 is one ULP at binade [2, 4)</text>
+
+        <text class="d-lbl-sm" x="80" y="240" fill="var(--pink)">the book's §7.4 works this same tie from the other side — its "closest representable" is 1.01₂ × 2¹ = 2.5, error 0.5 ULP.</text>
+        <text class="d-lbl-sm" x="80" y="256" fill="var(--pink)">Either direction, the damage is half the last place; the tree avoids rounding at all by never forming 2.25.</text>
+      </svg>
+      <figcaption>Fig. 2 — Why the sequential sum rounds at all. 2.0 + 0.25 = 2.25 exactly, but 2.25 needs a third stored mantissa bit — the format keeps two. It lands dead center between 2.0 and 2.5, a perfect tie; round-to-nearest-even picks 2.0 (mantissa 1.00, last bit even). The book shows both resolutions: §7.5's sequential sum has the small operand "simply disappear," while §7.4's addition example picks 2.5 as the closest representable and calls the error 0.5 ULP.</figcaption>
     </figure>
   </div>
 </section>
@@ -94,7 +142,7 @@
 <!-- ============ FIGURE: FIELD STRIPS ============ -->
 <section>
   <div class="wrap">
-    <p class="kicker">THE REAL THING</p>
+    <p class="kicker">The Real Thing</p>
     <h2>float and double, field by field</h2>
 
     <figure class="fig">
@@ -117,7 +165,7 @@
         <text class="d-num" x="449" y="174" text-anchor="middle">M × 52 stored</text>
         <text class="d-num" x="650" y="174" fill="var(--pink)">+ hidden 1 → 53</text>
       </svg>
-      <figcaption>Fig. 2 — The hidden bit: the leading 1 of a normalized mantissa is never stored, so 23 stored bits behave like 24. Double carries 29 more effective bits (53 vs 24), which is why double's error is 2<sup>29</sup> ≈ 500M× smaller than float's.</figcaption>
+      <figcaption>Fig. 3 — The hidden bit: the leading 1 of a normalized mantissa is never stored, so 23 stored bits behave like 24. Double carries 29 more effective bits (53 vs 24), which is why double's error is 2<sup>29</sup> ≈ 500M× smaller than float's.</figcaption>
     </figure>
 
     <figure class="fig" style="max-width: 560px; margin-inline: auto;">
@@ -140,29 +188,51 @@
         <text class="d-lbl-sm" x="60" y="40">same number of mantissa steps per interval —</text>
         <text class="d-lbl-sm" x="60" y="56">so representables are dense near 0, sparse far away</text>
       </svg>
-      <figcaption>Fig. 3 — The real line, float edition: dense near zero, ULP gaps growing with magnitude, and denormals filling the old abrupt-underflow cliff.</figcaption>
+      <figcaption>Fig. 4 — The real line, float edition: dense near zero, ULP gaps growing with magnitude, and denormals filling the old abrupt-underflow cliff.</figcaption>
+    </figure>
+
+    <figure class="fig">
+      <svg class="diag" viewBox="0 0 720 264" width="100%" role="img" aria-label="Three binade rows: same count of representables in each, but dot spacing doubles from row to row as the ULP doubles">
+        <text class="d-lbl" x="20" y="30">the same count in every binade — but the binades keep doubling</text>
+
+        <g id="ulpRow1"></g>
+        <g id="ulpRow2"></g>
+        <g id="ulpRow3"></g>
+
+        <text class="d-num" x="20" y="68">[1, 2)</text>
+        <text class="d-num" x="20" y="128">[2, 4)</text>
+        <text class="d-num" x="20" y="188">[4, 8)</text>
+
+        <text class="d-lbl-sm" x="690" y="68"  text-anchor="end">ULP = 2⁻²³</text>
+        <text class="d-lbl-sm" x="690" y="128" text-anchor="end">ULP = 2⁻²² — doubled</text>
+        <text class="d-lbl-sm" x="690" y="188" text-anchor="end">ULP = 2⁻²¹ — doubled again</text>
+
+        <text class="d-num" x="20" y="236">every binade holds the same number of representables — 2²³ for float — but each binade is twice as wide</text>
+        <text class="d-lbl-sm" x="20" y="254" fill="var(--pink)">½ ULP at binade [2, 4) = 0.25 — the hook's small operand is exactly half the last place of its big sum</text>
+      </svg>
+      <figcaption>Fig. 5 — The law behind the ULP: the gap between representables doubles at every power of two, so "one ULP" is a different distance in every binade — the same addition can be exact at one magnitude and lossy at another. In the 5-bit model the same law holds in miniature: four representables per binade (1.00, 1.01, 1.10, 1.11), spacing doubling every binade.</figcaption>
     </figure>
 
     <div class="bit-patterns" style="margin-top: 24px;">
       <figure class="fig">
         <span class="ltag ltag-coral">E = all 1s · M ≠ 0</span>
         <p class="ledger-text"><strong>NaN</strong> — quiet NaN propagates through arithmetic. GPUs ship <strong>quiet-only</strong>: hardware skips signaling NaNs because accurate signaling is too difficult to support during massively parallel execution. (SNaN clears the top mantissa bit; quiet NaN sets it.)</p>
-        <figcaption>Fig. 4a — Special patterns, i of iv.</figcaption>
+        <figcaption>Fig. 6a — Special patterns, i of iv.</figcaption>
       </figure>
       <figure class="fig">
         <span class="ltag ltag-blue">E = all 1s · M = 0</span>
         <p class="ledger-text"><strong>±∞</strong> — overflow's official answer; 1/0 too.</p>
-        <figcaption>Fig. 4b — Special patterns, ii of iv.</figcaption>
+        <figcaption>Fig. 6b — Special patterns, ii of iv.</figcaption>
       </figure>
       <figure class="fig">
         <span class="ltag ltag-gold">E = 0 · M ≠ 0</span>
-        <p class="ledger-text"><strong>Denormalized number (denormal)</strong> — the mantissa is read as 0.xx₂ with the exponent value of the <em>previous</em> interval, trading precision for graceful underflow.</p>
-        <figcaption>Fig. 4c — Special patterns, iii of iv.</figcaption>
+        <p class="ledger-text"><strong>Denormalized number (denormal)</strong> — the mantissa is read as 0.xx₂ with the exponent value of the <em>previous</em> interval, trading precision for graceful underflow. The G80 skipped denormals entirely; the GT200 added support — accuracy, like arithmetic, improves across generations.</p>
+        <figcaption>Fig. 6c — Special patterns, iii of iv.</figcaption>
       </figure>
       <figure class="fig">
         <span class="ltag ltag-teal">E = 0 · M = 0</span>
         <p class="ledger-text"><strong>0.0</strong> — the only way to write zero; there is no implicit 1 here.</p>
-        <figcaption>Fig. 4d — Special patterns, iv of iv: the excess (biased) representation of the exponent is why unsigned comparators can order floats by their raw bits.</figcaption>
+        <figcaption>Fig. 6d — Special patterns, iv of iv: the excess (biased) exponent is why an <em>unsigned</em> comparator — smaller and faster than a signed one — can order any two exponents (§7.1).</figcaption>
       </figure>
     </div>
 
@@ -203,7 +273,7 @@
         <text class="d-lbl-sm" x="20" y="140">top: 3-bit excess-3 code, read as unsigned · bottom: decimal exponent value</text>
         <text class="d-lbl-sm" x="20" y="158" fill="var(--coral)">111 is the reserved pattern — the all-1s exponent that becomes NaN / ±∞ in the real formats</text>
       </svg>
-      <figcaption>Fig. 5 — Why the exponent is biased. Read as unsigned numbers, the excess-3 code rises monotonically from −3 to 3, so a plain <em>unsigned</em> comparator — smaller and faster than a signed one — compares any two exponents correctly. Compare 001 with 100 and it answers "smaller than", exactly the relation −2 &lt; 1. <!-- VERIFY: excess-3 table vs book Ch 7 §7.1.2 (Figs 7.1–7.2) --></figcaption>
+      <figcaption>Fig. 7 — Why the exponent is biased. Read as unsigned numbers, the excess-3 code rises monotonically from −3 to 3, so a plain <em>unsigned</em> comparator — smaller and faster than a signed one — compares any two exponents correctly. Compare 001 with 100 and it answers "smaller than", exactly the relation −2 &lt; 1.</figcaption>
     </figure>
   </div>
 </section>
@@ -211,11 +281,12 @@
 <!-- ============ NUMBERS ============ -->
 <section class="sec-2">
   <div class="wrap">
-    <p class="kicker">NUMBERS</p>
+    <p class="kicker">Numbers</p>
     <h2>ULP, intrinsics, and the 500M×</h2>
-<pre><code><span class="tk-cm">// the 5-bit example, replayed on real hardware</span>
-sequential:  ((2.0f + 0.25f) + 0.25f)   <span class="tk-cm">// small value right-shifted away → 2.0</span>
-tree:        (2.0f + (0.25f + 0.25f))   <span class="tk-cm">// smalls pair to 0.5 → survives → exact</span>
+<pre><code><span class="tk-cm">// the hook's trap, replayed in real float32 — the smalls must be HALF A ULP</span>
+<span class="tk-cm">// (2.25 is exactly representable in float32, so the literal 5-bit numbers don't trap here)</span>
+sequential:  ((1.0f + 2⁻²⁴f) + 2⁻²⁴f)   <span class="tk-cm">// 2⁻²⁴ = ½ ULP of 1.0 → dead tie → round-to-even → 1.0f</span>
+tree:        (1.0f + (2⁻²⁴f + 2⁻²⁴f))   <span class="tk-cm">// smalls pair to 2⁻²³ = a full ULP → lands exactly → 1.00000012f</span>
 
 <span class="tk-cm">// error budget — the book's measurements</span>
 ideal rounding error:  ≤ 0.5 ULP          <span class="tk-cm">// any perfectly-rounded op</span>
@@ -224,8 +295,10 @@ G80/GT200 inversion:   2 ULP              <span class="tk-cm">// iterative appro
 __sinf(x):             ≥ 2 ULP             <span class="tk-cm">// fast intrinsic — special function units trade accuracy for speed</span>
 float vs double:       error × 2^29 ≈ <span class="tk-num">500,000,000</span>  <span class="tk-cm">// 24 vs 53 effective bits</span></code></pre>
     <p><strong>ULP</strong> — unit in the last place — is the gap between adjacent
-    representables. It doubles every time you cross a power of two. More complex
-    units like division and transcendental functions are built from iterative
+    representables. It doubles every time you cross a power of two (Fig.&nbsp;5),
+    so "one ULP" is a different distance in every binade — the same addition can
+    be exact at one magnitude and lossy at another. More complex units like
+    division and transcendental functions are built from iterative
     approximation, so stopping the iterations early is exactly how the fast
     intrinsics get fast.</p>
   </div>
@@ -234,7 +307,7 @@ float vs double:       error × 2^29 ≈ <span class="tk-num">500,000,000</span>
 <!-- ============ TRAP / FIX ============ -->
 <section>
   <div class="wrap">
-    <p class="kicker">TRAP &amp; FIX</p>
+    <p class="kicker">Trap &amp; Fix</p>
     <div class="pair">
       <div class="trap">
         <span class="pair-tag">Trap</span>
@@ -256,7 +329,7 @@ float vs double:       error × 2^29 ≈ <span class="tk-num">500,000,000</span>
 <!-- ============ CHECKPOINT ============ -->
 <section class="sec-2">
   <div class="wrap">
-    <p class="kicker">CHECKPOINT</p>
+    <p class="kicker">Checkpoint</p>
     <h2>Read the bits</h2>
 
     <div class="check">
@@ -265,8 +338,9 @@ float vs double:       error × 2^29 ≈ <span class="tk-num">500,000,000</span>
       <button class="check-btn btn-ghost" type="button">Reveal</button>
       <div class="check-ans">
         <p>Equal exponents. 0.25 + 0.25 aligns two identical scales — 1.00₂ × 2⁻¹,
-        no shift, no loss. 2.0 + 0.25 forces 0.25 down two binades to 0.01₂ × 2¹,
-        and the third mantissa position it needs sits past the register's cliff.</p>
+        no shift, no loss. 2.0 + 0.25 right-shifts 0.25 three positions to
+        0.001₂ × 2¹; its 1 lands in the third stored position — one past the
+        register's two — and the dead-even tie rounds the sum back to 2.0.</p>
       </div>
     </div>
 
@@ -300,10 +374,10 @@ float vs double:       error × 2^29 ≈ <span class="tk-num">500,000,000</span>
 <section>
   <div class="wrap">
     <div class="runcard">
-      <p class="kicker">RUN IT</p>
+      <p class="kicker">Run It</p>
       <h2>Break associativity yourself</h2>
-      <p>The lab's float notebook reproduces the 2.0 + 0.25 + 0.25 trap at full
-      precision and times <code>__sinf</code> against <code>sinf</code>.</p>
+      <p>The lab's float notebook reproduces the vanishing-smalls trap at full
+      float32 precision and times <code>__sinf</code> against <code>sinf</code>.</p>
       <a class="btn" href="../lab.html">Open the Lab →</a>
     </div>
   </div>
@@ -341,11 +415,11 @@ document.querySelectorAll('.check-btn').forEach(function(b){
         cliff.setAttribute('opacity', 1);
         l1.textContent = '2.0   = 1.00₂ × 2¹   (register: 1 | 0 | 0)';
         m1.textContent = '0'; m2.textContent = '0';
-        l2.textContent = t > 0.3 ? '0.25  = 0.01₂ × 2¹   (aligned down two binades)' : '';
+        l2.textContent = t > 0.3 ? '0.25  = 0.001₂ × 2¹   (right-shifted three positions)' : '';
         m3.textContent = t > 0.5 ? '1' : '';
-        l3.textContent = t > 0.6 ? 'exact sum = 1.001₂ × 2¹ — but the register ends at the dashed edge' : '';
+        l3.textContent = t > 0.6 ? 'exact sum = 1.001₂ × 2¹ — the register ends at the dashed edge' : '';
         if (t > 0.8){
-          res.textContent = 'the third bit falls off → rounds back to 1.00₂ × 2¹ = 2.0';
+          res.textContent = 'dead-even tie → round-to-even → 1.00₂ × 2¹ = 2.0 — the small operand disappears';
           m3.textContent = '';
         } else res.textContent = '';
       } },
@@ -372,14 +446,66 @@ document.querySelectorAll('.check-btn').forEach(function(b){
         l1.textContent = '2.0 = 1.00₂ × 2¹   ·   0.5 = 0.01₂ × 2¹ (aligned)';
         l2.textContent = t > 0.35 ? '1.00₂ + 0.01₂ = 1.01₂ × 2¹' : '';
         m1.textContent = t > 0.35 ? '1' : '0';
-        m2.textContent = t > 0.55 ? '0' : '0';
+        m2.textContent = '0';
         m3.textContent = '';
         l3.textContent = t > 0.6 ? '1.01₂ fits — three positions, three bits, nothing lost' : '';
-        res.textContent = t >= 0.8 ? 'tree sum = 2.5 — the CPU\u2019s own answer, on a 5-bit machine' : '';
+        res.textContent = t >= 0.8 ? 'tree sum = 2.5 — the exact answer, on a 5-bit machine' : '';
       } }
   ];
 
   GPUScrubber.create(document.getElementById('bitScrub'), steps, { loop:true, autoplay:true, label:'Five-bit adder' });
+})();
+
+/* ---- Fig. 5: ULP-per-binade dot rows (spacing doubles per row) ---- */
+(function(){
+  var NS = 'http://www.w3.org/2000/svg';
+  var rows = [
+    { id: 'ulpRow1', y: 64,  spacing: 24, n: 18 },
+    { id: 'ulpRow2', y: 124, spacing: 48, n: 10 },
+    { id: 'ulpRow3', y: 184, spacing: 96, n: 5 }
+  ];
+  rows.forEach(function(row){
+    var g = document.getElementById(row.id);
+    if (!g) return;
+    var line = document.createElementNS(NS, 'line');
+    line.setAttribute('x1', 90); line.setAttribute('x2', 560);
+    line.setAttribute('y1', row.y); line.setAttribute('y2', row.y);
+    line.setAttribute('stroke', 'var(--ink-3)'); line.setAttribute('stroke-width', 1.5);
+    g.appendChild(line);
+    var lastX = 0;
+    for (var i = 0; i < row.n; i++){
+      var x = 90 + i * row.spacing;
+      lastX = x;
+      var c = document.createElementNS(NS, 'circle');
+      c.setAttribute('cx', x); c.setAttribute('cy', row.y); c.setAttribute('r', 4);
+      c.setAttribute('fill', 'var(--teal)');
+      g.appendChild(c);
+    }
+    var dots = document.createElementNS(NS, 'text');
+    dots.setAttribute('x', lastX + row.spacing * 0.6); dots.setAttribute('y', row.y + 4);
+    dots.setAttribute('class', 'd-num');
+    dots.textContent = '⋯';
+    g.appendChild(dots);
+    /* ULP bracket under the first gap */
+    var x2 = 90 + row.spacing;
+    var br = document.createElementNS(NS, 'line');
+    br.setAttribute('x1', 90); br.setAttribute('x2', x2);
+    br.setAttribute('y1', row.y + 16); br.setAttribute('y2', row.y + 16);
+    br.setAttribute('stroke', 'var(--ink-3)');
+    g.appendChild(br);
+    [90, x2].forEach(function(bx){
+      var t = document.createElementNS(NS, 'line');
+      t.setAttribute('x1', bx); t.setAttribute('x2', bx);
+      t.setAttribute('y1', row.y + 11); t.setAttribute('y2', row.y + 21);
+      t.setAttribute('stroke', 'var(--ink-3)');
+      g.appendChild(t);
+    });
+    var lbl = document.createElementNS(NS, 'text');
+    lbl.setAttribute('x', (90 + x2) / 2); lbl.setAttribute('y', row.y + 30);
+    lbl.setAttribute('text-anchor', 'middle'); lbl.setAttribute('class', 'd-lbl-sm');
+    lbl.textContent = '1 ULP';
+    g.appendChild(lbl);
+  });
 })();
 </script>
 </body>

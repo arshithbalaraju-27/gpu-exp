@@ -1,3 +1,12 @@
+/**
+ * tests/two-d-software.test.js — grid math, chapter content, and the
+ * DOM-free software model.
+ *
+ * History: v0 `software.html` was retired by v2 (the launch/grid story is
+ * now acts/02-launch.html, driven by assets/diagrams.js). The four page
+ * sentinels that read it were removed; the audited phrase checks moved to
+ * the content module itself.
+ */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -124,32 +133,10 @@ test('deterministic reverse challenge solves C[42] through block 5 then thread 2
   assert.equal(game.phase, 'done');
 });
 
-const html = readFileSync(new URL('../software.html', import.meta.url), 'utf8');
-
-test('software.html preserves every stable section ID and declares its copy roles', () => {
-  for (const id of ['anatomy', 'pipeline', 'qualifiers', 'grid', 'spmd', 'sequence']) {
-    assert.match(html, new RegExp(`id=["']${id}["']`), `#${id}`);
-    assert.match(html, new RegExp(`data-td-copy=["']${id}["']`), `#${id} copy role`);
-  }
-  assert.match(html, /id=["']software-hero["']/);
-  assert.match(html, /data-td-copy=["']hero["']/);
-});
-
-test('software.html uses the shared foundation and page module without inline JavaScript', () => {
-  assert.ok(html.includes('assets/two-d/styles.css'));
-  assert.ok(html.includes('assets/two-d/software.css'));
-  assert.ok(html.includes('src="./engine/two-d/software-page.js"'));
-  assert.ok(html.includes('data-td="grid-configurator"'));
-  assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)/);
-});
-
-test('software.html does not duplicate engine narrative in the static shell', () => {
-  assert.ok(!html.includes('CUDA is <strong>ANSI C plus'));
-  assert.ok(!html.includes('Threads live in a <strong>two-level hierarchy</strong>'));
-  assert.ok(!html.includes('Strip away the details and classic CUDA host code'));
-});
-
-test('software.html contains none of the audited stale phrases', () => {
+test('software content: audited stale phrases are absent and corrections are sourced', () => {
+  assert.ok(EXTRA[18].includes('running example is matrix multiplication'));
+  assert.ok(EXTRA[95].includes('threadIdx.x</code> and <code>threadIdx.y'));
+  assert.ok(EXTRA[98].includes('pinned (page-locked) host memory'));
   for (const banned of [
     'legal C program',
     'Control jumps to the device',
@@ -157,11 +144,8 @@ test('software.html contains none of the audited stale phrases', () => {
     'generates all of the threadIdx values',
     "can be compiled to any GPU's real instruction set",
   ]) {
-    assert.ok(!html.includes(banned), banned);
+    assert.ok(!EXTRA.join('\n').includes(banned), banned);
   }
-  assert.ok(EXTRA[18].includes('running example is matrix multiplication'));
-  assert.ok(EXTRA[95].includes('threadIdx.x</code> and <code>threadIdx.y'));
-  assert.ok(EXTRA[98].includes('pinned (page-locked) host memory'));
 });
 
 const expectedSectionRoles = {

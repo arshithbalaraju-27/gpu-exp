@@ -14,8 +14,8 @@
 <!-- ============ HOOK ============ -->
 <section>
   <div class="wrap">
-    <span class="kicker">Act 03 · Chapter 4</span>
-    <h1>The Machine Room</h1>
+    <span class="kicker">Act 03 · The Machine Room · PMPP Ch. 4 + §6.1</span>
+    <h1>The Machine Room: from blocks to warps</h1>
     <p class="lede">You launched 1,024 threads. Where are they actually standing? Down one level,
     thread blocks become tenants of streaming multiprocessors (SMs), threads roll up into warps
     of 32, and the hardware quietly
@@ -28,18 +28,32 @@
   <div class="wrap">
     <span class="kicker">The Trade</span>
     <h2>What the machine promises — and what it charges</h2>
-    <p>The machine gives with one hand and takes with the other. A warp is a
-    <em>fixed instruction group</em> — all 32 lanes execute the same instruction together, and
-    blocks cannot synchronize with each other mid-kernel; there is no grid-wide barrier while
-    the kernel runs. The hardware's answer is abundance: each SM hosts <em>many blocks at
-    once</em> while resources allow, each block splits into <em>warps of 32</em> that run in
-    SIMT lockstep, and
-    zero-overhead warp scheduling swaps a stalled warp for a ready one in the same breath.
-    The bill comes as padding and patience — 48 threads still launch two warps and strand
-    16 idle slots, and the one barrier we're handed, <code>__syncthreads()</code>, stops at
-    the block's edge, a limit that quietly shapes whole kernel designs. The payoff for
-    accepting all of it is transparency: blocks run in <em>any order, on any SM</em>, so the
-    same kernel scales from a cheap GPU to a high-end one without changing a line of code.</p>
+    <div class="ledger">
+      <div class="ledger-row">
+        <span class="ltag ltag-coral">Constraint</span>
+        <p class="ledger-text">Global loads and other long-latency operations would leave execution
+        units idle if the SM had only one thread stream to issue. Barriers also require every thread
+        in the cooperating group to reside together.</p>
+      </div>
+      <div class="ledger-row">
+        <span class="ltag ltag-blue">Design</span>
+        <p class="ledger-text">The runtime assigns whole blocks to SMs, subject to resource limits.
+        On the book’s G80/GT200, each resident block is partitioned into 32-thread <strong>warps</strong>,
+        the unit of scheduling. SIMT amortizes instruction fetch and processing across those threads.</p>
+      </div>
+      <div class="ledger-row">
+        <span class="ltag ltag-gold">Tax</span>
+        <p class="ledger-text">A partial final warp wastes lane positions: 48 threads occupy two warps.
+        The block barrier also ends at the block boundary; in the book’s model, separate blocks cannot
+        establish a mid-kernel grid-wide synchronization point.</p>
+      </div>
+      <div class="ledger-row">
+        <span class="ltag ltag-teal">Trick</span>
+        <p class="ledger-text">Keep many resident warps available. When one waits, the scheduler
+        selects another ready warp with zero-overhead thread scheduling. Independent blocks can run
+        in any order, so the same grid scales across GPUs — <strong>transparent scalability</strong>.</p>
+      </div>
+    </div>
   </div>
 </section>
 
@@ -47,10 +61,14 @@
 <section class="sec-3">
   <div class="wrap">
     <span class="kicker">The Poke</span>
-    <h2>Eight cycles inside one SM</h2>
-    <p>Warp A issues a global load — then must wait for DRAM. Instead of idling the whole SM,
-    the warp scheduler switches to warp B, which computes. When A's data finally arrives, A
-    resumes as if nothing happened. That is <strong>latency hiding</strong>.</p>
+    <h2>Eight scheduling slots inside one SM</h2>
+    <p>Warp A issues a global load, then cannot issue its dependent instruction until the data
+    arrives. The scheduler leaves A resident but stops selecting it; warp B issues useful work in
+    the meantime. When A becomes ready, it can be selected again. That is <strong>latency hiding</strong>:
+    the wait still exists, but other work occupies the execution resources.</p>
+    <p class="margin-note">The ruler is deliberately compressed into eight schematic slots. It is
+    <strong>not</strong> claiming that DRAM returns in six cycles — PMPP describes global-memory
+    waits in the hundreds of cycles.</p>
 
     <figure class="fig">
       <svg id="pokeSvg" class="diag" viewBox="0 0 720 320" width="100%" role="img"
@@ -92,7 +110,7 @@
         <!-- cycle ruler -->
         <line x1="116" y1="248" x2="686" y2="248" stroke="var(--line-2)" stroke-width="1"/>
         <g id="ticks"></g>
-        <text class="d-lbl-sm" x="686" y="266" text-anchor="end">cycles →</text>
+        <text class="d-lbl-sm" x="686" y="266" text-anchor="end">schematic scheduling slots →</text>
 
         <!-- callouts (pink = annotation) -->
         <g id="c0" opacity="0">
@@ -105,7 +123,7 @@
         </g>
         <g id="c2" opacity="0">
           <rect class="d-note" x="128" y="24" width="320" height="26" rx="8"/>
-          <text class="d-lbl" x="140" y="42">switch to warp B — zero overhead</text>
+          <text class="d-lbl" x="140" y="42">select warp B — no idle switch penalty</text>
         </g>
         <g id="c3" opacity="0">
           <rect class="d-note" x="128" y="24" width="250" height="26" rx="8"/>
@@ -129,7 +147,7 @@
     <div class="figrow">
       <figure class="fig">
         <svg class="diag" viewBox="0 0 640 300" width="100%" role="img"
-             aria-label="The runtime assigns blocks to SMs in any order; a 48-thread block becomes two warps plus 16 empty slots.">
+             aria-label="The runtime assigns blocks A through E to three SMs in an order chosen from available resources.">
           <!-- runtime distributor -->
           <rect class="d-ctl" x="16" y="112" width="96" height="56" rx="10"/>
           <text class="d-lbl" x="64" y="136" text-anchor="middle">runtime</text>
@@ -156,10 +174,10 @@
           <text class="d-lbl-sm" x="368" y="241">block D</text>
           <text class="d-lbl-sm" x="452" y="241">block E</text>
           <!-- assignment arrows, deliberately crossed = "any order" -->
-          <path class="flow" data-dur="1.6" d="M112 134 C 150 134, 160 60, 196 58" stroke="var(--teal)"/>
-          <path class="flow" data-dur="1.9" d="M112 142 C 160 142, 150 160, 196 154" stroke="var(--teal)"/>
-          <path class="flow flow-rev" data-dur="2.1" d="M112 150 C 170 150, 150 244, 196 240" stroke="var(--teal)"/>
-          <path class="flow" data-dur="1.8" d="M112 158 C 155 158, 165 240, 196 244" stroke="var(--teal)"/>
+          <path d="M112 134 C 150 134, 160 60, 196 58" fill="none" stroke="var(--blue)" stroke-width="1.5" stroke-dasharray="5 4"/>
+          <path d="M112 142 C 160 142, 150 160, 196 154" fill="none" stroke="var(--blue)" stroke-width="1.5" stroke-dasharray="5 4"/>
+          <path d="M112 150 C 170 150, 150 244, 196 240" fill="none" stroke="var(--blue)" stroke-width="1.5" stroke-dasharray="5 4"/>
+          <path d="M112 158 C 155 158, 165 240, 196 244" fill="none" stroke="var(--blue)" stroke-width="1.5" stroke-dasharray="5 4"/>
           <text class="d-lbl-sm" x="130" y="302">any order — same code, any GPU</text>
         </svg>
         <figcaption>Fig. 2 — Transparent scalability: the runtime distributes blocks to SMs
@@ -167,13 +185,33 @@
       </figure>
 
       <aside class="margin-note">
-        <p><strong>48 threads is a block of two warps and a gap.</strong> The hardware doesn't run
-        threads individually — it runs warps of 32. Padding a block to 64 would cost nothing extra;
-        48 pays for 64 slots anyway.</p>
-        <p style="margin-top:10px">Warp = <em>execution unit</em>. All 32 lanes execute in SIMT
-        lockstep: one instruction, 32 values.</p>
+        <p><strong>A block is assigned as one unit.</strong> That co-residency keeps its threads in
+        close enough time proximity for <code>__syncthreads()</code>. Once resident on a G80/GT200
+        SM, the block is subdivided into warps of consecutive linear thread IDs.</p>
+        <p style="margin-top:10px">Warp = <em>scheduling unit</em>, not a CUDA grid dimension and
+        not an independent block. An instruction issued for the warp has up to 32 active thread
+        values; divergent paths are Act 06’s subject.</p>
       </aside>
     </div>
+
+    <figure class="fig" style="margin-top:24px">
+      <svg id="warpSvg" class="diag" viewBox="0 0 900 250" width="100%" role="img"
+           aria-label="A 48-thread block creates warp zero with 32 real threads and warp one with 16 real threads followed by 16 padded lane positions.">
+        <text class="d-lbl" x="22" y="28">48 real threads → 2 warps → 64 lane positions</text>
+        <rect class="d-ctl" x="144" y="48" width="710" height="48" rx="10" opacity=".45"/>
+        <rect class="d-ctl" x="144" y="118" width="710" height="48" rx="10" opacity=".45"/>
+        <text class="d-lbl-sm" x="136" y="76" text-anchor="end">warp 0 · t0–t31</text>
+        <text class="d-lbl-sm" x="136" y="146" text-anchor="end">warp 1 · t32–t47 + pad</text>
+        <g id="warp-cells"></g>
+        <rect class="d-note" x="505" y="182" width="349" height="42" rx="8"/>
+        <text class="d-lbl-sm" x="680" y="199" text-anchor="middle">coral = 16 padded positions in the last warp</text>
+        <text class="d-lbl-sm" x="680" y="216" text-anchor="middle">padding is a scheduling-lane cost, not 16 extra CUDA threads</text>
+        <text class="d-num" x="22" y="232">ceil(48 / 32) = 2 warps; only the final warp is padded</text>
+      </svg>
+      <figcaption>Fig. 3 — Warp packing (PMPP §6.1). Thread IDs are linearized before every 32-ID
+      group becomes a warp. Padding fills the final warp’s lane positions; it does not add real work
+      or justify launching extra threads.</figcaption>
+    </figure>
 
     <!-- SM INTERIOR: what a "CUDA core" actually is (book: Ch 1 §1.2, Ch 4 §4.5/Fig 4.10, Ch 5 §5.4, Ch 6 §6.3) -->
     <div class="figrow" style="margin-top:24px">
@@ -217,10 +255,10 @@
           <text class="d-lbl-sm" x="276" y="209" text-anchor="middle">multiply unit</text>
 
           <!-- register file + shared memory -->
-          <rect class="d-ctl" x="390" y="162" width="102" height="32" rx="8"/>
+          <rect class="d-reg" x="390" y="162" width="102" height="32" rx="8"/>
           <text class="d-lbl-sm" x="441" y="176" text-anchor="middle">register file</text>
           <text class="d-lbl-sm" x="441" y="189" text-anchor="middle">8,192 entries</text>
-          <rect class="d-ctl" x="390" y="200" width="102" height="32" rx="8"/>
+          <rect class="d-box" x="390" y="200" width="102" height="32" rx="8"/>
           <text class="d-lbl-sm" x="441" y="214" text-anchor="middle">shared memory</text>
           <text class="d-lbl-sm" x="441" y="227" text-anchor="middle">16 kB</text>
 
@@ -242,9 +280,10 @@
         multiply unit — that's the entire “core.” Around them sit two special function units
         (SFUs) for square roots and transcendentals, an 8,192-entry register file, and 16 kB of
         shared memory (Ch 5, §5.4).</p>
-        <p style="margin-top:10px">Note the imbalance from the ruler above: <strong>24 resident
-        warps, 8 SPs.</strong> Only one warp's instruction reaches the SPs at a time — the rest
-        are waiting turns.</p>
+        <p style="margin-top:10px">On G80, <strong>three 256-thread blocks = 24 resident warps</strong>,
+        while the SM has 8 SPs. Warps are resident so they can be selected when ready; residency
+        does not mean 24 warp instructions all execute at once. The book uses the surplus of ready
+        warps to cover long-latency waits.</p>
       </aside>
     </div>
 
@@ -282,8 +321,9 @@
           <p class="d-lbl-sm" style="font-size:12px">Hover the highlighted line ↔ the barrier ring.</p>
         </div>
       </div>
-      <figcaption>Fig. 3 — <code>__syncthreads()</code> is a barrier <em>within one block</em>.
-      Walls between blocks are absolute: no cross-block synchronization exists mid-kernel.</figcaption>
+      <figcaption>Fig. 5 — <code>__syncthreads()</code> is a barrier <em>within one block</em>.
+      In the book’s execution model, independent blocks have no mid-kernel grid barrier; a kernel
+      boundary is the safe grid-wide synchronization point.</figcaption>
     </figure>
   </div>
 </section>
@@ -295,20 +335,23 @@
     <h2>The caps and the counting rule</h2>
     <div class="figrow">
       <div>
-        <h3>Block size limits</h3>
-        <p><strong class="tk-num">512</strong> threads per block on early architectures,
-        <strong class="tk-num">1024</strong> on modern ones. The book's teaching examples use the
-        early figures.</p>
-        <h3>SM capacity</h3>
-        <p>Each SM takes at most <strong class="tk-num">8</strong> resident blocks and roughly
-        <strong class="tk-num">768–1024</strong> threads in the book's examples — alongside limits
-        on registers and shared memory. Fewer, fatter blocks mean fewer tenants per SM.</p>
-        <p>The book's G80 numbers are concrete: an <strong class="tk-num">8,192</strong>-entry
-        register file and <strong class="tk-num">16 kB</strong> of shared memory per SM (Ch 5,
-        §5.4). Fill all 768 thread slots and each thread gets 8192/768 ≈ <strong class="tk-num">10</strong>
-        registers; every block's shared-memory footprint is subtracted from the same 16 kB pot.
-        The runtime partitions these resources among blocks <em>dynamically</em>, at block
-        granularity (Ch 6, §6.3).</p>
+        <h3>Book-era block and SM caps</h3>
+        <p>PMPP’s G80/GT200 teaching model allows at most <strong class="tk-num">512</strong> threads
+        per block. Each SM has at most <strong class="tk-num">8</strong> resident blocks. The thread
+        cap is <strong class="tk-num">768</strong> on G80 and <strong class="tk-num">1,024</strong>
+        on GT200 — and block, thread, register, and shared-memory limits apply together. A 32×32
+        block therefore exceeds this book-era block cap even though it fits some later devices.</p>
+        <p>The G80’s <strong class="tk-num">8,192</strong>-entry register file permits only
+        <strong class="tk-num">⌊8192/768⌋ = 10</strong> registers per thread at full 768-thread
+        residency. Resources are reclaimed at block granularity, so exceeding a budget can remove
+        an entire block’s worth of ready warps; the device’s actual limits are implementation-specific.</p>
+        <h3>How many warps hide a wait?</h3>
+        <p>In the book’s simplified G80 latency model, a <strong class="tk-num">200-cycle</strong>
+        load with four independent instructions before its use needs about
+        <strong class="tk-num">14</strong> available warps for full latency tolerance. Scheduling
+        eight independent instructions instead gives more slack and lowers the estimate to
+        <strong class="tk-num">7</strong> warps (§6.3). More instructions per thread can sometimes
+        beat more residency — occupancy is a means, not the goal.</p>
       </div>
       <div>
         <h3>Linearization: x → y → z</h3>
@@ -318,8 +361,10 @@
 tid = threadIdx.x
     + threadIdx.y * blockDim.x
     + threadIdx.z * blockDim.x * blockDim.y</code></pre>
-        <p>A 2D block whose <em>width</em> isn't a multiple of 32 slices warps across rows —
-        padding hides in the x direction first.</p>
+        <p>A warp can cross a logical row boundary: an 8×8 block’s first warp contains four whole
+        rows in x-fastest order. Row width alone does not determine padding — only a final partial
+        32-thread group is padded. An 8×8 block has two full warps; a 16×3 block has 48 real threads,
+        two warps, and 16 padded positions.</p>
       </div>
     </div>
   </div>
@@ -337,18 +382,21 @@ tid = threadIdx.x
         <pre><code><span class="tk-kw">if</span> (threadIdx.x % <span class="tk-num">2</span> == <span class="tk-num">0</span>) {
   <span class="tk-hl">__syncthreads()</span>; <span class="tk-cm">// half the block</span>
 }                    <span class="tk-cm">// never arrives</span></code></pre>
-        <p>Threads that skip the <code>if</code> wait on the other side of the barrier — the ones
-        inside it wait for them. Deadlock, or silent misexecution.</p>
-        <p>The same trap in disguise: assuming any kind of <strong>grid-wide sync</strong> exists.
-        It doesn't — blocks cannot wait on each other, period.</p>
+        <p>For a block where both outcomes occur, the entrants arrive at this barrier and wait; the
+        others bypass it and can never complete that same barrier. The entrants can wait forever.</p>
+        <p>The same trap in disguise: assuming ordinary blocks can perform a <strong>grid-wide
+        barrier</strong> inside this kernel. They cannot; independent block scheduling does not
+        guarantee that all blocks are even resident at once.</p>
       </div>
       <div class="fix">
         <span class="pair-tag">Fix</span>
         <p><strong>Block-local, uniform.</strong> Every thread in the block executes
         <code>__syncthreads()</code> unconditionally:</p>
-        <pre><code><span class="tk-hl">__syncthreads()</span>; <span class="tk-cm">// outside any if</span></code></pre>
-        <p>If you need data shared between blocks, the only mid-kernel answer is a redesign —
-        split into two kernel launches, and let the boundary between them do the global sync.</p>
+        <pre><code><span class="tk-hl">__syncthreads()</span>; <span class="tk-cm">// every thread reaches this same barrier</span></code></pre>
+        <p>Keeping it unconditional is the safe default. The book also permits a conditional barrier
+        when the condition is block-uniform, so <em>all</em> threads in that block reach the same call
+        (or none does). If you need every block’s result before a next phase, split the work into two
+        launches and let the kernel boundary synchronize the grid.</p>
       </div>
     </div>
   </div>
@@ -363,9 +411,8 @@ tid = threadIdx.x
       <p><strong>Q1.</strong> A block has 96 threads. How many warps? And with 97 threads?</p>
       <button class="check-btn" type="button">Reveal</button>
       <div class="check-ans">
-        <p><strong>96 → 3 warps</strong> (3 × 32, perfectly packed). <strong>97 → 4 warps, with
-        31 idle slots.</strong> The 97th thread drags a whole new warp into existence and 31 of
-        its 32 lanes do nothing, every step, for the life of the kernel.</p>
+        <p><strong>96 → 3 full warps.</strong> <strong>97 → 4 warps.</strong> Thread 96 is the only
+        real thread in warp 3; its other 31 lane positions are padded whenever that warp issues.</p>
       </div>
     </div>
     <div class="check">
@@ -373,10 +420,10 @@ tid = threadIdx.x
       memory?</p>
       <button class="check-btn" type="button">Reveal</button>
       <div class="check-ans">
-        <p><strong>Nothing.</strong> Shared memory is block-private, and there is no mechanism —
-        barrier, flag, or lock — for two blocks to synchronize while the kernel runs. That isolation
-        is the price of transparent scalability: it's precisely <em>why</em> blocks can run in any
-        order on any SM.</p>
+        <p><strong>Nothing.</strong> Each block has its own shared-memory allocation. In PMPP’s
+        model, independent blocks also have no safe mid-kernel grid barrier: the scheduling order and
+        co-residency needed for one are not guaranteed. That independence is exactly what permits
+        transparent scalability; a kernel boundary provides grid-wide ordering.</p>
       </div>
     </div>
   </div>
@@ -402,11 +449,33 @@ tid = threadIdx.x
         data-next="acts/04-ladder.html|04 · The Ladder"></script>
 <script>
 /* ---------- checkpoints ---------- */
-document.querySelectorAll('.check-btn').forEach(function(b){
-  b.addEventListener('click', function(){ b.closest('.check').classList.toggle('open'); });
+document.querySelectorAll('.check').forEach(function(card,i){
+  var b=card.querySelector('.check-btn'),a=card.querySelector('.check-ans');
+  if(!b||!a){return;}
+  a.id='act03-check-'+i;
+  b.setAttribute('aria-controls',a.id);
+  function reveal(open){card.classList.toggle('open',open);b.setAttribute('aria-expanded',String(open));a.setAttribute('aria-hidden',String(!open));}
+  b.addEventListener('click',function(){reveal(!card.classList.contains('open'));});
+  reveal(false);
 });
 
-/* ---------- code ↔ diagram binding (Fig. 3) ---------- */
+/* ---------- warp packing (Fig. 3): 48 real threads + 16 pad positions ---------- */
+(function(){
+  var NS='http://www.w3.org/2000/svg';
+  var g=document.getElementById('warp-cells');
+  if(!g){ return; }
+  for(var k=0;k<64;k++){
+    var r=document.createElementNS(NS,'rect');
+    r.setAttribute('x',152+(k%32)*22);
+    r.setAttribute('y',58+Math.floor(k/32)*70);
+    r.setAttribute('width',18); r.setAttribute('height',28); r.setAttribute('rx',4);
+    r.setAttribute('class',k<48?'d-reg':'d-stall');
+    if(k<48){ r.setAttribute('data-tid',k); }
+    g.appendChild(r);
+  }
+})();
+
+/* ---------- code ↔ diagram binding (Fig. 5) ---------- */
 var barrierSvg = document.getElementById('barrierSvg');
 var barrierCode = document.getElementById('barrierCode');
 if (window.GPUFlow && barrierSvg && barrierCode) {
@@ -468,8 +537,8 @@ if (window.GPUFlow && barrierSvg && barrierCode) {
     el.bRun.setAttribute('width', Math.max(0, cx(bEnd) - cx(3)));
 
     // scheduler selection arrow
-    el.selA.setAttribute('opacity', (c < 3 || c > 6) ? 1 : 0);
-    el.selB.setAttribute('opacity', (c >= 3 && c <= 6) ? 1 : 0);
+    el.selA.setAttribute('opacity', (c < 3 || c >= 6) ? 1 : 0);
+    el.selB.setAttribute('opacity', (c >= 3 && c < 6) ? 1 : 0);
 
     // callouts
     el.c0.setAttribute('opacity', c < 2 ? 1 : 0);

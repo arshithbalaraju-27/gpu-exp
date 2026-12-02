@@ -11,9 +11,9 @@
      GPUStep       — tiny state machine for fetch→issue→execute→
                      writeback style cycles.
 
-   Scrubber step contract: at(t01, stepIndex, globalT) fires each
-   frame while the step is active — t01 is 0→1 WITHIN the step,
-   globalT across the whole timeline. `at` must draw absolutely
+   Scrubber step contract: at(t01, stepIndex, g01) fires each frame while
+   the step is active — t01 is 0→1 WITHIN the step, g01 is 0→1 across the
+   whole timeline (progress, never seconds). `at` must draw absolutely
    from t01 (never incrementally) so seeking backwards is free.
    ============================================================ */
 (function () {
@@ -44,7 +44,8 @@
 
   /* Start (or reconfigure) dash-pulse animation on every .flow path
      inside an SVG. Safe to call repeatedly on the same svg — returns
-     the same controller, updated.
+     the same controller, updated. Paths added to the svg later are
+     picked up on the next play/pause/speed change.
      GPUFlow.pulse('#mySvg', { speed: 1, paused: false })
        -> { play, pause, setSpeed, destroy } */
   function pulse(target, opts) {
@@ -59,12 +60,15 @@
       return existing;
     }
 
-    var paths = Array.prototype.slice.call(svg.querySelectorAll('.flow'));
-    var speed = opts.speed || 1;
+    var speed = opts.speed > 0 ? opts.speed : 1;
     var paused = opts.paused != null ? opts.paused : REDUCED;
 
+    function paths() {
+      return Array.prototype.slice.call(svg.querySelectorAll('.flow'));
+    }
+
     function paint() {
-      paths.forEach(function (p) {
+      paths().forEach(function (p) {
         p.style.setProperty('--flow-dur', (baseDur(p) / speed).toFixed(3) + 's');
         p.style.animationPlayState = paused ? 'paused' : 'running';
       });
@@ -76,7 +80,7 @@
       pause: function () { paused = true; paint(); },
       setSpeed: function (s) { speed = s > 0 ? s : speed; paint(); },
       destroy: function () {
-        paths.forEach(function (p) {
+        paths().forEach(function (p) {
           p.style.removeProperty('--flow-dur');
           p.style.removeProperty('animation-play-state');
         });
@@ -89,28 +93,61 @@
 
   /* --- Code ↔ diagram binding: hovering (or focusing) any [data-bind]
      element inside codeEl toggles .lit on matching [data-bind] elements
-     inside diagramEl — and vice versa. --- */
+     inside diagramEl — and vice versa.
+
+     bindCode returns an unbind() that removes every listener it added, so
+     a page that rebuilds its markup can re-bind without leaking handlers.
+     Repeated bindCode calls for the same pair are no-ops. --- */
+  var boundPairs = new WeakMap(); // from element -> WeakSet of bound partners
+
   function bindCode(diagramEl, codeEl) {
-    if (!diagramEl || !codeEl) { return; }
+    var noop = function () {};
+    if (!diagramEl || !codeEl) { return noop; }
+
+    var partners = boundPairs.get(diagramEl);
+    if (!partners) { partners = new WeakSet(); boundPairs.set(diagramEl, partners); }
+    if (partners.has(codeEl)) { return noop; }
+    partners.add(codeEl);
+
     function setLit(scope, id, on) {
-      var nodes = scope.querySelectorAll('[data-bind="' + id + '"]');
-      for (var i = 0; i < nodes.length; i++) { nodes[i].classList.toggle('lit', on); }
+      var nodes = scope.querySelectorAll('[data-bind]');
+      for (var i = 0; i < nodes.length; i++) {
+        if (nodes[i].getAttribute('data-bind') === id) {
+          nodes[i].classList.toggle('lit', on);
+        }
+      }
     }
     /* Wire one direction; called twice for bidirectionality. */
-    function watch(fromEl, toEl) {
+    function watch(fromEl, toEl, offs) {
       function handle(e, on) {
         var t = e.target && e.target.closest ? e.target.closest('[data-bind]') : null;
-        if (t) { setLit(toEl, t.getAttribute('data-bind'), on); }
+        if (!t) { return; }
+        // moving between children of the same token is not a "leave"
+        if (!on && e.relatedTarget && t.contains(e.relatedTarget)) { return; }
+        setLit(toEl, t.getAttribute('data-bind'), on);
       }
       ['mouseover', 'focusin'].forEach(function (t) {
-        fromEl.addEventListener(t, function (e) { handle(e, true); });
+        var fn = function (e) { handle(e, true); };
+        fromEl.addEventListener(t, fn);
+        offs.push([fromEl, t, fn]);
       });
       ['mouseout', 'focusout'].forEach(function (t) {
-        fromEl.addEventListener(t, function (e) { handle(e, false); });
+        var fn = function (e) { handle(e, false); };
+        fromEl.addEventListener(t, fn);
+        offs.push([fromEl, t, fn]);
       });
     }
-    watch(codeEl, diagramEl);
-    watch(diagramEl, codeEl);
+
+    var offs = [];
+    watch(codeEl, diagramEl, offs);
+    watch(diagramEl, codeEl, offs);
+
+    return function unbind() {
+      offs.forEach(function (entry) {
+        entry[0].removeEventListener(entry[1], entry[2]);
+      });
+      partners.delete(codeEl); // the map itself is weak — let GC reclaim it
+    };
   }
 
   window.GPUFlow = { pulse: pulse, bindCode: bindCode };
@@ -118,7 +155,7 @@
   /* ============================================================
      GPUScrubber
      ============================================================ */
-  var SPEEDS = [0.5, 1, 2, 4];
+  var SPEEDS = [0.25, 0.5, 1, 2, 4]; // contract: 0.25×–4× (docs/v2-architecture.md §2)
 
   var GLYPH = {
     play: '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 2l9 5-9 5z"/></svg>',
@@ -150,9 +187,9 @@
     /* --- state --- */
     var time = 0;            // seconds on the logical timeline
     var playing = false;     // reduced motion: start paused
-    var speedIdx = 1;        // 1×
+    var speedIdx = 2;        // 1× (SPEEDS[2])
     var raf = 0;
-    var lastTs = 0;
+    var lastTs = null;       // null until the first rAF timestamp arrives
     var activeIdx = -1;
     var destroyed = false;
 
@@ -170,7 +207,7 @@
       return b;
     }
     var btnPlay = mkBtn('scrub-btn', 'Play');
-    var btnBack = mkBtn('scrub-btn', 'Step back one phase');
+    var btnBack = mkBtn('scrub-btn', 'Back to the start of this phase');
     var btnFwd = mkBtn('scrub-btn', 'Step forward one phase');
     var btnSpeed = mkBtn('scrub-speed', 'Playback speed');
     btnBack.innerHTML = GLYPH.back;
@@ -218,6 +255,7 @@
       if (loc.i !== activeIdx) {
         activeIdx = loc.i;
         stepOut.textContent = steps[loc.i].label;
+        track.setAttribute('aria-valuetext', steps[loc.i].label || ('Phase ' + (loc.i + 1)));
       }
       if (steps[loc.i].at) { steps[loc.i].at(loc.t01, loc.i, g); }
     }
@@ -230,7 +268,9 @@
 
     function tick(ts) {
       if (!playing) { return; }
-      var dt = lastTs ? (ts - lastTs) / 1000 : 0;
+      /* rAF stalls while the tab is hidden; clamp so the first frame back
+         advances one frame instead of fast-forwarding the whole timeline. */
+      var dt = lastTs == null ? 0 : Math.min(0.1, (ts - lastTs) / 1000);
       lastTs = ts;
       time += dt * SPEEDS[speedIdx];
       if (time >= total) {
@@ -251,7 +291,7 @@
       if (playing || destroyed || total <= 0) { return; }
       if (time >= total) { time = 0; } // replay from the top at the end
       playing = true;
-      lastTs = 0;
+      lastTs = null;
       setPlayGlyph();
       raf = requestAnimationFrame(tick);
     }
@@ -265,11 +305,12 @@
     function toggle() { playing ? pause() : play(); }
 
     function seek(t01) { // seek by global 0→1 progress; re-renders active step
+      if (!isFinite(t01)) { return; } // ignore NaN/∞ instead of corrupting `time`
       time = clamp(t01, 0, 1) * total;
       render();
     }
 
-    function speed(v) { // no-arg cycles 0.5×→1×→2×→4×; a number sets that speed
+    function speed(v) { // no-arg cycles 0.25×→0.5×→1×→2×→4×; a number snaps to the nearest
       if (typeof v === 'number' && v > 0) {
         var best = 0;
         for (var i = 0; i < SPEEDS.length; i++) {
@@ -302,11 +343,12 @@
     var dragging = false;
     function seekFromEvent(e) {
       var r = track.getBoundingClientRect();
+      if (!r.width) { return; } // hidden / not laid out — never divide by zero
       seek((e.clientX - r.left) / r.width);
     }
     track.addEventListener('pointerdown', function (e) {
       dragging = true;
-      track.setPointerCapture(e.pointerId);
+      if (track.setPointerCapture) { track.setPointerCapture(e.pointerId); }
       seekFromEvent(e);
     });
     track.addEventListener('pointermove', function (e) { if (dragging) { seekFromEvent(e); } });
@@ -344,6 +386,7 @@
      ============================================================ */
   function machine(states, initial) {
     var order = Array.isArray(states) ? states.slice() : Object.keys(states || {});
+    if (!order.length) { throw new Error('GPUStep.machine: at least one state is required'); }
     var cur = initial != null ? initial : order[0];
     var handlers = {};
     return {

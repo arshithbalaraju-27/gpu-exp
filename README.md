@@ -8,8 +8,9 @@ Static multi-page site. No build step, no dependencies, fully offline.
 ## The idea
 
 **One kernel, nine lenses.** A ~20-line tiled matmul appears on the home page with every CUDA
-keyword blacked out. Each act of the course un-redacts its tokens; by the capstone you can read
-every line. Every act is structured as **The Trade**: Constraint (physical why) → Design
+keyword blacked out. Reading the acts un-redacts the tokens — the launch keywords in Act 02,
+`__syncthreads()` in Act 03, `__shared__` in Act 05 — until every line reads as plain CUDA.
+Every act is structured as **The Trade**: Constraint (physical why) → Design
 (hardware answer) → Tax (programmer cost) → Trick (CUDA payoff).
 
 ## The path
@@ -27,8 +28,43 @@ every line. Every act is structured as **The Trade**: Constraint (physical why) 
 | 09 · The Bit | `acts/09-bit.html` | 2.0 + 0.25 + 0.25 can equal 2.0 on a GPU. Both answers are right. |
 | 10 · The Replay | `acts/10-capstone.html` | The same problem climbing 186 → 863 GFLOPS, rung by rung. |
 
-Plus **`lab.html`** (six cumulative Colab notebooks + the local-run path) and **`atlas.html`**
-(searchable reference: vocabulary, tables, formulas).
+Around the ten acts sit three companions:
+
+| Page | Role |
+|------|------|
+| `map.html` — *The Machine* | One die, every layer: an interactive drill-down from the whole GPU to its CUDA cores — the silicon behind Act 03's machine room. |
+| `lab.html` — *The Lab* | Six cumulative Colab notebooks (first light → tiles → forks & rulers → the cliff → the replay) plus the local-run path. |
+| `atlas.html` — *The Atlas* | Searchable reference: vocabulary, the four tables worth pinning up, formula cards, and a thread's life from launch to retire. |
+
+## Where it comes from — the book
+
+Every act distills real chapters of *Programming Massively Parallel Processors*
+(Kirk & Hwu, 1st ed., Morgan Kaufmann 2010) — the site's act headers carry the citations
+(`PMPP Ch. N`). The full mapping:
+
+| Site page | Book chapters | What it distills |
+|-----------|---------------|------------------|
+| Home — the premise | Ch. 1 §1.1–1.2 | Why a second machine exists: GPUs as parallel computers; architecture of a modern GPU |
+| 01 · Two Machines | Ch. 1–2 | The CPU/GPU silicon-budget argument; heterogeneous computing; from GPGPU hacks to CUDA |
+| 02 · The Launch | Ch. 3 | Data parallelism, CUDA program structure, device memories & data transfer, kernel functions and threading |
+| 03 · The Machine Room | Ch. 4 | Thread organization (grid → block → warp), `blockIdx`/`threadIdx`, `__syncthreads()` and transparent scalability, scheduling & latency tolerance |
+| 04 · The Ladder | Ch. 5 §5.1–5.2, §5.4 | CUDA device memory types and their costs; memory as a limiting factor to parallelism |
+| 05 · The Tile | Ch. 5 §5.3 | The tiling strategy for reducing global memory traffic; boundary conditions and zero-padding |
+| 06 · The Fork | Ch. 6 §6.1 | More on thread execution: warp divergence, and the reduction kernel that fixes it |
+| 07 · The Ruler | Ch. 6 §6.2 | Global memory bandwidth: DRAM bursts and memory coalescing |
+| 08 · The Cliff | Ch. 6 §6.3–6.6 | Dynamic partitioning of SM resources (occupancy), data prefetching, instruction mix, thread granularity |
+| 09 · The Bit | Ch. 7 | IEEE 754 format, representable numbers, special bit patterns, arithmetic accuracy & rounding, algorithm considerations |
+| 10 · The Replay | Ch. 9 | Case study: molecular visualization — Direct Coulomb Summation climbing 186 → 259 → 291 GFLOPS, then multi-GPU (§9.6) to 863 |
+| `map.html` | Ch. 1 §1.2, Ch. 4 | The hardware view: device → SMs → lanes, the machine the acts keep referring to |
+| `lab.html` | Ch. 1–9 | The notebooks track the acts one stage behind |
+| `atlas.html` | Ch. 3–7 | Vocabulary (Ch. 3–7), tables (Ch. 5 & 7), formula cards and a thread's life (Ch. 3–6) |
+
+Deliberately out of scope: Ch. 8 (MRI reconstruction case study), Ch. 10 (parallel
+programming & computational thinking as methodology), Ch. 11 (OpenCL), Ch. 12 (future
+outlook). The site teaches the machine and the programming model, not the survey.
+
+Per-fact sourcing, with chapter-and-section evidence from the book text, lives in
+[`docs/v2-content-source.md`](docs/v2-content-source.md).
 
 ## Reading
 
@@ -40,7 +76,15 @@ python3 -m http.server 8123
 # → http://localhost:8123
 ```
 
-Progress (acts read, un-redacted kernel tokens, die map) is stored in `localStorage`.
+Everything works from `file://` too — the pages make zero network requests.
+
+Progress (acts read, un-redacted kernel tokens, the die map) and the light/dark theme are
+stored in `localStorage` (`gpux2-progress`, `gpux2-theme`).
+
+The repo also carries the v0 engine's regression suite (`npm test` → `node --test
+'tests/**/*.test.js'`, zero dependencies). It pins the deterministic sim engines under
+`engine/sim/` that the v0 pages used; the v2 site itself has no build step and no test
+dependency.
 
 ## Design system
 
@@ -60,6 +104,15 @@ transport shared by every animated figure), `GPUStep` (cycle state machines).
 
 ## Sources & grounding
 
-Concepts grounded in *Programming Massively Parallel Processors* (Kirk & Hwu) — used privately
-for accuracy; no book text is included. Content facts are distilled in
-`docs/v2-content-source.md`. The v0 site (dark three.js engine) remains on `main` for reference.
+Concepts grounded in *Programming Massively Parallel Processors* (Kirk & Hwu, 1st ed.) —
+used privately for accuracy; no book text is included. The owner's copy of the full text
+lives uncommitted at `cudabook-fulltext.txt` (gitignored — copyrighted, never committed).
+Content facts, with their book chapters and sections, are distilled in
+[`docs/v2-content-source.md`](docs/v2-content-source.md); the site's design contract is
+[`docs/v2-architecture.md`](docs/v2-architecture.md).
+
+Two legacy documents describe the v0 site (dark, three.js, WebGL engine): 
+[`docs/engine-api.md`](docs/engine-api.md) (the 3D engine API) and
+[`docs/2d-architecture.md`](docs/2d-architecture.md) (the v0 2D chapter spec). The v0 pages
+themselves remain reachable on the `main` branch; the `engine/` tree and its tests are kept
+in this branch for reference.

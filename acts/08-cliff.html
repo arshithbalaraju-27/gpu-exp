@@ -14,8 +14,8 @@
 <!-- ============ HOOK ============ -->
 <section class="sec-2">
   <div class="wrap">
-    <p class="kicker">ACT 08 · RESOURCES &amp; OCCUPANCY · PMPP CH. 6</p>
-    <h1>The Cliff</h1>
+    <p class="kicker">Act 08 · The Cliff · PMPP Ch. 6, §6.3</p>
+    <h1>The Cliff: registers and occupancy</h1>
     <p class="lede">You added ONE register per thread. Your kernel got a third
     slower. Nothing else changed.</p>
   </div>
@@ -24,26 +24,35 @@
 <!-- ============ THE TRADE ============ -->
 <section>
   <div class="wrap">
-    <p>An SM is a shared kitchen with a finite pantry: <strong>registers</strong>,
-    <strong>shared memory</strong>, and thread/block slots, all of it
-    <strong>partitioned dynamically</strong> among whichever blocks are resident
-    at any given moment. <strong>Occupancy</strong> — resident blocks × threads
-    per block — is how much work is standing in that kitchen, ready to keep the
-    machine busy while memory calls come back.</p>
+    <p class="kicker">The Trade</p>
+    <h2>The pantry drops in whole blocks</h2>
+    <p>An SM is a shared kitchen with a finite pantry, and the book lists the
+    shelves exactly: <strong>registers</strong>, <strong>shared memory</strong>,
+    <strong>thread-block slots</strong>, and <strong>thread slots</strong> — all
+    of it <strong>partitioned dynamically</strong> among whichever blocks are
+    resident at any given moment. On the G80, an SM owns an 8,192-register file
+    and hosts at most <strong>768 thread slots (24 warps) across at most 8
+    blocks</strong>; the GT200 raises the thread slots to 1,024.
+    <strong>Occupancy</strong> — resident blocks × threads per block — is how
+    much work is standing in that kitchen, ready to keep the machine busy while
+    memory calls come back.</p>
     <p>The pantry doesn't shrink gradually, though; it drops in whole blocks.
     One register past the line and a block no longer fits — <strong>3 resident
     blocks become 2, and parallelism falls 33%</strong> in a single step. The
-    way out is to do more with what you already hold: <strong>prefetch</strong>
-    into registers, <code>#pragma unroll</code>, and <strong>thread
-    coarsening</strong> (fewer threads, each computing several outputs —
-    the deep dive is three sections down) buy speed without buying registers.</p>
+    book's name for it is a <strong>performance cliff</strong>: "a slight
+    increase in resource usage can result in a dramatic reduction in
+    parallelism and performance achieved." The way out is to do more with what
+    you already hold: <strong>prefetch</strong> into registers,
+    <code>#pragma unroll</code>, and <strong>thread coarsening</strong> (fewer
+    threads, each computing several outputs — the deep dive is three sections
+    down) buy speed without buying registers.</p>
   </div>
 </section>
 
 <!-- ============ POKE: REGISTER PARTITION SCRUBBER ============ -->
 <section class="sec-2">
   <div class="wrap">
-    <p class="kicker">POKE IT</p>
+    <p class="kicker">Poke It</p>
     <h2>The register-file partition</h2>
     <p>An SM with <strong>8,192 registers</strong> runs 16×16 = 256-thread blocks.
     Press play. First with 10 registers per thread. Then add one.</p>
@@ -68,7 +77,7 @@
 
         <text class="d-lbl-sm" x="60" y="280">each slab = one resident block (256 threads) · hatched coral = registers that don't exist</text>
       </svg>
-      <figcaption>Fig. 1 — 10 regs/thread → 2,560 per block → 3 fit (7,680 ≤ 8,192). 11 regs/thread → 2,816 per block → 3 would need 8,448. The third block falls off — the book's “performance cliff”: slightly more resource usage, dramatically less parallelism.</figcaption>
+      <figcaption>Fig. 1 — 10 regs/thread → 2,560 per block → 3 fit (7,680 ≤ 8,192). 11 regs/thread → 2,816 per block → 3 would need 8,448. The third block falls off — the book's "performance cliff": slightly more resource usage, dramatically less parallelism.</figcaption>
     </figure>
   </div>
 </section>
@@ -76,7 +85,7 @@
 <!-- ============ FIGURES: PREFETCH / UNROLL / GRANULARITY ============ -->
 <section>
   <div class="wrap">
-    <p class="kicker">THREE LEVERS</p>
+    <p class="kicker">Three Levers</p>
     <h2>Buy speed without buying registers</h2>
 
     <div class="figrow">
@@ -92,7 +101,7 @@
           <text class="d-lbl-sm" x="10" y="182" fill="var(--teal)">the load hides INSIDE the</text>
           <text class="d-lbl-sm" x="10" y="196" fill="var(--teal)">compute — no exposed stall</text>
         </svg>
-        <figcaption>Fig. 2 — Prefetch: load the NEXT tile into registers while computing the CURRENT one from shared.</figcaption>
+        <figcaption>Fig. 2 — Prefetch: load the NEXT tile into registers while computing the CURRENT one from shared. The bill, per the book (§6.4): <strong>twice the shared memory and two extra registers</strong> per thread — a cliff-shaped cost for a latency-shaped gain.</figcaption>
       </figure>
 
       <figure class="fig">
@@ -134,7 +143,7 @@
 <!-- ============ DEEP DIVE: THREAD COARSENING ============ -->
 <section>
   <div class="wrap">
-    <p class="kicker">DEEP DIVE · PMPP CH. 6, §6.6</p>
+    <p class="kicker">Deep Dive · PMPP Ch. 6, §6.6</p>
     <h2>Thread coarsening: fewer threads, each doing more</h2>
 
     <p>The book's name for the third lever is <strong>thread
@@ -200,13 +209,24 @@
     horizontal blocks</strong> gave the best performance for a
     2048×2048 matmul. Tune granularity the way the book does: sweep it, and
     stop when the traffic savings stop outrunning the lost parallelism.</p>
+
+    <p>§6.7 closes with the receipts, and the fine print is the real lesson.
+    On the book's G80, the whole campaign — tiling, unrolling, prefetching,
+    granularity — took matrix multiplication from <strong>18 to 120
+    GFLOPS</strong>. Below 16×16 tiles, neither unrolling nor prefetch helps;
+    the memory system is still the limiter. At 16×16, completely unrolling the
+    loop buys <strong>more than 20%</strong>. Prefetch is "very beneficial"
+    for 1×1 tiling, helps little at 1×2 — and at 1×4 the prefetching kernel's
+    register bill <em>exceeds the SM's register file</em>: that combination's
+    bar in the book's chart is printed <strong>"Cannot run."</strong> Stack
+    techniques, and they interact by eating each other's resources.</p>
   </div>
 </section>
 
 <!-- ============ NUMBERS ============ -->
 <section class="sec-2">
   <div class="wrap">
-    <p class="kicker">NUMBERS</p>
+    <p class="kicker">Numbers</p>
     <h2>The full 10-vs-11 worked example</h2>
 <pre><code><span class="tk-cm">// SM: 8,192 registers · block: 16×16 = 256 threads</span>
 
@@ -217,16 +237,116 @@
 <span class="tk-num">+1 register</span>          →  256 × 11 = <span class="tk-num">2,816</span> regs/block
    8,192 ÷ 2,816 = 2.9  →  3 blocks = 3 × 2,816 = <span class="tk-num">8,448 &gt; 8,192</span> ✘
    resident threads: 512  →  <span class="tk-hl">−33% parallelism, one declaration later</span></code></pre>
+
+    <figure class="fig">
+      <svg id="stairSvg" class="diag" viewBox="0 0 720 320" width="100%" role="img" aria-label="Occupancy staircase: resident threads stay at 768 up to 10 registers, drop to 512 at 11 to 16, to 256 at 17 to 32, and to zero at 33; a dashed line marks the 768-thread slot ceiling">
+        <text class="d-lbl" x="80" y="30">resident threads vs registers/thread · 256-thread blocks · G80 SM</text>
+
+        <!-- thread-slot ceiling -->
+        <line x1="80" y1="68" x2="700" y2="68" stroke="var(--blue)" stroke-width="1.5" stroke-dasharray="5 4"/>
+        <text class="d-lbl-sm" x="90" y="60" fill="var(--blue)">thread-slot ceiling · 768 threads = 24 warps</text>
+        <text class="d-lbl-sm" x="700" y="60" text-anchor="end" fill="var(--pink)">below 10 regs, thread slots — not the file — are the limiter</text>
+
+        <g id="stairBars"></g>
+
+        <!-- drop boundaries -->
+        <line x1="133.5" y1="64" x2="133.5" y2="270" stroke="var(--coral)" stroke-width="1" stroke-dasharray="3 3"/>
+        <line x1="261.9" y1="64" x2="261.9" y2="270" stroke="var(--coral)" stroke-width="1" stroke-dasharray="3 3"/>
+        <line x1="604.3" y1="64" x2="604.3" y2="270" stroke="var(--coral)" stroke-width="1" stroke-dasharray="3 3"/>
+
+        <!-- baseline + y labels -->
+        <line x1="80" y1="270" x2="700" y2="270" stroke="var(--ink-3)" stroke-width="1.5"/>
+        <text class="d-num" x="72" y="72"  text-anchor="end">768</text>
+        <text class="d-num" x="72" y="139" text-anchor="end">512</text>
+        <text class="d-num" x="72" y="206" text-anchor="end">256</text>
+        <text class="d-num" x="72" y="273" text-anchor="end">0</text>
+
+        <!-- plateau labels -->
+        <text class="d-lbl-sm" x="697" y="80"  text-anchor="end">3 blocks × 256</text>
+        <text class="d-lbl-sm" x="697" y="147" text-anchor="end">2 blocks</text>
+        <text class="d-lbl-sm" x="697" y="214" text-anchor="end">1 block</text>
+        <text class="d-lbl-sm" x="697" y="262" text-anchor="end" fill="var(--coral)">33+ regs → no block fits</text>
+
+        <!-- drop labels -->
+        <text class="d-num" x="133.5" y="290" text-anchor="middle" fill="var(--coral)">10→11 regs · −33%</text>
+        <text class="d-num" x="261.9" y="290" text-anchor="middle" fill="var(--coral)">16→17 regs · −50%</text>
+        <text class="d-num" x="604.3" y="290" text-anchor="middle" fill="var(--coral)">32→33 regs · −100%</text>
+
+        <text class="d-lbl-sm" x="390" y="312" text-anchor="middle">registers per thread (8,192-register file · resident threads = ⌊8,192 ÷ (256 · regs)⌋ × 256, capped at 3 blocks)</text>
+      </svg>
+      <figcaption>Fig. 6 — The whole staircase, not just one step. Up to 10 registers per thread the register file isn't the limiter at all — the 768 thread-slot ceiling is (3 blocks × 256). From 11 to 16 registers only 2 blocks fit (512 threads); from 17 to 32, one block (256); at 33 the block no longer fits the file and the SM hosts nothing. Every cliff edge is a division: −33%, −50%, −100%.</figcaption>
+    </figure>
+
     <p>NVIDIA's <strong>Occupancy Calculator</strong> (in the CUDA toolkit) does
     this arithmetic for any combination of registers, shared memory, and block
     shape — check it before you guess.</p>
   </div>
 </section>
 
+<!-- ============ THE COUNTERWEIGHT ============ -->
+<section class="sec-2">
+  <div class="wrap">
+    <p class="kicker">The Counterweight · PMPP Ch. 6</p>
+    <h2>Why the cliff is sometimes the right trade</h2>
+    <p>So far the cliff reads as pure loss — but the book's very next
+    paragraph is a counter-example, and it's the reason "more occupancy" is
+    not a law. A warp that issues a global load stalls for hundreds of cycles;
+    whatever <strong>independent instructions</strong> sit between the load and
+    its use are cover. On the G80 each instruction takes four clock cycles, so
+    four independent instructions give a warp <strong>16 cycles of
+    slack</strong>. The SM stays fed by rotating warps through that slack:
+    enough resident warps, each covering a slice, and the stall never shows.</p>
+    <p>Now count (Fig.&nbsp;7). With 16-cycle slack per warp, bridging one
+    200-cycle stall takes 200 ÷ 16 ≈ <strong>13 warps</strong> (the book rounds
+    to 14 — 12.5 either way, half the machine). Spend the extra register to
+    restructure the code so <em>eight</em> independent instructions fit between
+    load and use — 32-cycle slack — and the same stall needs only
+    <strong>7 warps</strong>. The cliff took the SM from 24 resident warps to
+    16. Both situations still clear the bar. In the book's words, the per-thread
+    improvement "may be sufficient to overcome the loss of thread-level
+    parallelism" — the performance may actually <em>increase</em>. A programmer
+    typically needs to experiment with each alternative and choose the best
+    performing code.</p>
+
+    <figure class="fig">
+      <svg class="diag" viewBox="0 0 720 280" width="100%" role="img" aria-label="Two panels to scale: before, 13 warps each covering 16 cycles bridge the 200-cycle stall; after one extra register, 7 warps each covering 32 cycles bridge the same stall">
+        <!-- PANEL A -->
+        <text class="d-lbl" x="40" y="26">BEFORE — 16-cycle slack per warp</text>
+        <text class="d-lbl-sm" x="40" y="44">4 independent instructions between load and use</text>
+        <rect x="40" y="56" width="260" height="26" class="d-shelf" rx="3"/>
+        <text class="d-lbl-sm" x="170" y="73" text-anchor="middle">the stall — 200 cycles</text>
+        <text class="d-lbl-sm" x="40" y="112">cover from resident warps — 16 cycles each:</text>
+        <g id="latBricksA"></g>
+        <text class="d-num" x="50" y="158">warp 1 · 16 cy</text>
+        <line x1="40" y1="166" x2="300" y2="166" stroke="var(--ink-3)" stroke-width="1"/>
+        <text class="d-num" x="40" y="184">12½ warps of cover ≈ 13 needed to bridge one stall</text>
+        <text class="d-lbl-sm" x="40" y="206" fill="var(--pink)">the book prints 14 — 200 ÷ 16 = 12.5; call it thirteen</text>
+
+        <!-- PANEL B -->
+        <text class="d-lbl" x="400" y="26">AFTER — 32-cycle slack per warp</text>
+        <text class="d-lbl-sm" x="400" y="44">8 independent instructions — the extra register at work</text>
+        <rect x="400" y="56" width="260" height="26" class="d-shelf" rx="3"/>
+        <text class="d-lbl-sm" x="530" y="73" text-anchor="middle">the stall — 200 cycles</text>
+        <text class="d-lbl-sm" x="400" y="112">cover from resident warps — 32 cycles each:</text>
+        <g id="latBricksB"></g>
+        <text class="d-num" x="410" y="158">warp 1 · 32 cy</text>
+        <line x1="400" y1="166" x2="660" y2="166" stroke="var(--ink-3)" stroke-width="1"/>
+        <text class="d-num" x="400" y="184">6¼ warps of cover ≈ 7 needed</text>
+        <text class="d-lbl-sm" x="400" y="206" fill="var(--teal)">the cliff left 16 warps resident — comfortably enough</text>
+
+        <!-- shared verdict -->
+        <text class="d-num" x="40" y="242">either way the SM stays fed — one register bought twice the slack per warp and paid one block of occupancy</text>
+        <text class="d-lbl-sm" x="40" y="264" fill="var(--pink)">occupancy is cover for latency: the question is whether you have ENOUGH warps, not the MOST warps</text>
+      </svg>
+      <figcaption>Fig. 7 — The book's counter-example, to scale (1.3&nbsp;px per cycle). Left: with four independent instructions between load and use, each resident warp covers 16 cycles of the 200-cycle stall — the SM needs ≈13 warps in flight to keep the units fed. Right: one extra register buys a restructure to eight independent instructions — 32-cycle slack, only ≈7 warps needed. The cliff left 16 warps resident. Both clear the bar; the fall can be a feint.</figcaption>
+    </figure>
+  </div>
+</section>
+
 <!-- ============ TRAP / FIX ============ -->
 <section>
   <div class="wrap">
-    <p class="kicker">TRAP &amp; FIX</p>
+    <p class="kicker">Trap &amp; Fix</p>
     <div class="pair">
       <div class="trap">
         <span class="pair-tag">Trap</span>
@@ -250,7 +370,7 @@
 <!-- ============ CHECKPOINT ============ -->
 <section class="sec-2">
   <div class="wrap">
-    <p class="kicker">CHECKPOINT</p>
+    <p class="kicker">Checkpoint</p>
     <h2>Where's the cliff in your kernel?</h2>
 
     <div class="check">
@@ -297,7 +417,7 @@
 <section>
   <div class="wrap">
     <div class="runcard">
-      <p class="kicker">RUN IT</p>
+      <p class="kicker">Run It</p>
       <h2>Find your own cliff</h2>
       <p>The lab's occupancy notebook walks the register ladder on a live kernel —
       add one register at a time and watch for the drop.</p>
@@ -398,6 +518,54 @@ document.querySelectorAll('.check-btn').forEach(function(b){
 
   GPUScrubber.create(document.getElementById('cliffScrub'), steps, { loop:true, autoplay:true, label:'Register partition' });
   GPUFlow.pulse('#prefetchSvg');
+})();
+
+/* ---- Fig. 6: occupancy staircase bars (static) ---- */
+(function(){
+  var NS = 'http://www.w3.org/2000/svg';
+  var g = document.getElementById('stairBars');
+  if (!g) return;
+  var X0 = 80, BASE = 270, PLOT_H = 210, SLOT = 21.4, BW = 18, RMIN = 8, RMAX = 36;
+  function threads(r){
+    var blocks = Math.floor(8192 / (256 * r));
+    if (blocks > 3) blocks = 3;   /* 768 thread slots ÷ 256 threads = 3 blocks */
+    return blocks * 256;
+  }
+  for (var r = RMIN; r <= RMAX; r++){
+    var T = threads(r);
+    if (T === 0) continue;
+    var h = T / 800 * PLOT_H;
+    var rect = document.createElementNS(NS, 'rect');
+    rect.setAttribute('x', (X0 + (r - RMIN) * SLOT).toFixed(1));
+    rect.setAttribute('y', (BASE - h).toFixed(1));
+    rect.setAttribute('width', BW);
+    rect.setAttribute('height', h.toFixed(1));
+    rect.setAttribute('rx', 2);
+    rect.setAttribute('class', 'd-reg');
+    g.appendChild(rect);
+  }
+})();
+
+/* ---- Fig. 7: slack bricks, to scale (1.3 px per cycle) ---- */
+(function(){
+  var NS = 'http://www.w3.org/2000/svg';
+  function bricks(id, x0, wFull, nFull, wLast){
+    var g = document.getElementById(id);
+    if (!g) return;
+    var x = x0;
+    function add(w){
+      var r = document.createElementNS(NS, 'rect');
+      r.setAttribute('x', x.toFixed(1)); r.setAttribute('y', 120);
+      r.setAttribute('width', w.toFixed(1)); r.setAttribute('height', 20);
+      r.setAttribute('rx', 2); r.setAttribute('class', 'd-reg');
+      g.appendChild(r);
+      x += w;
+    }
+    for (var i = 0; i < nFull; i++) add(wFull);
+    if (wLast > 0) add(wLast);
+  }
+  bricks('latBricksA', 40, 20.8, 12, 10.4);   /* 12 × 16 cy + 8 cy = 200 */
+  bricks('latBricksB', 400, 41.6, 6, 10.4);   /* 6 × 32 cy + 8 cy = 200 */
 })();
 </script>
 </body>

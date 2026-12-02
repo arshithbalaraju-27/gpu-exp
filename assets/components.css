@@ -49,7 +49,9 @@
 .flow-rev { animation-direction: reverse; }
 
 /* Pause everything animated inside a scope (svg or container):
-   JS adds .paused — e.g. a scrubber pausing its diagram. */
+   a page that owns its own diagram can add .paused around it — e.g.
+   svg.classList.toggle('paused', stopped). GPUScrubber does not
+   mutate the diagram; it drives steps through the timeline instead. */
 .paused * { animation-play-state: paused !important; }
 
 /* ------------------------------------------------------------
@@ -67,7 +69,12 @@
    </defs>
    ------------------------------------------------------------ */
 .d-stall {
-  fill: url(#hatch);
+  /* Paint-server fallback: if a figure forgets the #hatch <pattern>
+     (acts/08-cliff.html does), the stall region still reads as coral
+     instead of vanishing. The second declaration wins where SVG paint
+     fallbacks are supported; the first is the safety net. */
+  fill: var(--coral-soft);
+  fill: url(#hatch) var(--coral-soft);
   stroke: var(--coral);
   stroke-width: 1;
 }
