@@ -337,6 +337,20 @@ test('scrubber: back/fwd jump to phase boundaries', () => {
   assert.equal(h.track.getAttribute('aria-valuenow'), '100');
 });
 
+test('scrubber: phase-boundary seeks never stick on float round-trip undershoot', () => {
+  // For these durations (bounds[2] = 4, total = 7.4), (bounds[2]/total)*total
+  // = 3.9999999999999996. Without boundary snapping, step-forward re-lands in
+  // the PREVIOUS phase locate() bucket and the Next button sticks forever.
+  const h = harness([{ label: 'a', dur: 1.6 }, { label: 'b', dur: 2.4 }, { label: 'c', dur: 1.8 }, { label: 'd', dur: 1.6 }]);
+  h.btnFwd.dispatch('click'); // phase b start (bounds[1] = 1.6)
+  assert.equal(h.calls[h.calls.length - 1].i, 1);
+  h.btnFwd.dispatch('click'); // phase c start (bounds[2] = 4)
+  assert.equal(h.calls[h.calls.length - 1].i, 2, 'must not re-land in phase 1');
+  assert.equal(h.calls[h.calls.length - 1].t01, 0);
+  h.btnFwd.dispatch('click'); // phase d start
+  assert.equal(h.calls[h.calls.length - 1].i, 3);
+});
+
 test('scrubber: pointer seek maps clientX onto the track; a zero-width track is ignored', () => {
   const h = harness([{ label: 'a', dur: 1 }]);
   h.track.rect = { left: 10, top: 0, width: 200, height: 8 };

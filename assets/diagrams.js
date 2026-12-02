@@ -306,7 +306,14 @@
 
     function seek(t01) { // seek by global 0→1 progress; re-renders active step
       if (!isFinite(t01)) { return; } // ignore NaN/∞ instead of corrupting `time`
-      time = clamp(t01, 0, 1) * total;
+      var t = clamp(t01, 0, 1) * total;
+      /* Snap to an exact phase boundary when float round-trip lands a hair
+         short (e.g. (4/7.4)*7.4 = 3.9999999999999996): without this, the
+         step-forward button re-lands in the previous phase and sticks. */
+      for (var k = 0; k < bounds.length; k++) {
+        if (Math.abs(t - bounds[k]) < 1e-6) { t = bounds[k]; break; }
+      }
+      time = t;
       render();
     }
 

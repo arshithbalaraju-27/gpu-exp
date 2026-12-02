@@ -70,7 +70,7 @@
     independently.</p>
 
     <figure class="fig">
-      <svg id="poke1" class="diag" viewBox="0 0 900 340" width="100%" role="img" aria-label="CPU deep pipeline versus GPU wide lanes">
+      <svg id="poke1" class="diag" viewBox="0 0 900 340" width="100%" role="img" aria-label="CPU pipeline shortens one stream's wait; one GPU SM switches between two resident warps to hide DRAM latency">
         <!-- CPU panel -->
         <g id="p1-cpu">
           <text class="d-lbl" x="30" y="34" font-weight="700">THE CPU — sequential-code latency</text>
@@ -99,24 +99,56 @@
         <!-- GPU panel -->
         <g id="p1-gpu" opacity="0.25">
           <text class="d-lbl" x="470" y="34" font-weight="700">THE GPU — throughput of many threads</text>
-          <rect id="p1-ctl" class="d-ctl" x="470" y="60" width="400" height="30" rx="4"/>
-          <text class="d-lbl-sm" x="670" y="79" text-anchor="middle">one SM issues one instruction for this warp</text>
-          <g id="p1-lanes"><!-- 32 lanes of one warp, 8 x 4 --></g>
-          <text id="p1-batch" class="d-num" x="850" y="232" text-anchor="end" opacity="0">32 independent threads in this sample warp</text>
+          <rect id="p1-ctl" class="d-ctl" x="470" y="58" width="400" height="28" rx="4"/>
+          <text class="d-lbl-sm" x="670" y="76" text-anchor="middle">one SM — shared control issues one instruction for 32 lanes</text>
+          <!-- which warp the SM control is issuing right now -->
+          <g id="p1-iss0" opacity="0">
+            <line x1="560" y1="86" x2="560" y2="96" stroke="var(--blue)" stroke-width="2.5"/>
+            <polygon points="554,96 566,96 560,105" fill="var(--blue)"/>
+          </g>
+          <g id="p1-iss1" opacity="0">
+            <line x1="779" y1="86" x2="779" y2="96" stroke="var(--blue)" stroke-width="2.5"/>
+            <polygon points="773,96 785,96 779,105" fill="var(--blue)"/>
+          </g>
+          <text class="d-lbl-sm" x="470" y="100" font-weight="700">warp 0</text>
+          <text class="d-lbl-sm" x="689" y="100" font-weight="700">warp 1</text>
+          <g id="p1-lanes"><!-- warp 0: 32 lanes, 8 x 4 (built by script) --></g>
+          <g id="p1-lanes1"><!-- warp 1: 32 lanes, 8 x 4 (built by script) --></g>
+          <text id="p1-w0stat" class="d-num" x="470" y="196" opacity="0"></text>
+          <text id="p1-w1stat" class="d-num" x="689" y="196" opacity="0"></text>
+          <!-- warp 0's global-memory round trip -->
+          <g id="p1-req" opacity="0">
+            <path class="flow" d="M 545 204 V 246" data-dur="1.6" style="stroke:var(--coral)"/>
+            <text class="d-lbl-sm" x="537" y="228" text-anchor="end" style="fill:var(--coral)">load</text>
+          </g>
+          <g id="p1-ret" opacity="0">
+            <path class="flow" d="M 578 246 V 204" data-dur="0.7" style="stroke:var(--gold)"/>
+            <text class="d-lbl-sm" x="586" y="228" style="fill:var(--gold)">data</text>
+          </g>
+          <text id="p1-batch" class="d-num" x="870" y="232" text-anchor="end" opacity="0">resident warps need no trip to DRAM</text>
           <rect class="d-shelf" x="470" y="252" width="400" height="30" rx="4"/>
           <text class="d-lbl-sm" x="670" y="271" text-anchor="middle">GDDR DRAM — high bandwidth, long latency</text>
-          <path class="flow" d="M 670 252 V 216" data-dur="0.9" style="stroke:var(--coral)"/>
-          <text class="d-lbl-sm" x="470" y="216" opacity="0"><!-- spacer --></text>
           <g id="p1-gpunote" opacity="0">
             <rect class="d-note" x="470" y="296" width="400" height="34" rx="4"/>
-            <text class="d-lbl-sm" x="670" y="317" text-anchor="middle">other warps remain available while this one waits</text>
+            <text class="d-lbl-sm" x="670" y="317" text-anchor="middle">a global load takes hundreds of cycles — warp 0 must wait</text>
+          </g>
+          <g id="p1-gpunote2" opacity="0">
+            <rect class="d-note" x="470" y="296" width="400" height="34" rx="4"/>
+            <text class="d-lbl-sm" x="670" y="317" text-anchor="middle">the SM does not wait — it issues warp 1's instruction next cycle</text>
+          </g>
+          <g id="p1-gpunote3" opacity="0">
+            <rect class="d-note" x="470" y="296" width="400" height="34" rx="4"/>
+            <text class="d-lbl-sm" x="670" y="317" text-anchor="middle">data lands — warp 0 is ready again; warp 1 covered its wait</text>
           </g>
         </g>
       </svg>
       <div id="poke1-ui"></div>
-      <figcaption>Fig. 1 — A design sketch, not a timing benchmark. The left pulse visits the
-      mechanisms that reduce sequential latency; the right highlights the 32 lanes of one sample
-      warp. Other warps are what let an SM keep working through long-latency operations.</figcaption>
+      <figcaption>Fig. 1 — A design sketch, not a timing benchmark: one sample SM holding two
+      sample warps (threads 0–31 and 32–63 of a block) — a real SM hosts many more, and nothing
+      here is grid-wide lockstep. Left: the CPU spends control and cache to shorten one stream's
+      wait. Right: warp 0 stalls on a global load; the SM does not wait — it issues warp 1 in the
+      next cycle (zero-overhead warp scheduling), and warp 0 resumes when its data returns from
+      GDDR. Enough ready warps and the arithmetic never idles: that is latency hiding.</figcaption>
     </figure>
   </div>
 </section>
@@ -129,26 +161,119 @@
 
     <div class="figrow">
       <figure class="fig">
-        <svg id="fig-die" class="diag" viewBox="0 0 900 210" width="100%" role="img" aria-label="Die budget bars for CPU and GPU">
+        <svg id="fig-die" class="diag" viewBox="0 0 900 294" width="100%" role="img" aria-label="Qualitative CPU and GPU die budgets. The CPU emphasizes sophisticated control and large caches. The GPU emphasizes an array of six schematic streaming multiprocessors: each SM has a blue shared instruction-cache and control strip above teal SP squares. A GDDR DRAM shelf represents high-bandwidth off-chip global memory. Relative emphasis only; no proportions implied.">
+          <style>
+            #fig-die .sm-tile .sm-outline { fill-opacity: .18; }
+            #fig-die .sm-tile:hover .sm-outline { fill-opacity: .55; stroke-width: 2.5; }
+          </style>
           <text class="d-lbl" x="20" y="66">CPU die</text>
-          <rect class="d-ctl"  x="130" y="40" width="219" height="34"/>
-          <rect class="d-box"  x="349" y="40" width="328" height="34"/>
-          <rect class="d-reg"  x="677" y="40" width="183" height="34"/>
+          <rect class="d-ctl" x="130" y="40" width="219" height="34"/>
+          <rect class="d-box" x="349" y="40" width="328" height="34"/>
+          <rect class="d-reg" x="677" y="40" width="183" height="34"/>
           <text class="d-lbl-sm" x="239" y="61" text-anchor="middle">sophisticated control</text>
           <text class="d-lbl-sm" x="513" y="61" text-anchor="middle">large caches</text>
           <text class="d-lbl-sm" x="768" y="61" text-anchor="middle">arithmetic</text>
-          <text class="d-lbl" x="20" y="146">GPU die</text>
-          <rect class="d-ctl"  x="130" y="120" width="37"  height="34"/>
-          <rect class="d-box"  x="167" y="120" width="110" height="34"/>
-          <rect class="d-reg"  x="277" y="120" width="583" height="34"/>
-          <text class="d-lbl-sm" x="148" y="141" text-anchor="middle">control</text>
-          <text class="d-lbl-sm" x="222" y="141" text-anchor="middle">small cache</text>
-          <text class="d-lbl-sm" x="568" y="141" text-anchor="middle">many floating-point datapaths</text>
-          <text class="d-num" x="130" y="186">relative emphasis only — no proportions implied</text>
+
+          <text class="d-lbl" x="20" y="151">GPU die</text>
+          <rect class="d-ctl" x="130" y="104" width="37" height="86"/>
+          <rect class="d-box" x="167" y="104" width="110" height="86"/>
+          <text class="d-lbl-sm" x="148" y="151" text-anchor="middle">control</text>
+          <text class="d-lbl-sm" x="222" y="151" text-anchor="middle">small cache</text>
+          <text class="d-lbl-sm" x="568" y="94" text-anchor="middle">array of streaming multiprocessors (SMs)</text>
+
+          <g class="sm-tile d-hover">
+            <rect class="d-reg sm-outline" x="281" y="104" width="90" height="86" rx="4"/>
+            <text class="d-num" x="326" y="119" text-anchor="middle">SM</text>
+            <rect class="d-ctl" x="285" y="125" width="82" height="12" rx="2"/>
+            <rect class="d-reg" x="289" y="144" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="309" y="144" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="329" y="144" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="349" y="144" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="289" y="165" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="309" y="165" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="329" y="165" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="349" y="165" width="14" height="14" rx="2"/>
+          </g>
+          <g class="sm-tile d-hover">
+            <rect class="d-reg sm-outline" x="378" y="104" width="90" height="86" rx="4"/>
+            <text class="d-num" x="423" y="119" text-anchor="middle">SM</text>
+            <rect class="d-ctl" x="382" y="125" width="82" height="12" rx="2"/>
+            <rect class="d-reg" x="386" y="144" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="406" y="144" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="426" y="144" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="446" y="144" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="386" y="165" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="406" y="165" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="426" y="165" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="446" y="165" width="14" height="14" rx="2"/>
+          </g>
+          <g class="sm-tile d-hover">
+            <rect class="d-reg sm-outline" x="475" y="104" width="90" height="86" rx="4"/>
+            <text class="d-num" x="520" y="119" text-anchor="middle">SM</text>
+            <rect class="d-ctl" x="479" y="125" width="82" height="12" rx="2"/>
+            <rect class="d-reg" x="483" y="144" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="503" y="144" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="523" y="144" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="543" y="144" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="483" y="165" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="503" y="165" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="523" y="165" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="543" y="165" width="14" height="14" rx="2"/>
+          </g>
+          <g class="sm-tile d-hover">
+            <rect class="d-reg sm-outline" x="572" y="104" width="90" height="86" rx="4"/>
+            <text class="d-num" x="617" y="119" text-anchor="middle">SM</text>
+            <rect class="d-ctl" x="576" y="125" width="82" height="12" rx="2"/>
+            <rect class="d-reg" x="580" y="144" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="600" y="144" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="620" y="144" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="640" y="144" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="580" y="165" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="600" y="165" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="620" y="165" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="640" y="165" width="14" height="14" rx="2"/>
+          </g>
+          <g class="sm-tile d-hover">
+            <rect class="d-reg sm-outline" x="669" y="104" width="90" height="86" rx="4"/>
+            <text class="d-num" x="714" y="119" text-anchor="middle">SM</text>
+            <rect class="d-ctl" x="673" y="125" width="82" height="12" rx="2"/>
+            <rect class="d-reg" x="677" y="144" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="697" y="144" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="717" y="144" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="737" y="144" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="677" y="165" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="697" y="165" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="717" y="165" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="737" y="165" width="14" height="14" rx="2"/>
+          </g>
+          <g class="sm-tile d-hover">
+            <rect class="d-reg sm-outline" x="766" y="104" width="90" height="86" rx="4"/>
+            <text class="d-num" x="811" y="119" text-anchor="middle">SM</text>
+            <rect class="d-ctl" x="770" y="125" width="82" height="12" rx="2"/>
+            <rect class="d-reg" x="774" y="144" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="794" y="144" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="814" y="144" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="834" y="144" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="774" y="165" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="794" y="165" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="814" y="165" width="14" height="14" rx="2"/>
+            <rect class="d-reg" x="834" y="165" width="14" height="14" rx="2"/>
+          </g>
+
+          <path d="M520 190 V198 H260 V228 H244" fill="none" stroke="var(--coral)" stroke-width="5" stroke-linecap="round" opacity=".55"/>
+          <rect class="d-shelf" x="20" y="208" width="224" height="40" rx="4"/>
+          <text class="d-lbl" x="132" y="225" text-anchor="middle">GDDR DRAM</text>
+          <text class="d-lbl-sm" x="132" y="241" text-anchor="middle">high-bandwidth off-chip global memory</text>
+          <rect class="d-note" x="277" y="208" width="583" height="40" rx="4"/>
+          <text class="d-lbl-sm" x="568" y="225" text-anchor="middle">each SM: blue strip = shared instruction cache + control</text>
+          <text class="d-lbl-sm" x="568" y="241" text-anchor="middle">teal squares = SPs; repeated tiles form the SM array</text>
+          <text class="d-num" x="130" y="278">relative emphasis only — no proportions implied</text>
         </svg>
-        <figcaption>Fig. 2 — The book’s qualitative die-budget sketch (its Fig. 1.2), not a floorplan
-        or a percentage breakdown. CPU area emphasizes cache and control; GPU area emphasizes
-        floating-point datapath.</figcaption>
+        <figcaption>Fig. 2 — The book’s qualitative die-budget sketch (its Fig. 1.2), with the GPU’s
+        arithmetic region opened up using the SM/SP organization of its Fig. 1.3. Each SM shares
+        instruction cache and control across multiple SPs; the array connects to high-bandwidth,
+        off-chip GDDR DRAM (global memory). Schematic tiles, not a floorplan or percentage breakdown
+        — relative emphasis only, no proportions implied.</figcaption>
       </figure>
       <aside class="margin-note">
         <p>The saving is <strong>per thread</strong>, not “no control anywhere.” Each SM still has
@@ -158,14 +283,53 @@
       </aside>
     </div>
 
-    <pre>serial chain:      y₁ → y₂ → … → y₁₀₀₀     1,000 dependent steps
-                   extra parallel workers cannot break the chain
+    <figure class="fig" id="fig-chain" style="margin-top:24px">
+      <div id="chain-ui" role="group" aria-label="Choose how many independent pieces to model"
+           style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px">
+        <span style="font-family:var(--font-mono);font-size:12px;color:var(--ink-2);letter-spacing:.02em">independent pieces · N =</span>
+      </div>
+      <p id="chain-status" aria-live="polite"
+         style="margin:0 0 12px;font-family:var(--font-mono);font-size:12px;line-height:1.45;color:var(--ink-2);font-variant-numeric:tabular-nums">
+        1,000 independent pieces: 1,000 sequential steps in one chain, or 32 batches across 32 lanes.
+      </p>
 
-independent work:  1,000 pieces ÷ 32 ideal lanes = ⌈1000 / 32⌉ = 32 batches
-                   an arithmetic model, not a promise of 32 hardware cycles
+      <svg id="chain-svg" class="diag" viewBox="0 0 900 342" width="100%" role="img"
+           aria-label="Chain versus pile. Left: a coral serial chain of N dependent steps; extra parallel workers cannot shorten it. Right: the same N independent pieces packed into 32 teal lanes, filling the ceiling of N divided by 32 batches. Pink notes state that this is an arithmetic model, not a promise of 32 hardware cycles, and that PMPP 2009 measured a peak floating-point ratio of about 10 to 1 GPU to CPU in peak execution resources, not application speedup.">
+        <text class="d-lbl" x="24" y="28" font-weight="700" style="fill:var(--coral)">SERIAL · one dependency chain</text>
+        <text class="d-lbl-sm" x="24" y="46">step k+1 needs step k’s result</text>
+        <g id="chain-steps"><!-- 12 dependent links, drawn by the chain-vs-pile script --></g>
 
-historical context (PMPP, 2009): peak floating-point capability ≈ 10:1
-                   GPU : CPU — peak execution resources, NOT application speedup</pre>
+        <text class="d-lbl" x="468" y="28" font-weight="700" style="fill:var(--teal)">32 IDEAL LANES · independent pieces</text>
+        <text class="d-lbl-sm" x="468" y="46">one batch = 32 pieces at once (one warp wide)</text>
+        <rect x="460" y="54" width="432" height="138" rx="10" fill="none" stroke="var(--line)" stroke-dasharray="4 4"/>
+        <g id="chain-grid"><!-- 32 lane columns, batched by the chain-vs-pile script --></g>
+
+        <text id="chain-count" class="d-num" x="24" y="160" font-size="13" style="font-variant-numeric:tabular-nums">1,000 dependent steps — workers can’t help</text>
+        <text class="d-lbl-sm" x="24" y="178">elapsed = N step-times, however many workers wait</text>
+        <text class="d-lbl-sm" x="24" y="196">12 representative links drawn — N steps implied</text>
+
+        <text id="chain-eq" class="d-num" x="468" y="208" font-size="13" style="font-variant-numeric:tabular-nums">⌈1,000 / 32⌉ = 32 batches</text>
+        <text id="chain-partial" class="d-lbl-sm" x="468" y="226">last batch: 8 of 32 lanes carry a piece · 24 idle</text>
+
+        <line x1="444" y1="54" x2="444" y2="282" stroke="var(--line)" stroke-dasharray="4 4"/>
+
+        <rect class="d-note" x="24" y="238" width="396" height="44" rx="8"/>
+        <text class="d-lbl-sm" x="40" y="257">a chain is not a pile: step k+1 needs</text>
+        <text class="d-lbl-sm" x="40" y="273">step k’s result, so extra workers wait</text>
+
+        <rect class="d-note" x="468" y="238" width="416" height="44" rx="8"/>
+        <text class="d-lbl-sm" x="484" y="257">an arithmetic model — not a promise of</text>
+        <text class="d-lbl-sm" x="484" y="273">32 hardware cycles</text>
+
+        <rect class="d-note" x="24" y="292" width="860" height="42" rx="8"/>
+        <text class="d-lbl-sm" x="40" y="310">historical context (PMPP, 2009): peak floating-point capability ≈ 10:1 GPU : CPU</text>
+        <text class="d-lbl-sm" x="40" y="326">peak execution resources, NOT application speedup</text>
+      </svg>
+      <figcaption>Fig. 2b — Chain vs. pile. A chain of N dependent steps runs one step at a
+      time no matter how many workers are available; the same N pieces poured into 32 ideal
+      lanes need ⌈N/32⌉ batches. The lane result is an arithmetic model, not a promise of 32
+      hardware cycles (PMPP Ch. 1–2).</figcaption>
+    </figure>
 
     <figure class="fig">
       <svg id="fig-split" class="diag" viewBox="0 0 900 240" width="100%" role="img" aria-label="A CUDA application alternates between sequential host phases and data-parallel device grids">
@@ -175,36 +339,43 @@ historical context (PMPP, 2009): peak floating-point capability ≈ 10:1
           </marker>
         </defs>
         <text class="d-lbl" x="26" y="28">HOST · serial / control-heavy phases</text>
-        <rect class="d-ctl" x="26" y="48" width="170" height="48" rx="10"/>
+        <rect id="split-host-prep" class="d-ctl" x="26" y="48" width="170" height="48" rx="10"/>
         <text class="d-lbl-sm" x="111" y="68" text-anchor="middle">prepare inputs</text>
         <text class="d-lbl-sm" x="111" y="84" text-anchor="middle">ordinary CPU code</text>
-        <path d="M206 72 H250" fill="none" stroke="var(--blue)" stroke-width="2" marker-end="url(#split-arrow)"/>
-        <rect class="d-reg" x="266" y="38" width="368" height="112" rx="12"/>
+        <path id="split-arrow-prep" class="flow" d="M206 72 H250" fill="none" stroke="var(--blue)" stroke-width="2" data-dur="1.6" marker-end="url(#split-arrow)"/>
+        <rect id="split-grid0" class="d-reg" x="266" y="38" width="368" height="112" rx="12"/>
         <text class="d-lbl" x="286" y="62">GRID 0 · data-parallel kernel</text>
         <text class="d-lbl-sm" x="286" y="82">many independent threads</text>
         <g id="split-threads"></g>
-        <path d="M644 96 H692" fill="none" stroke="var(--blue)" stroke-width="2" marker-end="url(#split-arrow)"/>
-        <rect class="d-ctl" x="708" y="48" width="166" height="48" rx="10"/>
+        <path id="split-arrow-consume" class="flow" d="M644 96 H692" fill="none" stroke="var(--blue)" stroke-width="2" data-dur="1.6" marker-end="url(#split-arrow)"/>
+        <rect id="split-host-consume" class="d-ctl" x="708" y="48" width="166" height="48" rx="10"/>
         <text class="d-lbl-sm" x="791" y="68" text-anchor="middle">consume result</text>
         <text class="d-lbl-sm" x="791" y="84" text-anchor="middle">host resumes</text>
-        <path d="M792 112 V188 H626" fill="none" stroke="var(--blue)" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#split-arrow)"/>
-        <rect class="d-reg" x="282" y="166" width="330" height="44" rx="8"/>
+        <path id="split-arrow-return" class="flow" d="M792 112 V188 H626" fill="none" stroke="var(--blue)" stroke-width="1.5" style="stroke-width:1.5" data-dur="1.6" marker-end="url(#split-arrow)"/>
+        <rect id="split-grid1" class="d-reg" x="282" y="166" width="330" height="44" rx="8"/>
         <text class="d-lbl-sm" x="447" y="184" text-anchor="middle">GRID 1 · a later data-parallel phase</text>
         <text class="d-lbl-sm" x="447" y="200" text-anchor="middle">one program; the right machine for each phase</text>
-        <text class="d-lbl-sm" x="26" y="230">schematic control flow — transfer details arrive in Act 02</text>
+        <text class="d-lbl-sm" x="26" y="230">schematic control flow — transfer details arrive in Act 02 · Grids, Blocks &amp; Threads</text>
       </svg>
+      <div id="split-ui"></div>
       <figcaption>Fig. 3 — Heterogeneous execution (PMPP §3.2): host phases and device grids
       complement each other. The GPU is not a replacement for the CPU.</figcaption>
     </figure>
 
     <figure class="fig">
       <svg id="fig-hist" class="diag" viewBox="0 0 900 150" width="100%" role="img" aria-label="History strip from GPGPU to CUDA">
-        <rect class="d-box" x="30" y="40" width="330" height="70" rx="6"/>
+        <defs>
+          <marker id="hist-arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+            <path d="M0,0 L6,3 L0,6 Z" fill="var(--blue)"/>
+          </marker>
+        </defs>
+        <rect class="d-box d-hover" x="30" y="40" width="330" height="70" rx="6"/>
         <text class="d-lbl" x="195" y="68" text-anchor="middle">Early GPGPU</text>
         <text class="d-lbl-sm" x="195" y="90" text-anchor="middle">compute disguised as graphics:</text>
         <text class="d-lbl-sm" x="195" y="104" text-anchor="middle">textures, triangles, pixel shaders</text>
-        <path d="M 370 75 H 480" fill="none" stroke="var(--blue)" stroke-width="2" stroke-dasharray="5 4"/>
-        <rect class="d-reg" x="490" y="40" width="380" height="70" rx="6"/>
+        <path d="M 370 75 H 480" fill="none" stroke="var(--blue)" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#hist-arrow)"/>
+        <text class="d-lbl-sm" x="425" y="66" text-anchor="middle">2006–07</text>
+        <rect class="d-reg d-hover" x="490" y="40" width="380" height="70" rx="6"/>
         <text class="d-lbl" x="680" y="68" text-anchor="middle">CUDA + Tesla</text>
         <text class="d-lbl-sm" x="680" y="90" text-anchor="middle">C extensions · random load/store</text>
         <text class="d-lbl-sm" x="680" y="104" text-anchor="middle">hardware-managed thread scheduling</text>
@@ -303,20 +474,24 @@ document.querySelectorAll('.check').forEach((card,i)=>{
 
 GPUFlow.pulse('#poke1');
 
-// Build one 32-lane sample warp and a small device-grid population.
+// Build two resident 32-lane warps (8 x 4 each, same SM) and a small device-grid population.
 (function(){
   const NS='http://www.w3.org/2000/svg';
-  const g = document.getElementById('p1-lanes');
-  for (let k = 0; k < 32; k++) {
-    const r = document.createElementNS(NS,'rect');
-    r.setAttribute('class','d-reg d-hover');
-    r.setAttribute('id','p1-lane'+k);
-    r.setAttribute('x', 470 + (k%8)*44);
-    r.setAttribute('y', 104 + Math.floor(k/8)*30);
-    r.setAttribute('width', 38); r.setAttribute('height', 24);
-    r.setAttribute('rx', 5);
-    g.appendChild(r);
-  }
+  const buildWarp = (groupId, idPrefix, x0) => {
+    const g = document.getElementById(groupId);
+    for (let k = 0; k < 32; k++) {
+      const r = document.createElementNS(NS,'rect');
+      r.setAttribute('class','d-reg d-hover');
+      r.setAttribute('id', idPrefix+k);
+      r.setAttribute('x', x0 + (k%8)*23);
+      r.setAttribute('y', 106 + Math.floor(k/8)*19);
+      r.setAttribute('width', 20); r.setAttribute('height', 15);
+      r.setAttribute('rx', 3);
+      g.appendChild(r);
+    }
+  };
+  buildWarp('p1-lanes',  'p1-lane',   470); // warp 0 — threads 0–31
+  buildWarp('p1-lanes1', 'p1-w1lane', 689); // warp 1 — threads 32–63
   const grid=document.getElementById('split-threads');
   for(let k=0;k<24;k++){
     const r=document.createElementNS(NS,'rect');
@@ -329,25 +504,285 @@ GPUFlow.pulse('#poke1');
 })();
 
 const p1set = (id,v)=>{ const el=document.getElementById(id); if(el) el.style.opacity=v; };
-const p1lanes = Array.from({length:32},(_,k)=>document.getElementById('p1-lane'+k));
+const p1lanes   = Array.from({length:32},(_,k)=>document.getElementById('p1-lane'+k));
+const p1w1lanes = Array.from({length:32},(_,k)=>document.getElementById('p1-w1lane'+k));
+// Paint a warp's lanes into an absolute state: idle | run | stall | wait | ready.
+// (scrubber contract: every step redraws from t, so seeking backwards is free)
+const p1paint = (els,state)=>{ els.forEach(el=>{ if(!el) return;
+  if(state==='stall' || state==='wait'){
+    el.style.opacity = state==='stall' ? 1 : 0.45;
+    el.style.fill='var(--coral-soft)'; el.style.stroke='var(--coral)'; el.style.strokeWidth='';
+  } else if(state==='run'){
+    el.style.opacity=1; el.style.fill='var(--teal-soft)'; el.style.stroke='var(--teal)'; el.style.strokeWidth='2.5';
+  } else if(state==='ready'){
+    el.style.opacity=1; el.style.fill='var(--teal-soft)'; el.style.stroke='var(--teal)'; el.style.strokeWidth='';
+  } else { // idle
+    el.style.opacity=0.35; el.style.fill=''; el.style.stroke=''; el.style.strokeWidth='';
+  }
+}); };
+// Status line under a warp — absolute text + colour (DOM write only on change).
+const p1stat = (id,txt,color,op)=>{ const el=document.getElementById(id); if(!el) return;
+  if(el.textContent!==txt) el.textContent=txt;
+  el.style.fill=color||''; el.style.opacity=(op==null?1:op); };
 GPUScrubber.create(document.getElementById('poke1-ui'), [
   { label:'CPU: control + cache optimize one stream', dur:2.2,
     at:(t)=>{ p1set('p1-cpu',1); p1set('p1-gpu',0.25); p1set('p1-dot',1);
       const d=document.getElementById('p1-dot'); if(d) d.setAttribute('cy',(74+t*150).toFixed(1));
-      p1set('p1-cpunote',0); p1set('p1-gpunote',0); p1set('p1-batch',0); } },
+      p1set('p1-cpunote',0); p1set('p1-gpunote',0); p1set('p1-gpunote2',0); p1set('p1-gpunote3',0);
+      p1set('p1-batch',0); p1set('p1-iss0',0); p1set('p1-iss1',0); p1set('p1-req',0); p1set('p1-ret',0);
+      p1paint(p1lanes,'idle'); p1paint(p1w1lanes,'idle');
+      p1stat('p1-w0stat','',null,0); p1stat('p1-w1stat','',null,0); } },
   { label:'Latency: reduce stalls in sequential code', dur:1.8,
     at:(t)=>{ p1set('p1-cpu',1); p1set('p1-gpu',0.25); p1set('p1-dot',1);
       const d=document.getElementById('p1-dot'); if(d) d.setAttribute('cy',(74+t*150).toFixed(1));
-      p1set('p1-cpunote', t>0.3?1:0); p1set('p1-gpunote',0); p1set('p1-batch',0); } },
-  { label:'GPU: one instruction for a 32-thread warp', dur:1.8,
+      p1set('p1-cpunote', t>0.3?1:0); p1set('p1-gpunote',0); p1set('p1-gpunote2',0); p1set('p1-gpunote3',0);
+      p1set('p1-batch',0); p1set('p1-iss0',0); p1set('p1-iss1',0); p1set('p1-req',0); p1set('p1-ret',0);
+      p1paint(p1lanes,'idle'); p1paint(p1w1lanes,'idle');
+      p1stat('p1-w0stat','',null,0); p1stat('p1-w1stat','',null,0); } },
+  { label:'GPU: warp 0 issues a load — 32 lanes stall', dur:2.4,
     at:(t)=>{ p1set('p1-cpu',0.35); p1set('p1-gpu',1); p1set('p1-dot',0); p1set('p1-cpunote',0);
-      p1lanes.forEach(el=>{ if(el) el.style.opacity = t<0.2 ? 0.35 : 1; });
-      p1set('p1-gpunote',0); p1set('p1-batch',t>0.2?1:0); } },
-  { label:'Throughput: other resident warps supply ready work', dur:2.2,
+      const stalled = t>0.3;
+      p1paint(p1lanes, stalled?'stall':'run'); p1paint(p1w1lanes,'idle');
+      p1set('p1-iss0', stalled?0:1); p1set('p1-iss1',0);
+      p1set('p1-req', t>0.15?1:0); p1set('p1-ret',0);
+      p1stat('p1-w0stat', stalled?'stalled — load in flight':'issuing a global load',
+             stalled?'var(--coral)':'var(--teal)', 1);
+      p1stat('p1-w1stat','ready — resident','',0.55);
+      p1set('p1-batch',0);
+      p1set('p1-gpunote', t>0.55?1:0); p1set('p1-gpunote2',0); p1set('p1-gpunote3',0); } },
+  { label:'Zero-overhead switch: SM issues warp 1', dur:2.2,
     at:(t)=>{ p1set('p1-cpu',0.35); p1set('p1-gpu',1); p1set('p1-dot',0); p1set('p1-cpunote',0);
-      p1lanes.forEach(el=>{ if(el) el.style.opacity = 1; });
-      p1set('p1-gpunote', t>0.3?1:0); p1set('p1-batch',1); } }
-], { loop:true, label:'CPU and GPU design-budget comparison' });
+      p1paint(p1lanes,'wait'); p1paint(p1w1lanes,'run');
+      p1set('p1-iss0',0); p1set('p1-iss1',1);
+      p1set('p1-req',1); p1set('p1-ret',0);
+      p1stat('p1-w0stat','waiting on DRAM','var(--coral)',0.8);
+      p1stat('p1-w1stat','issuing now','var(--teal)',1);
+      p1set('p1-batch', t>0.25?1:0);
+      p1set('p1-gpunote',0); p1set('p1-gpunote2', t>0.35?1:0); p1set('p1-gpunote3',0); } },
+  { label:'Throughput: data returns — warp 0 ready again', dur:2.4,
+    at:(t)=>{ p1set('p1-cpu',0.35); p1set('p1-gpu',1); p1set('p1-dot',0); p1set('p1-cpunote',0);
+      const landed = t>0.55;
+      p1paint(p1lanes, landed?'ready':'wait'); p1paint(p1w1lanes,'run');
+      p1set('p1-iss0',0); p1set('p1-iss1',1);
+      p1set('p1-req',0); p1set('p1-ret',1);
+      p1stat('p1-w0stat', landed?'ready again':'waiting on DRAM',
+             landed?'var(--teal)':'var(--coral)', landed?1:0.8);
+      p1stat('p1-w1stat','issuing','var(--teal)',1);
+      p1set('p1-batch',1);
+      p1set('p1-gpunote',0); p1set('p1-gpunote2',0); p1set('p1-gpunote3', t>0.55?1:0); } }
+], { loop:true, label:'CPU latency design vs GPU latency hiding' });
+</script>
+<script>
+// --- chain vs pile ---
+// Numbers-section figure: N dependent steps (coral chain) versus ceil(N / 32)
+// batches across 32 ideal lanes (teal). Every displayed number derives from N;
+// nothing about the batch count is hardcoded. Plain DOM + inline SVG, no deps.
+(function(){
+  const NS = 'http://www.w3.org/2000/svg';
+  const LANES = 32;
+  const PRESETS = [100, 1000, 100000];
+  const LINK_COUNT = 12;          // representative links, not N boxes
+  const fmt = n => n.toLocaleString('en-US');
+  const ceilDiv = (n, d) => Math.ceil(n / d);
+
+  const svg = document.getElementById('chain-svg');
+  const chainG = document.getElementById('chain-steps');
+  const gridG = document.getElementById('chain-grid');
+  const ui = document.getElementById('chain-ui');
+  const status = document.getElementById('chain-status');
+  const countEl = document.getElementById('chain-count');
+  const eqEl = document.getElementById('chain-eq');
+  const partialEl = document.getElementById('chain-partial');
+  if (!svg || !chainG || !gridG || !ui || !status || !countEl || !eqEl || !partialEl) return;
+
+  function node(tag, attrs){
+    const n = document.createElementNS(NS, tag);
+    for (const k in attrs) n.setAttribute(k, attrs[k]);
+    return n;
+  }
+  function svgText(x, y, text, cls, fill){
+    const t = node('text', { x: x, y: y, 'class': cls || 'd-lbl-sm' });
+    if (fill) t.setAttribute('fill', fill);
+    t.textContent = text;
+    return t;
+  }
+
+  /* LEFT — a long coral bar segmented into dependent links. We draw a fixed
+     number of representative links; the count label carries the real N. */
+  function drawChain(n){
+    chainG.textContent = '';
+    const x0 = 24, y = 64, w = 396, h = 76, gap = 3;
+    const link = (w - gap * (LINK_COUNT - 1)) / LINK_COUNT;
+
+    // a coral thread behind the links shows they are one connected chain
+    chainG.appendChild(node('line', {
+      x1: x0, y1: y + h / 2, x2: x0 + w, y2: y + h / 2,
+      stroke: 'var(--coral)', 'stroke-width': 2, opacity: '.35'
+    }));
+    for (let k = 0; k < LINK_COUNT; k++){
+      const x = x0 + k * (link + gap);
+      chainG.appendChild(node('rect', {
+        x: x, y: y, width: link, height: h, rx: 6,
+        fill: 'var(--coral-soft)', stroke: 'var(--coral)', 'stroke-width': 1.5
+      }));
+      let t = '';
+      if (k === 0) t = 'y₁';
+      else if (k === 1) t = 'y₂';
+      else if (k === Math.floor(LINK_COUNT / 2)) t = '…';
+      else if (k === LINK_COUNT - 1) t = 'y_N';
+      if (t){
+        const tx = svgText(x + link / 2, y + h / 2 + 4, t, 'd-num');
+        tx.setAttribute('font-size', '13');
+        tx.setAttribute('text-anchor', 'middle');
+        chainG.appendChild(tx);
+      }
+    }
+  }
+
+  /* RIGHT — 32 lane columns. Each drawn row is one batch; the last batch may
+     be partial when N is not a multiple of 32. For huge N we draw the first
+     rows, an honest "not drawn" gap, then the final (possibly partial) row. */
+  function drawGrid(n){
+    gridG.textContent = '';
+    const x0 = 468, y0 = 64, total = 416, gap = 2, cellH = 12, rowH = 15;
+    const cellW = (total - gap * (LANES - 1)) / LANES;
+    const batches = ceilDiv(n, LANES);
+    const rem = n - (batches - 1) * LANES;   // pieces in the final batch, 1…32
+
+    const rows = [];
+    if (batches <= 8){
+      for (let b = 0; b < batches; b++) rows.push(b);
+    } else {
+      for (let b = 0; b < 5; b++) rows.push(b);
+      rows.push(-1);                          // gap marker
+      rows.push(batches - 1);                 // final batch
+    }
+
+    rows.forEach(function(b, r){
+      const y = y0 + r * rowH;
+      if (b === -1){
+        const skipped = batches - 6;          // first 5 + final are drawn
+        gridG.appendChild(svgText(x0, y + cellH, '⋮ ' + fmt(skipped) +
+          ' batches not drawn', 'd-lbl-sm', 'var(--teal)'));
+        return;
+      }
+      const isLast = b === batches - 1;
+      const filled = isLast ? rem : LANES;
+      for (let lane = 0; lane < LANES; lane++){
+        const full = lane < filled;
+        const rct = node('rect', {
+          x: x0 + lane * (cellW + gap), y: y,
+          width: cellW, height: cellH, rx: 2,
+          fill: full ? 'var(--teal-soft)' : 'var(--card)',
+          stroke: 'var(--teal)', 'stroke-width': 1,
+          opacity: full ? 1 : .35
+        });
+        if (!full) rct.setAttribute('stroke-dasharray', '2 2');
+        gridG.appendChild(rct);
+      }
+    });
+    return { batches: batches, rem: rem };
+  }
+
+  const buttons = [];
+  PRESETS.forEach(function(n){
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn-ghost';
+    b.dataset.n = String(n);
+    b.textContent = fmt(n);
+    b.setAttribute('aria-label', fmt(n) + ' independent pieces');
+    b.setAttribute('aria-pressed', 'false');
+    b.style.cssText = 'padding:5px 14px;font-size:13px;line-height:1.4;' +
+      'font-family:var(--font-mono);font-variant-numeric:tabular-nums';
+    b.addEventListener('click', function(){ update(n); });
+    ui.appendChild(b);
+    buttons.push(b);
+  });
+
+  function paintButtons(active){
+    buttons.forEach(function(b){
+      const on = Number(b.dataset.n) === active;
+      b.setAttribute('aria-pressed', String(on));
+      b.style.background = on ? 'var(--ink)' : 'transparent';
+      b.style.color = on ? 'var(--paper)' : 'var(--ink)';
+      b.style.borderColor = on ? 'var(--ink)' : 'var(--line-2)';
+    });
+  }
+
+  function update(n){
+    const result = drawGrid(n);
+    const batches = result.batches;
+    const rem = result.rem;
+    drawChain(n);
+
+    countEl.textContent = fmt(n) + ' dependent steps — workers can’t help';
+    eqEl.textContent = '⌈' + fmt(n) + ' / 32⌉ = ' + fmt(batches) + ' batches';
+    partialEl.textContent = rem === LANES
+      ? 'N divides evenly · every batch fills all 32 lanes'
+      : 'last batch: ' + fmt(rem) + ' of 32 lanes carry a piece · ' + fmt(LANES - rem) + ' idle';
+    status.textContent = fmt(n) + ' independent pieces: ' + fmt(n) +
+      ' sequential steps in one chain, or ' + fmt(batches) +
+      ' batches across 32 lanes.';
+    svg.setAttribute('aria-label', 'Chain versus pile for ' + fmt(n) +
+      ' independent pieces. Left: ' + fmt(n) + ' dependent steps in one coral chain; ' +
+      'extra workers cannot shorten it. Right: ' + fmt(n) + ' pieces packed into 32 teal ' +
+      'lanes, needing ' + fmt(batches) + ' batches. Pink notes: an arithmetic model, not ' +
+      '32 hardware cycles; PMPP 2009 peak floating-point about 10 to 1 GPU to CPU in peak ' +
+      'execution resources, not application speedup.');
+    paintButtons(n);
+  }
+
+  update(1000);   // the book's 1,000-piece example
+})();
+</script>
+
+<script>
+// --- fig-split / fig-hist animation ---
+// Fig 3 only. Keeps the schematic readable at rest (step 0) and, on play,
+// lights the GRID 0 thread squares in two waves while pulsing the host→grid→host
+// control-flow arrows in order, then briefly lights the later GRID 1 phase.
+(function(){
+  const svg = document.getElementById('fig-split');
+  const ui  = document.getElementById('split-ui');
+  if (!svg || !ui) return;
+
+  // The 24 squares are built by the page script; order them row-major so the
+  // "wave" sweeps the grid instead of following raw DOM order.
+  const threads = Array.from(svg.querySelectorAll('#split-threads rect')).sort((a,b)=>{
+    const ay=+a.getAttribute('y'), by=+b.getAttribute('y');
+    return ay!==by ? ay-by : (+a.getAttribute('x'))-(+b.getAttribute('x'));
+  });
+  const allThreads = v => threads.forEach(el=>{ el.style.opacity=v; });
+  const wave = p => {                      // p 0→1 lights 12 squares, then the next 12
+    const lit = Math.round(Math.max(0,Math.min(1,p)) * threads.length);
+    threads.forEach((el,i)=>{ el.style.opacity = i<lit ? 1 : 0.3; });
+  };
+  const set  = (id,v)=>{ const el=document.getElementById(id); if(el) el.style.opacity=v; };
+  const glow = (id,c)=>{ const el=document.getElementById(id); if(el) el.style.filter = c ? 'drop-shadow(0 0 5px '+c+')' : ''; };
+
+  // Arrows march continuously; the timeline emphasises them in control-flow order.
+  GPUFlow.pulse('#fig-split', { speed: 1 });
+
+  GPUScrubber.create(ui, [
+    { label:'Host: prepare inputs (ordinary CPU code)', dur:1.6, at:()=>{
+      set('split-arrow-prep',1); set('split-arrow-consume',0.28); set('split-arrow-return',0.22);
+      allThreads(1); glow('split-host-prep','var(--blue)'); glow('split-grid0',null); glow('split-grid1',null);
+    } },
+    { label:'Device: GRID 0 starts — many threads launch together', dur:2.4, at:t=>{
+      set('split-arrow-prep',1); set('split-arrow-consume',0.28); set('split-arrow-return',0.22);
+      wave(t); glow('split-grid0','var(--teal)'); glow('split-host-prep',null); glow('split-grid1',null);
+    } },
+    { label:'Host: consume the result (resume CPU code)', dur:1.8, at:()=>{
+      set('split-arrow-prep',0.3); set('split-arrow-consume',1); set('split-arrow-return',0.22);
+      allThreads(1); glow('split-host-consume','var(--blue)'); glow('split-grid0',null); glow('split-grid1',null);
+    } },
+    { label:'Device: a later phase (GRID 1) follows the same rhythm', dur:1.6, at:()=>{
+      set('split-arrow-prep',0.3); set('split-arrow-consume',0.35); set('split-arrow-return',1);
+      allThreads(1); glow('split-grid1','var(--teal)'); glow('split-host-consume',null); glow('split-grid0',null);
+    } }
+  ], { loop:true, label:'Host/device control-flow schematic' });
+})();
 </script>
 </body>
 </html>
