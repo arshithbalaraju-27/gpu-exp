@@ -4,19 +4,48 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <script>try{var t=localStorage.getItem('gpux2-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <title>05 · Shared-Memory Tiling — GPU Explorer</title>
-<meta name="description" content="Tiled matrix multiplication: shared-memory reuse, coalesced tile loads, edge guards, and global-traffic arithmetic.">
+<meta name="description" content="Tiled matrix multiplication: a cooperative load, two barriers, sixteen-way on-chip reuse, edge guards, and the global-traffic arithmetic.">
 <link rel="stylesheet" href="../assets/tokens.css">
 <link rel="stylesheet" href="../assets/base.css">
 <link rel="stylesheet" href="../assets/components.css">
 <style>
-  /* page-local figure sizing — cap rendered heights so no block dominates the scroll.
-     SVGs keep their viewBox ratio (letterboxed centered); logic untouched. */
-  #poke-svg { max-height: 340px; }
-  #fan svg.diag, #edges svg.diag { max-height: 280px; }
+  /* Act 05 only. Every selector is local to this page's figures or instrumentation. */
   figure.fig { padding: 16px 18px 14px; }
   figure.fig figcaption { margin-top: 10px; padding-top: 8px; }
-  .trade-prose { max-width: 62ch; }
-  .trade-prose p { margin-block: 0 14px; }
+  #fig-tile-phase { max-height: 660px; }
+  #fig-coalesce { max-height: 350px; }
+  #fig-edge { max-height: 500px; }
+  .act05-scroll { overflow-x: auto; overscroll-behavior-inline: contain; border-radius: 10px; }
+  .act05-scroll:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+  .act05-stage-note { min-height: 44px; }
+  .act05-meters { display: grid; grid-template-columns: .75fr .75fr 1.35fr 1.35fr; gap: 8px; margin: 12px 0; }
+  .act05-meter { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper-2); }
+  .act05-meter span { display: block; font: 11px/1.35 var(--font-mono); color: var(--ink-3); }
+  .act05-meter strong { display: block; margin-top: 3px; font: 700 17px/1.3 var(--font-mono); font-variant-numeric: tabular-nums; }
+  .act05-meter.naive { border-top: 3px solid var(--coral); }
+  .act05-meter.tiled { border-top: 3px solid var(--gold); }
+  .act05-meter.control { border-top: 3px solid var(--blue); }
+  .act05-meter.compute { border-top: 3px solid var(--teal); }
+  .act05-readout { margin: 10px 0 0; min-height: 44px; padding: 9px 12px; border-left: 3px solid var(--pink); background: var(--pink-soft); border-radius: 0 8px 8px 0; color: var(--ink-2); font: 12px/1.55 var(--font-mono); }
+  .act05-mathnote { margin: 8px 0 12px; color: var(--ink-2); font-size: 13px; }
+  .act05-mode { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0 0 12px; }
+  .act05-mode button[aria-pressed="true"] { background: var(--blue-soft); border-color: var(--blue); }
+  #fig-tile-phase [data-inspect], #fig-coalesce [data-lane], #fig-edge [data-inspect] { cursor: pointer; }
+  #fig-tile-phase [data-inspect]:focus-visible, #fig-coalesce [data-lane]:focus-visible, #fig-edge [data-inspect]:focus-visible { outline: none; filter: drop-shadow(0 0 3px var(--pink)); }
+  #fig-tile-phase [data-inspect]:focus-visible > rect:first-child, #fig-coalesce [data-lane]:focus-visible > rect:first-child, #fig-edge [data-inspect]:focus-visible > rect:first-child { stroke: var(--pink); stroke-width: 3; }
+  .act05-next { max-width: 70ch; }
+  @media (max-width: 860px) {
+    #coalescing .figrow { grid-template-columns: minmax(0, 1fr); }
+    #coalescing .figrow > figure, #coalescing .figrow > aside { min-width: 0; }
+  }
+  @media (max-width: 760px) {
+    .act05-meters { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 640px) {
+    .act05-scroll .diag { min-width: 900px; }
+    .act05-scroll::after { content: "pan the stage horizontally →"; display: block; position: sticky; left: 8px; width: max-content; margin: -22px 0 6px 8px; padding: 2px 7px; border-radius: 5px; background: var(--card); color: var(--ink-2); font: 11px var(--font-mono); pointer-events: none; }
+    .act05-meter strong { font-size: 14px; }
+  }
 </style>
 </head>
 <body>
@@ -30,152 +59,160 @@
 </svg>
 
 <!-- ============ HOOK ============ -->
-<section class="sec-3" id="hook">
+<section id="hook">
   <div class="wrap">
-    <p class="kicker">Act 05 · Shared-Memory Tiling · PMPP Ch. 5, §6.2</p>
+    <p class="kicker">Act 05 · Shared-Memory Tiling · PMPP Ch. 5, §5.3–5.4</p>
     <h1>Shared-Memory Tiling: make global memory rare</h1>
-    <p class="lede">A global value can be hundreds of cycles away, and global bandwidth is finite.
-    A thread block can still make that value serve sixteen multiply-accumulates instead of one.</p>
-    <p>Naive matmul repeatedly asks global memory for overlapping rows and columns. The book’s answer
-    is <strong>tiling</strong>: choose working subsets small enough for shared memory, cooperatively
-    stage one A tile and one B tile, then compute that phase’s partial dot products on-chip before
-    sliding both tiles along the K dimension.</p>
+    <p class="lede">Two hundred fifty-six threads walk to DRAM together, set their cargo on a little
+    gold stage, wait for the whole company to arrive — then each staged value does sixteen jobs.</p>
+    <p>Naive matrix multiplication keeps fetching overlapping rows and columns from global memory.
+    Tiling turns that repetition into a choreography: stage one A tile and one B tile in
+    <code>__shared__</code>, publish them with a barrier, accumulate this phase’s partial dot products
+    on-chip, protect the buffers with a second barrier, and slide one step along K.</p>
   </div>
 </section>
 
-<!-- ============ THE TRADE ============ -->
-<section class="sec-2" id="trade">
+<!-- ============ NARRATIVE BRIDGE (the old Trade ledger, dissolved) ============ -->
+<section class="sec-2" id="bridge">
   <div class="wrap">
-    <p class="kicker">The Trade</p>
-    <h2>What you pay, what you get</h2>
-    <div class="ledger">
-      <div class="ledger-row">
-        <span class="ltag ltag-coral">Constraint</span>
-        <p class="ledger-text">Naive square matmul requests <strong>2N³ input floats</strong> from
-        global memory. Its inner loop has CGMA = 1.0: one multiply plus one add for every two global
-        accesses, so finite bandwidth can cap performance before the arithmetic peak matters.</p>
-      </div>
-      <div class="ledger-row">
-        <span class="ltag ltag-blue">Design</span>
-        <p class="ledger-text">Each block owns one C tile and walks through ceil(N/T) phases. In each
-        phase, its T×T threads cooperatively load one A tile and one B tile into
-        <code>__shared__</code>, then accumulate T partial products per thread.</p>
-      </div>
-      <div class="ledger-row">
-        <span class="ltag ltag-gold">Tax</span>
-        <p class="ledger-text">Shared capacity is finite, two barriers per phase enforce reuse safety,
-        global and tile-local index systems must agree, and ragged matrices need checked loads,
-        zero-fill, and a checked final store. Larger tiles increase reuse but can reduce resident-block
-        counts by demanding more shared memory.</p>
-      </div>
-      <div class="ledger-row">
-        <span class="ltag ltag-teal">Trick</span>
-        <p class="ledger-text">Exploit <strong>locality</strong>: each staged element serves T threads
-        during that phase. With width divisible by T, global reads fall from 2N³ to 2N³/T. The loads
-        are also arranged along row-major addresses so neighboring x-threads request neighbors in DRAM.</p>
-      </div>
-    </div>
+    <p class="kicker">From the last acts</p>
+    <h2>The block becomes a memory-saving ensemble</h2>
+    <p>Act 04 put global memory at the far, high-latency end of the hierarchy. Act 03 showed how
+    resident warps can cover a wait with other work. But latency hiding is not a license for unlimited
+    traffic: in square naive matmul, N² outputs each request 2N inputs, so the grid issues
+    <strong>2N³ global reads</strong>. Each FMA consumes a fresh A value and a fresh B value from DRAM;
+    bandwidth can become the ceiling long before the arithmetic units reach theirs.</p>
+    <p>The design response is not a bigger trip to DRAM. It is a smaller, shared working set. A block
+    owning a 16×16 C tile lets its 256 threads cooperatively fetch one A element and one B element each.
+    The two gold 16×16 arrays cost only <strong>2 kB per block</strong>. In return, each staged element
+    serves sixteen outputs in that phase, reducing ideal global input reads from 2N³ to
+    <strong>2N³/16</strong>. The same two buffers are refilled phase after phase — that focused reuse is
+    the book’s <em>locality</em>.</p>
+    <p>The tax is coordination and capacity. One <code>__syncthreads()</code> must publish every producer’s
+    value before any consumer reads; another must keep the next load from overwriting a value a slower
+    thread still needs. Shared memory is partitioned among resident blocks, so a larger footprint can
+    leave fewer warps available for latency hiding. And the guards ahead have their own fine print: all
+    threads still meet at the barriers here, but what happens when threads <em>within one warp</em> take
+    different paths through an <code>if</code>? Act 06 opens that door.</p>
   </div>
 </section>
 
 <!-- ============ THE POKE ============ -->
-<section class="sec-2" id="poke">
+<section class="sec-3" id="poke">
   <div class="wrap">
-    <p class="kicker">The Poke</p>
-    <h2>One tile phase, two barriers</h2>
-    <p class="lede">Scrub one <code>m</code>-loop phase. A divisible-width dot product uses
-    N/TILE_WIDTH phases; the guarded kernel below rounds that count up. Each phase loads overlapping
-    inputs once for the block, waits until staging is complete, accumulates from shared memory, then
-    waits again before any thread may overwrite those buffers for the next phase.</p>
+    <p class="kicker">The Poke · the flagship stage</p>
+    <h2>Fetch. Curtain. Sixteen-way reuse. Slide.</h2>
+    <p class="lede">Step through two complete tile phases of a 96×96 multiplication with 16×16 tiles.
+    This block owns C tile <code>(blockIdx.y=2, blockIdx.x=3)</code>. Coral is the global fetch, gold is
+    the shared stage, blue is the block-wide curtain, and teal is partial accumulation in registers.</p>
+    <p>The coral packets spotlight one row of sixteen fetchers so their journeys remain visible; all
+    sixteen rows cooperate. Their stagger is drawn for legibility, not proposed as a hardware timing
+    diagram. The two counters compare the <strong>whole 36-block multiplication after the same number
+    of completed K phases</strong>, not elapsed wall-clock time.</p>
 
-  <figure class="fig">
-    <svg id="poke-svg" class="diag" viewBox="0 0 760 420" width="100%" role="img" aria-label="Tiled matmul phase: A slides right and B slides down along K; tiles are staged, published by a barrier, consumed from shared memory, protected by a second barrier, then advanced.">
-      <!-- DRAM shelves -->
-      <text x="20" y="28" class="d-lbl-sm">GLOBAL MEMORY (DRAM) · hundreds of cycles away</text>
-      <rect x="20" y="44" width="230" height="104" class="d-shelf" rx="6"/>
-      <text x="32" y="68" class="d-lbl">matrix A</text>
-      <text x="32" y="84" class="d-lbl-sm">rows</text>
-      <line x1="20" y1="92" x2="250" y2="92" stroke="var(--coral)" stroke-width="0.5" opacity="0.5"/>
-      <line x1="20" y1="112" x2="250" y2="112" stroke="var(--coral)" stroke-width="0.5" opacity="0.5"/>
-      <line x1="20" y1="132" x2="250" y2="132" stroke="var(--coral)" stroke-width="0.5" opacity="0.5"/>
-      <g id="curA"><rect x="130" y="56" width="52" height="52" fill="var(--gold-soft)" stroke="var(--gold)" stroke-width="2.5"/><text x="156" y="50" class="d-num" text-anchor="middle">tile m</text></g>
-      <g id="nextA"><rect x="188" y="56" width="52" height="52" fill="none" stroke="var(--gold)" stroke-width="2" stroke-dasharray="5 4"/><text x="214" y="50" class="d-num" text-anchor="middle">m+1</text></g>
-      <rect x="20" y="252" width="230" height="124" class="d-shelf" rx="6"/>
-      <text x="32" y="276" class="d-lbl">matrix B</text>
-      <text x="32" y="292" class="d-lbl-sm">columns</text>
-      <line x1="20" y1="300" x2="250" y2="300" stroke="var(--coral)" stroke-width="0.5" opacity="0.5"/>
-      <line x1="20" y1="320" x2="250" y2="320" stroke="var(--coral)" stroke-width="0.5" opacity="0.5"/>
-      <line x1="20" y1="340" x2="250" y2="340" stroke="var(--coral)" stroke-width="0.5" opacity="0.5"/>
-      <g id="curB"><rect x="130" y="264" width="52" height="44" fill="var(--gold-soft)" stroke="var(--gold)" stroke-width="2.5"/><text x="156" y="290" class="d-num" text-anchor="middle">tile m</text></g>
-      <g id="nextB"><rect x="130" y="322" width="52" height="44" fill="none" stroke="var(--gold)" stroke-width="2" stroke-dasharray="5 4"/><text x="194" y="350" class="d-num">m+1 ↓</text></g>
-      <text x="135" y="378" class="d-num">this block = (blockIdx.y, blockIdx.x)</text>
+    <figure class="fig">
+      <div class="act05-scroll" tabindex="0" role="region" aria-label="Scrollable tiled-matmul stage">
+        <svg id="fig-tile-phase" class="diag" viewBox="0 0 1100 590" width="100%" role="img"
+             aria-describedby="tile-stage-status tile-inspector fig-tile-phase-caption"
+             aria-label="Two-phase tiled matrix multiplication choreography. Global A and B tiles move to shared memory, eight warps meet barriers, shared values accumulate into a C tile, and the phase advances.">
+          <defs>
+            <marker id="tile-arrow-coral" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="var(--coral)"/></marker>
+            <marker id="tile-arrow-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="var(--teal)"/></marker>
+            <marker id="tile-arrow-gold" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="var(--gold)"/></marker>
+            <marker id="tile-arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="var(--blue)"/></marker>
+          </defs>
 
-      <!-- SM blob -->
-      <rect x="320" y="44" width="420" height="330" rx="18" class="d-ctl" opacity="0.55"/>
-      <text x="336" y="66" class="d-lbl">one SM · this block’s view</text>
-      <!-- shared memory boxes -->
-      <g id="shA" data-bind="shA">
-        <rect x="344" y="86" width="152" height="112" class="d-box" rx="4"/>
-        <line x1="382" y1="86" x2="382" y2="198" stroke="var(--gold)" stroke-width="0.5" opacity="0.6"/>
-        <line x1="420" y1="86" x2="420" y2="198" stroke="var(--gold)" stroke-width="0.5" opacity="0.6"/>
-        <line x1="458" y1="86" x2="458" y2="198" stroke="var(--gold)" stroke-width="0.5" opacity="0.6"/>
-        <line x1="344" y1="114" x2="496" y2="114" stroke="var(--gold)" stroke-width="0.5" opacity="0.6"/>
-        <line x1="344" y1="142" x2="496" y2="142" stroke="var(--gold)" stroke-width="0.5" opacity="0.6"/>
-        <line x1="344" y1="170" x2="496" y2="170" stroke="var(--gold)" stroke-width="0.5" opacity="0.6"/>
-        <text x="352" y="104" class="d-lbl-sm">shared · tileA[16][16]</text>
-      </g>
-      <g id="shB" data-bind="shB">
-        <rect x="520" y="86" width="152" height="112" class="d-box" rx="4"/>
-        <line x1="558" y1="86" x2="558" y2="198" stroke="var(--gold)" stroke-width="0.5" opacity="0.6"/>
-        <line x1="596" y1="86" x2="596" y2="198" stroke="var(--gold)" stroke-width="0.5" opacity="0.6"/>
-        <line x1="634" y1="86" x2="634" y2="198" stroke="var(--gold)" stroke-width="0.5" opacity="0.6"/>
-        <line x1="520" y1="114" x2="672" y2="114" stroke="var(--gold)" stroke-width="0.5" opacity="0.6"/>
-        <line x1="520" y1="142" x2="672" y2="142" stroke="var(--gold)" stroke-width="0.5" opacity="0.6"/>
-        <line x1="520" y1="170" x2="672" y2="170" stroke="var(--gold)" stroke-width="0.5" opacity="0.6"/>
-        <text x="528" y="104" class="d-lbl-sm">shared · tileB[16][16]</text>
-      </g>
-      <text x="344" y="216" class="d-lbl-sm">on-chip · low-latency, highly parallel access</text>
-      <!-- barrier -->
-      <ellipse id="ring" data-bind="ring" cx="440" cy="296" rx="86" ry="26" fill="none" stroke="var(--blue)" stroke-width="3" opacity="0"/>
-      <text id="ringLbl" x="440" y="340" text-anchor="middle" class="d-lbl" opacity="0" fill="var(--blue)">__syncthreads() — all 256 threads wait here</text>
-      <!-- register slots -->
-      <text x="576" y="266" class="d-lbl-sm">registers · acc</text>
-      <rect id="s0" x="576" y="276" width="28" height="22" class="d-reg" rx="3" opacity="0"/>
-      <rect id="s1" x="612" y="276" width="28" height="22" class="d-reg" rx="3" opacity="0"/>
-      <rect id="s2" x="648" y="276" width="28" height="22" class="d-reg" rx="3" opacity="0"/>
-      <rect id="s3" x="684" y="276" width="28" height="22" class="d-reg" rx="3" opacity="0"/>
-      <text id="kstep" x="576" y="318" class="d-num" opacity="0">k = 0 / 16</text>
-      <!-- LOAD flows (coral) -->
-      <path id="loadA" data-bind="loadA" class="flow" data-dur="1.2" style="stroke:var(--coral)" d="M252,82 C296,82 306,130 342,148" fill="none" stroke-width="2.5" opacity="0" marker-end="url(#arr-coral)"/>
-      <path id="loadB" data-bind="loadB" class="flow" data-dur="1.2" style="stroke:var(--coral)" d="M252,296 C350,296 440,230 518,176" fill="none" stroke-width="2.5" opacity="0" marker-end="url(#arr-coral)"/>
-      <!-- COMPUTE flows (teal) -->
-      <path id="compA" data-bind="compA" class="flow" data-dur="1.1" style="stroke:var(--teal)" d="M420,198 C440,240 520,272 574,284" fill="none" stroke-width="2.5" opacity="0" marker-end="url(#arr-teal)"/>
-      <path id="compB" data-bind="compB" class="flow" data-dur="1.1" style="stroke:var(--teal)" d="M596,198 C620,230 660,256 690,274" fill="none" stroke-width="2.5" opacity="0" marker-end="url(#arr-teal)"/>
-      <text x="352" y="252" class="d-lbl-sm" fill="var(--teal)" opacity="0" id="compNote">reuse on-chip; avoid repeated global reads</text>
-      <!-- m counter -->
-      <text id="mcount" x="740" y="28" text-anchor="end" class="d-num" opacity="0">m = 0</text>
-      <!-- phase legend -->
-      <text id="ph-load" x="30" y="408" class="d-lbl" fill="var(--coral)" opacity="0.15">① LOAD</text>
-      <text id="ph-sync" x="180" y="408" class="d-lbl" fill="var(--blue)" opacity="0.15">② SYNC</text>
-      <text id="ph-comp" x="360" y="408" class="d-lbl" fill="var(--teal)" opacity="0.15">③ COMPUTE</text>
-      <text id="ph-next" x="580" y="408" class="d-lbl" fill="var(--blue)" opacity="0.15">④ SYNC → NEXT</text>
-      <defs>
-        <marker id="arr-coral" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--coral)"/></marker>
-        <marker id="arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--teal)"/></marker>
-      </defs>
-    </svg>
-    <div id="poke-scrub"></div>
-    <figcaption>Fig. 1 — One tile phase. Coral = global traffic; gold = on-chip staging; teal =
-    register accumulation. The blue barrier appears first to publish the tiles, then to protect them
-    from replacement until every reader is done.</figcaption>
-  </figure>
+          <rect class="d-note act05-stage-note" x="20" y="14" width="1060" height="42" rx="10"/>
+          <text id="tile-narration" class="d-lbl" x="34" y="40" text-anchor="start">LOAD · phase m = 0</text>
 
-  <div class="figrow">
-    <p class="margin-note">Hover the highlighted lines of the kernel below — the matching hardware in the diagram lights
-    up. This is one resident block’s view inside a <strong>streaming multiprocessor (SM)</strong>: the
-    loop runs <span class="d-num">ceil(N/16)</span> times with the edge guards below, and every
-    thread must pass both barriers in every phase.</p>
-  </div>
+          <!-- Three wings of the stage. -->
+          <rect class="d-shelf" x="20" y="72" width="220" height="492" rx="14" opacity=".38"/>
+          <rect class="d-box" x="258" y="72" width="410" height="492" rx="14" opacity=".34"/>
+          <rect class="d-ctl" x="686" y="72" width="394" height="492" rx="14" opacity=".22"/>
+          <text class="d-lbl" x="36" y="98">GLOBAL MEMORY · 6×6 tiles</text>
+          <text class="d-lbl" x="274" y="98">SHARED STAGE · this block only</text>
+          <text class="d-lbl" x="702" y="98">REGISTERS · one acc per thread</text>
+
+          <!-- Each small square in these DRAM matrices stands for one 16×16 tile. -->
+          <text class="d-num" x="50" y="126">A · tile row by = 2 · slide →</text>
+          <g id="tile-global-a"></g>
+          <rect id="tile-current-a" x="50" y="184" width="24" height="24" rx="2" fill="var(--coral-soft)" stroke="var(--coral)" stroke-width="3" data-bind="loadA"/>
+          <g id="tile-current-a-hot" data-inspect="global" tabindex="0" role="button" aria-label="Inspect the current global A tile">
+            <rect x="50" y="184" width="24" height="24" fill="transparent"/>
+          </g>
+          <text class="d-num" x="50" y="357">B · tile col bx = 3 · slide ↓</text>
+          <g id="tile-global-b"></g>
+          <rect id="tile-current-b" x="122" y="371" width="24" height="24" rx="2" fill="var(--coral-soft)" stroke="var(--coral)" stroke-width="3" data-bind="loadB"/>
+          <text class="d-lbl-sm" x="36" y="536">one drawn square = 256 floats</text>
+          <text class="d-lbl-sm" x="36" y="552">only one tile pair leaves DRAM per phase</text>
+
+          <!-- Full 16×16 shared arrays; populated and highlighted absolutely by script. -->
+          <text class="d-num" x="285" y="128">A_s[16][16] · 1 kB</text>
+          <text class="d-num" x="480" y="128">B_s[16][16] · 1 kB</text>
+          <g id="tile-shared-a" data-bind="shA"></g>
+          <g id="tile-shared-b" data-bind="shB"></g>
+          <g id="tile-shared-a-hot" data-inspect="shared" tabindex="0" role="button" aria-label="Inspect reuse of one staged A element">
+            <rect x="280" y="139" width="154" height="166" fill="transparent"/>
+          </g>
+          <path id="tile-load-path-a" d="M194 196 C242 196 238 174 280 174" fill="none" stroke="var(--coral)" stroke-width="2" marker-end="url(#tile-arrow-coral)"/>
+          <path id="tile-load-path-b" d="M194 383 C252 383 406 250 475 228" fill="none" stroke="var(--coral)" stroke-width="2" marker-end="url(#tile-arrow-coral)"/>
+          <g id="tile-packets-a" fill="var(--coral)"></g>
+          <g id="tile-packets-b" fill="var(--coral)"></g>
+          <text class="d-lbl-sm" x="285" y="316">256 threads: each contributes A[ty][tx] + B[ty][tx]</text>
+
+          <!-- The blue curtain and all eight warps in a 256-thread block. -->
+          <g id="tile-curtain" data-bind="sync" data-inspect="barrier" tabindex="0" role="button" aria-label="Inspect the block-wide barrier">
+            <rect x="277" y="338" width="372" height="26" rx="8" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="2" stroke-dasharray="8 5"/>
+            <path d="M293 340 V362 M317 340 V362 M341 340 V362 M365 340 V362 M389 340 V362 M413 340 V362 M437 340 V362 M461 340 V362 M485 340 V362 M509 340 V362 M533 340 V362 M557 340 V362 M581 340 V362 M605 340 V362 M629 340 V362" stroke="var(--blue)" stroke-width="1" opacity=".45"/>
+          </g>
+          <text id="tile-barrier-label" class="d-num" x="463" y="384" text-anchor="middle" fill="var(--blue)">__syncthreads()</text>
+          <g id="tile-warps"></g>
+          <text id="tile-warps-label" class="d-lbl-sm" x="463" y="454" text-anchor="middle">8 warps · 256 threads · one block-wide rendezvous</text>
+          <text class="d-lbl-sm" x="275" y="493">curtain 1: every store is visible before any read</text>
+          <text class="d-lbl-sm" x="275" y="511">curtain 2: every read finishes before replacement</text>
+          <text class="d-lbl-sm" x="275" y="543" fill="var(--pink)">hover / focus / click the stage for an index readout</text>
+
+          <!-- Partial C accumulators. Every cell is one thread's private register. -->
+          <text id="tile-c-label" class="d-num" x="730" y="128">C tile (bx=3, by=2) · 0 / 6 phases retired</text>
+          <g id="tile-c-cells"></g>
+          <path id="tile-compute-a" data-bind="compute" d="M435 220 C548 220 635 191 724 191" fill="none" stroke="var(--teal)" stroke-width="2" marker-end="url(#tile-arrow-teal)"/>
+          <path id="tile-compute-b" data-bind="compute" d="M625 220 C678 220 682 256 724 256" fill="none" stroke="var(--teal)" stroke-width="2" marker-end="url(#tile-arrow-teal)"/>
+          <text id="tile-k-label" class="d-lbl" x="810" y="340" text-anchor="middle" fill="var(--teal)">waiting for the first published tile</text>
+
+          <!-- The reuse fan is part of the dance, not a separate analogy. -->
+          <g id="tile-reuse" data-inspect="reuse" tabindex="0" role="button" aria-label="Inspect one A element serving sixteen C accumulators">
+            <text class="d-lbl-sm" x="702" y="384">ONE GOLD VALUE · SIXTEEN TEAL BENEFICIARIES</text>
+            <rect x="702" y="406" width="62" height="40" rx="5" fill="var(--gold-soft)" stroke="var(--gold)" stroke-width="2"/>
+            <text id="tile-reuse-source" class="d-num" x="733" y="423" text-anchor="middle" style="font-size:9px">A_s[2][0]</text>
+            <text class="d-num" x="733" y="438" text-anchor="middle" style="font-size:9px">1 global load</text>
+            <g id="tile-reuse-lines"></g>
+            <g id="tile-reuse-cells"></g>
+            <text class="d-num" x="780" y="469">C[2][0…15] · sixteen distinct tx accumulators</text>
+            <text id="tile-reuse-b" class="d-lbl-sm" x="702" y="493">B_s[0][5] has the mirror-image fan down sixteen C rows.</text>
+            <text class="d-lbl-sm" x="702" y="518">The other operand still differs per output: reuse is per element,</text>
+            <text class="d-lbl-sm" x="702" y="535">not one product copied into sixteen answers.</text>
+          </g>
+        </svg>
+      </div>
+
+      <div class="act05-meters" role="group" aria-label="Whole-matrix traffic after completed K phases">
+        <div class="act05-meter control"><span>completed K phases</span><strong id="tile-phase-count">0 / 6</strong></div>
+        <div class="act05-meter compute"><span>within current phase</span><strong id="tile-k-count">awaiting tile</strong></div>
+        <div class="act05-meter naive"><span>naive global reads · 2N³ progress</span><strong id="tile-naive-count">0</strong></div>
+        <div class="act05-meter tiled"><span>tiled global reads · all 36 blocks</span><strong id="tile-tiled-count">0</strong></div>
+      </div>
+      <p id="tile-stage-status" class="act05-readout" role="status" aria-live="polite" aria-atomic="true">Phase 0 is ready to load.</p>
+      <p id="tile-inspector" class="act05-readout" aria-live="polite">Inspect the gold stage: at compute step k, A_s[ty][k] serves all sixteen tx outputs in C row ty.</p>
+      <p class="act05-mathnote">Counted at each completed phase, across all 36 output blocks: naive =
+      completed × 9,216 outputs × 32 reads; tiled = completed × 36 blocks × 512 fresh input floats.
+      Full six-phase finish: <strong>1,769,472 vs 110,592 = exactly 16× fewer</strong>.</p>
+      <div id="tile-controls"></div>
+      <figcaption id="fig-tile-phase-caption">Fig. 1 — The cooperative tile dance (PMPP Fig. 5.6–5.8).
+      The first barrier publishes the stage; the second protects it from the next phase. Accumulators stay
+      in registers while A moves right and B moves down. At each k, the pink-outlined A element serves
+      sixteen different C columns (and a B element serves sixteen rows); the arithmetic is sixteen distinct
+      FMAs, not sixteen copies of one product. Packet spacing and phase durations are schematic.</figcaption>
+    </figure>
   </div>
 </section>
 
@@ -183,199 +220,173 @@
 <section class="sec-2" id="kernel">
   <div class="wrap">
     <p class="kicker">The Kernel</p>
-    <h2>Tiled matmul, including ragged edges</h2>
+    <h2>The choreography, written as index math</h2>
+    <p>Hover or keyboard-focus a pink line to light its counterpart on the stage above. There are two
+    coordinate systems: <code>row</code>/<code>col</code> name this thread’s global C output, while
+    <code>ty</code>/<code>tx</code> name its slot in the current shared tile.</p>
     <pre id="tile-code"><code><span class="tk-kw">__global__</span> <span class="tk-kw">void</span> <span class="tk-fn">tiledMatmul</span>(<span class="tk-kw">float</span>* A, <span class="tk-kw">float</span>* B, <span class="tk-kw">float</span>* C, <span class="tk-kw">int</span> N) {
-  <span class="tk-hl" data-bind="shA" tabindex="0">__shared__ float tileA[16][16];</span>   <span class="tk-cm">// on-chip staging, one per block</span>
+  <span class="tk-hl" data-bind="shA" tabindex="0">__shared__ float tileA[16][16];</span>   <span class="tk-cm">// one 1-kB gold stage per block</span>
   <span class="tk-hl" data-bind="shB" tabindex="0">__shared__ float tileB[16][16];</span>
-  <span class="tk-kw">int</span> row = blockIdx.y*<span class="tk-num">16</span> + threadIdx.y;  <span class="tk-cm">// global index — system #1</span>
-  <span class="tk-kw">int</span> col = blockIdx.x*<span class="tk-num">16</span> + threadIdx.x;
-  <span class="tk-kw">float</span> acc = <span class="tk-num">0.0f</span>;
+  <span class="tk-kw">int</span> tx = threadIdx.x, ty = threadIdx.y;
+  <span class="tk-kw">int</span> row = blockIdx.y*<span class="tk-num">16</span> + ty;
+  <span class="tk-kw">int</span> col = blockIdx.x*<span class="tk-num">16</span> + tx;
+  <span class="tk-kw">float</span> acc = <span class="tk-num">0.0f</span>;                       <span class="tk-cm">// survives every tile replacement</span>
   <span class="tk-kw">for</span> (<span class="tk-kw">int</span> m = <span class="tk-num">0</span>; m &lt; (N + <span class="tk-num">15</span>)/<span class="tk-num">16</span>; ++m) {
-    <span class="tk-kw">int</span> ac = m*<span class="tk-num">16</span> + threadIdx.x;   <span class="tk-cm">// in-tile index — system #2</span>
-    <span class="tk-kw">int</span> bRow = m*<span class="tk-num">16</span> + threadIdx.y;
-    <span class="tk-hl" data-bind="loadA" tabindex="0"><span class="tk-kw">if</span> (row &lt; N &amp;&amp; ac &lt; N) tileA[threadIdx.y][threadIdx.x] = A[row*N + ac];</span>
-    <span class="tk-kw">else</span>                   tileA[threadIdx.y][threadIdx.x] = <span class="tk-num">0.0f</span>;  <span class="tk-cm">// zero-pad the overhang</span>
-    <span class="tk-hl" data-bind="loadB" tabindex="0"><span class="tk-kw">if</span> (bRow &lt; N &amp;&amp; col &lt; N) tileB[threadIdx.y][threadIdx.x] = B[bRow*N + col];</span>
-    <span class="tk-kw">else</span>                   tileB[threadIdx.y][threadIdx.x] = <span class="tk-num">0.0f</span>;
-    <span class="tk-hl" data-bind="ring" tabindex="0">__syncthreads();</span>               <span class="tk-cm">// the barrier: tile is fully staged</span>
-    <span class="tk-hl" data-bind="compA" tabindex="0"><span class="tk-kw">for</span> (<span class="tk-kw">int</span> k = <span class="tk-num">0</span>; k &lt; <span class="tk-num">16</span>; ++k)</span>
-      <span class="tk-hl" data-bind="compB" tabindex="0">acc += tileA[threadIdx.y][k] * tileB[k][threadIdx.x];</span>  <span class="tk-cm">// low-latency shared reads</span>
-    <span class="tk-hl" data-bind="ring" tabindex="0">__syncthreads();</span>               <span class="tk-cm">// nobody rewrites the tile mid-read</span>
+    <span class="tk-kw">int</span> ac = m*<span class="tk-num">16</span> + tx;
+    <span class="tk-kw">int</span> bRow = m*<span class="tk-num">16</span> + ty;
+    <span class="tk-hl" data-bind="loadA" tabindex="0"><span class="tk-kw">if</span> (row &lt; N &amp;&amp; ac &lt; N) tileA[ty][tx] = A[row*N + ac];</span>
+    <span class="tk-kw">else</span>                       tileA[ty][tx] = <span class="tk-num">0.0f</span>;
+    <span class="tk-hl" data-bind="loadB" tabindex="0"><span class="tk-kw">if</span> (bRow &lt; N &amp;&amp; col &lt; N) tileB[ty][tx] = B[bRow*N + col];</span>
+    <span class="tk-kw">else</span>                       tileB[ty][tx] = <span class="tk-num">0.0f</span>;
+    <span class="tk-hl" data-bind="sync" tabindex="0">__syncthreads();</span>                   <span class="tk-cm">// publish both completed stages</span>
+    <span class="tk-hl" data-bind="compute" tabindex="0"><span class="tk-kw">for</span> (<span class="tk-kw">int</span> k = <span class="tk-num">0</span>; k &lt; <span class="tk-num">16</span>; ++k)
+      acc += tileA[ty][k] * tileB[k][tx];</span>
+    <span class="tk-hl" data-bind="sync" tabindex="0">__syncthreads();</span>                   <span class="tk-cm">// nobody overwrites a tile mid-read</span>
   }
-  <span class="tk-kw">if</span> (row &lt; N &amp;&amp; col &lt; N) C[row*N + col] = acc;  <span class="tk-cm">// guard the write too</span>
+  <span class="tk-kw">if</span> (row &lt; N &amp;&amp; col &lt; N) C[row*N + col] = acc;
 }</code></pre>
-    <pre><span class="tk-kw">dim3</span> block(<span class="tk-num">16</span>, <span class="tk-num">16</span>);
+    <pre><span class="tk-kw">dim3</span> block(<span class="tk-num">16</span>, <span class="tk-num">16</span>);  <span class="tk-cm">// 256 threads = 8 warps</span>
 <span class="tk-kw">dim3</span> grid((N + <span class="tk-num">15</span>)/<span class="tk-num">16</span>, (N + <span class="tk-num">15</span>)/<span class="tk-num">16</span>);
 tiledMatmul&lt;&lt;&lt;grid, block&gt;&gt;&gt;(A, B, C, N);</pre>
-    <p>Two <code>__syncthreads()</code> per phase protect different hazards: one <em>after loading</em>
-    publishes every producer’s value before any consumer reads; one <em>after computing</em> prevents
-    the next phase from overwriting a value that a slower thread still needs. Both are uniform across
-    the block, including threads whose global loads were masked off.</p>
-  </div>
-</section>
-
-<!-- ============ FIG 1: REUSE FAN ============ -->
-<section class="sec-2" id="fan">
-  <div class="wrap">
-    <p class="kicker">Why it wins</p>
-    <h2>The reuse fan</h2>
-  <div class="figrow">
-    <figure class="fig">
-      <svg class="diag" viewBox="0 0 640 220" width="100%" role="img" aria-label="One gold element fans out by 16 teal lines to 16 register accumulators">
-        <rect x="40" y="80" width="56" height="56" class="d-box" stroke-width="2.5"/>
-        <text x="68" y="70" text-anchor="middle" class="d-lbl-sm">tileA[2][7]</text>
-        <text x="68" y="158" text-anchor="middle" class="d-lbl-sm">loaded from DRAM once</text>
-        <text x="68" y="174" text-anchor="middle" class="d-num">1 global load for this block</text>
-        <g stroke="var(--teal)" stroke-width="1.5" fill="none">
-          <path d="M96,108 C220,108 300,22 372,22"/><path d="M96,108 C220,108 300,35 372,35"/>
-          <path d="M96,108 C220,108 300,48 372,48"/><path d="M96,108 C220,108 300,61 372,61"/>
-          <path d="M96,108 C220,108 300,74 372,74"/><path d="M96,108 C220,108 300,87 372,87"/>
-          <path d="M96,108 C220,108 300,100 372,100"/><path d="M96,108 C220,108 300,113 372,113"/>
-          <path d="M96,108 C220,108 300,126 372,126"/><path d="M96,108 C220,108 300,139 372,139"/>
-          <path d="M96,108 C220,108 300,152 372,152"/><path d="M96,108 C220,108 300,165 372,165"/>
-          <path d="M96,108 C220,108 300,178 372,178"/><path d="M96,108 C220,108 300,191 372,191"/>
-          <path d="M96,108 C220,108 300,204 372,204"/><path d="M96,108 C220,108 300,217 372,217"/>
-        </g>
-        <g class="d-reg">
-          <rect x="374" y="15" width="18" height="14" rx="2"/><rect x="374" y="28" width="18" height="14" rx="2"/>
-          <rect x="374" y="41" width="18" height="14" rx="2"/><rect x="374" y="54" width="18" height="14" rx="2"/>
-          <rect x="374" y="67" width="18" height="14" rx="2"/><rect x="374" y="80" width="18" height="14" rx="2"/>
-          <rect x="374" y="93" width="18" height="14" rx="2"/><rect x="374" y="106" width="18" height="14" rx="2"/>
-          <rect x="374" y="119" width="18" height="14" rx="2"/><rect x="374" y="132" width="18" height="14" rx="2"/>
-          <rect x="374" y="145" width="18" height="14" rx="2"/><rect x="374" y="158" width="18" height="14" rx="2"/>
-          <rect x="374" y="171" width="18" height="14" rx="2"/><rect x="374" y="184" width="18" height="14" rx="2"/>
-          <rect x="374" y="197" width="18" height="14" rx="2"/><rect x="374" y="210" width="18" height="14" rx="2"/>
-        </g>
-        <text x="404" y="25" class="d-num">16 output columns</text>
-        <text x="404" y="112" class="d-lbl-sm">threads share the same C row (ty = 2)</text>
-        <text x="404" y="128" class="d-lbl-sm">but have different tx, so this A element</text>
-        <text x="404" y="144" class="d-lbl-sm">multiplies into 16 different C outputs</text>
-        <text x="404" y="176" class="d-num">16 multiply-accumulates reuse the staged value</text>
-      </svg>
-      <figcaption>Fig. 2 — The A-tile reuse direction. For fixed ty and k, every tx reads the same
-      <code>tileA[ty][k]</code> while producing a different column of C. A B-tile element has the
-      complementary fan: it is reused down sixteen C rows.</figcaption>
-    </figure>
-    <p class="margin-note">This is the whole trick. Shared memory doesn't make DRAM faster — it makes DRAM
-    <em>rare</em>; it does not eliminate shared-memory work. In the book’s 2×2 phase, each staged
-    value serves two threads. Generalizing to 16×16 gives 16 uses per staged value within that phase.
-    Reusing the same small buffers phase after phase creates <strong>locality</strong>: most reads can
-    be served by the small, fast memory while global traffic carries only each phase’s fresh tiles.</p>
-  </div>
+    <p>Both barriers are outside divergent conditionals. Even a thread whose load took the
+    <code>else 0.0f</code> path reaches the same two barriers as every other thread in its block. The load
+    guard decides <em>what enters shared memory</em>; the final store guard independently decides
+    <em>whether this thread owns a real C element</em>.</p>
   </div>
 </section>
 
 <!-- ============ COALESCED TILE LOADS ============ -->
-<section class="sec-3" id="coalescing">
+<section id="coalescing">
   <div class="wrap">
     <p class="kicker">Global Memory Bandwidth · PMPP §6.2</p>
-    <h2>The tile loads are shaped for coalescing</h2>
-    <p class="lede">Both load expressions increase by one when <code>threadIdx.x</code> increases by
-    one: <code>A[row*N + m*16 + tx]</code> and <code>B[bRow*N + col]</code>. Consecutive x-threads
-    therefore request consecutive floats within each tile row. That is the favorable pattern the
-    memory hardware can consolidate into coalesced accesses.</p>
+    <h2>The fetch is x-fast; the on-chip dance is free to turn</h2>
+    <p class="lede">For either global load, increasing <code>threadIdx.x</code> by one increases the
+    address by one float. A 32-thread warp in a 16×16 block covers two consecutive tile rows, so its
+    addresses form two 64-byte contiguous runs at different row-major bases.</p>
     <div class="figrow">
       <figure class="fig">
-        <svg id="coalSvg" class="diag" viewBox="0 0 900 300" width="100%" role="img"
-             aria-label="Sixteen consecutive x-threads load sixteen consecutive floats from a row, forming one contiguous 64-byte address run. A 32-thread warp in a 16 by 16 block covers two such rows.">
-          <text x="30" y="26" class="d-lbl">one representative 16-thread row group · tx = 0…15</text>
-          <text x="30" y="48" class="d-lbl-sm">same ty and m; only tx changes</text>
-          <g id="coal-lanes"></g>
-          <g id="coal-arrows"></g>
-          <g id="coal-addresses"></g>
-          <text x="30" y="202" class="d-num">16 floats × 4 B = 64 contiguous bytes per row group</text>
-          <rect class="d-note" x="30" y="222" width="840" height="54" rx="8"/>
-          <text x="450" y="243" text-anchor="middle" class="d-lbl-sm">A 32-thread warp in a 16×16 block covers two tile rows → two separate contiguous runs.</text>
-          <text x="450" y="261" text-anchor="middle" class="d-lbl-sm">Alignment, row pitch, edge masks, and the device determine the eventual memory transactions.</text>
-          <text x="30" y="294" class="d-lbl-sm">After __syncthreads(), shared-memory reads do not require a DRAM-coalescing pattern.</text>
-        </svg>
-        <figcaption>Fig. 3 — Coalescing belongs to the global loads, not to an imaginary transaction
-        for every shared read. The figure shows one 16-float row group; the neighboring row group in
-        the same warp forms another contiguous run at a different row-major base address.</figcaption>
+        <div class="act05-scroll" tabindex="0" role="region" aria-label="Scrollable coalesced-address figure">
+          <svg id="fig-coalesce" class="diag" viewBox="0 0 900 330" width="100%" role="img"
+               aria-describedby="fig-coalesce-readout fig-coalesce-caption"
+               aria-label="Thirty-two warp lanes arranged x-fast in two tile rows. Each group of sixteen lanes requests sixteen consecutive global floats, a contiguous 64-byte run.">
+            <text class="d-lbl" x="24" y="24">one warp · linear lane = ty × 16 + tx</text>
+            <text class="d-lbl-sm" x="24" y="43">select any lane; pink follows its request into row-major DRAM</text>
+            <g id="coal-lanes"></g>
+            <g id="coal-links"></g>
+            <g id="coal-addresses"></g>
+            <rect class="d-note" x="24" y="276" width="852" height="38" rx="8"/>
+            <text class="d-lbl-sm" x="450" y="292" text-anchor="middle">16 floats × 4 B = 64 contiguous bytes per tile row</text>
+            <text class="d-lbl-sm" x="450" y="307" text-anchor="middle">favorable for coalescing; exact transactions still depend on device, alignment and masks</text>
+          </svg>
+        </div>
+        <p id="fig-coalesce-readout" class="act05-readout" aria-live="polite">Lane 0: ty=0, tx=0 → A[row×N + m×16 + 0]. Its sixteen-lane row group requests base+0…base+15.</p>
+        <figcaption id="fig-coalesce-caption">Fig. 2 — Coalescing belongs to the global loads
+        (PMPP Fig. 6.10–6.11), not to every subsequent shared read. After the barrier, a thread may walk
+        A_s across a row and B_s down a column without asking DRAM to coalesce those on-chip accesses.</figcaption>
       </figure>
       <aside class="margin-note">
-        <p>The two loads use different rows but the <strong>same x-fast rule</strong>. A uses the C
-        row and varies its K-column with tx; B uses its phase row and varies the C-column with tx.
-        Within either row, addresses differ by exactly one float.</p>
-        <p style="margin-top:10px">This is why “coalesced” must not be translated as “one request,
-        always.” It describes consolidation of a favorable warp access pattern; exact transactions
-        remain an implementation and alignment question.</p>
+        <p><strong>A:</strong> <code>A[row*N + m*16 + tx]</code>. The C row and phase are fixed within a
+        tile row; tx selects neighboring K columns.</p>
+        <p><strong>B:</strong> <code>B[(m*16+ty)*N + col]</code>, with <code>col=bx*16+tx</code>. Again,
+        only tx changes within a row group, so addresses differ by one float.</p>
+        <p>Contiguous is not a promise of “one transaction, always.” It is the favorable access pattern
+        the hardware can consolidate.</p>
       </aside>
     </div>
   </div>
 </section>
 
-<!-- ============ EDGE GUARD NUMBERS ============ -->
+<!-- ============ EDGE GUARDS ============ -->
 <section class="sec-2" id="edges">
   <div class="wrap">
-    <p class="kicker">Boundary Conditions</p>
-    <h2>The grid doesn't fit — pad it with zeros</h2>
-  <p>The book's tiled kernel (its Figure 5.7) assumes the matrix width divides evenly by TILE_WIDTH. Real grids
-  don't cooperate. A 100×100 matrix with 16-wide tiles doesn't divide evenly, and grids launch as <strong>full
-  rectangles</strong> — you cannot launch half a block — so you round up: <code>ceil(100/16) = 7</code> blocks per
-  axis → <strong>7×7 = 49 blocks</strong>, <strong>112×112 = 12,544 threads</strong>. Threads with indices 100–111
-  hang over every row and column.</p>
-  <div class="figrow">
+    <p class="kicker">From Act 02 · the bounds guard returns with a second job</p>
+    <h2>The ragged edge: stop the read, stage a zero, stop the store</h2>
+    <p>In Act 02, <a href="02-launch.html"><code>if (i &lt; n)</code></a> kept whole launched blocks from
+    touching nonexistent vector elements. A 100×100 matmul needs the same read/write protection, plus
+    one tiling-specific act: every shared slot must still receive a defined value. With 16-wide tiles,
+    <code>ceil(100/16)=7</code>, so a <strong>7×7 = 49-block</strong> grid launches a logical
+    <strong>112×112 = 12,544-thread</strong> region. Indices 100–111 overhang the 100×100 matrices.</p>
+    <p>Choose <strong>No guards</strong> and step the same final tile again. The protagonist is local
+    thread <code>(tx=4, ty=1)</code> in block (6,6), phase m=6: it asks for A column
+    <code>6×16+4=100</code> in valid row 97. That is outside A logically, yet the flat address
+    <code>97×100+100 = 9,800</code> is exactly A[98][0] — inside the allocation. No fault is required
+    for the answer to become wrong.</p>
+
     <figure class="fig">
-      <svg class="diag" viewBox="0 0 700 300" width="100%" role="img" aria-label="100 by 100 matrix covered by a 7 by 7 grid of blocks; the right and bottom 12-thread overhang strips are hatched">
-        <!-- matrix: 100 threads -> 200px (2px/thread), origin 40,40 -->
-        <rect x="40" y="40" width="200" height="200" class="d-reg" opacity="0.5"/>
-        <!-- Seven 32px-wide block regions cover 112 threads (224px). -->
-        <g stroke="var(--blue)" stroke-width="1.2" fill="none" opacity="0.9">
-          <line x1="72" y1="40" x2="72" y2="264"/><line x1="104" y1="40" x2="104" y2="264"/>
-          <line x1="136" y1="40" x2="136" y2="264"/><line x1="168" y1="40" x2="168" y2="264"/>
-          <line x1="200" y1="40" x2="200" y2="264"/><line x1="232" y1="40" x2="232" y2="264"/>
-          <line x1="40" y1="72" x2="264" y2="72"/><line x1="40" y1="104" x2="264" y2="104"/>
-          <line x1="40" y1="136" x2="264" y2="136"/><line x1="40" y1="168" x2="264" y2="168"/>
-          <line x1="40" y1="200" x2="264" y2="200"/><line x1="40" y1="232" x2="264" y2="232"/>
-        </g>
-        <!-- overhang strips: 12 threads = 24px -->
-        <rect x="240" y="40" width="24" height="200" class="d-stall"/>
-        <rect x="40" y="240" width="224" height="24" class="d-stall"/>
-        <rect x="40" y="40" width="224" height="224" fill="none" stroke="var(--blue)" stroke-width="1" stroke-dasharray="4 3"/>
-        <text x="40" y="30" class="d-lbl-sm">100 × 100 matrix, 7 × 7 blocks of 16 × 16</text>
-        <text x="270" y="140" class="d-lbl-sm">overhang:</text>
-        <text x="270" y="156" class="d-lbl-sm">threads 100–111</text>
-        <text x="270" y="172" class="d-num">12 threads wide</text>
-        <text x="40" y="286" class="d-num">49 blocks · 112×112 = 12,544 threads · 12,544 − 10,000 = 2,544 out-of-bounds threads</text>
-        <!-- guard callouts -->
-        <circle cx="520" cy="60" r="11" fill="var(--coral-soft)" stroke="var(--coral)" stroke-width="1.5"/>
-        <text x="520" y="64" text-anchor="middle" class="d-num">1</text>
-        <text x="540" y="56" class="d-lbl-sm">guard the global read:</text>
-        <text x="540" y="72" class="d-num">row &lt; N &amp;&amp; ac &lt; N</text>
-        <circle cx="520" cy="130" r="11" fill="var(--gold-soft)" stroke="var(--gold)" stroke-width="1.5"/>
-        <text x="520" y="134" text-anchor="middle" class="d-num">2</text>
-        <text x="540" y="126" class="d-lbl-sm">out-of-bounds threads write</text>
-        <text x="540" y="142" class="d-lbl-sm">0.0f to the shared tile</text>
-        <circle cx="520" cy="200" r="11" fill="var(--teal-soft)" stroke="var(--teal)" stroke-width="1.5"/>
-        <text x="520" y="204" text-anchor="middle" class="d-num">3</text>
-        <text x="540" y="196" class="d-lbl-sm">guard the final write:</text>
-        <text x="540" y="212" class="d-num">if (row &lt; N &amp;&amp; col &lt; N) C[...] = acc</text>
-      </svg>
-      <figcaption>Fig. 4 — Edge handling: 49 full blocks cover a 112×112 logical thread region.
-      The valid 100×100 region is teal; the 12-wide right and bottom overhang is hatched. The final
-      partial K phase also needs zero-filled <em>input</em> tiles, even for threads producing valid C.</figcaption>
+      <div class="act05-mode" role="group" aria-label="Choose boundary-guard behavior">
+        <span class="d-num">same tile, two scripts:</span>
+        <button class="btn-ghost" id="edge-guarded" type="button" aria-pressed="true" aria-controls="fig-edge" style="padding:6px 13px;font-size:13px">All three guards</button>
+        <button class="btn-ghost" id="edge-unguarded" type="button" aria-pressed="false" aria-controls="fig-edge" style="padding:6px 13px;font-size:13px">No guards</button>
+      </div>
+      <div class="act05-scroll" tabindex="0" role="region" aria-label="Scrollable ragged-edge comparison">
+        <svg id="fig-edge" class="diag" viewBox="0 0 1000 485" width="100%" role="img"
+             aria-describedby="edge-status edge-inspector fig-edge-caption"
+             aria-label="A ragged final 16 by 16 tile for a 100 by 100 matrix. Guarded mode prevents invalid global reads, fills shared overhang with zero, and prevents invalid stores. Unguarded mode shows a wrong but allocated address entering shared memory and contaminating valid outputs.">
+          <rect class="d-note" x="20" y="14" width="960" height="42" rx="10"/>
+          <text id="edge-narration" class="d-lbl" x="34" y="40" text-anchor="start">The final tile launches whole: 16×16 threads</text>
+
+          <text class="d-lbl" x="30" y="79">GLOBAL A WINDOW · rows/cols 96…111</text>
+          <g id="edge-global-cells"></g>
+          <text class="d-lbl-sm" x="30" y="296">teal outline = valid 4×4 corner · coral hatch = overhang</text>
+
+          <path id="edge-guard-link" d="M244 183 H344" fill="none" stroke="var(--blue)" stroke-width="2" marker-end="url(#tile-arrow-blue)"/>
+          <g id="edge-guard" data-inspect="guard" tabindex="0" role="button" aria-label="Inspect the global-read guard">
+            <path d="M390 127 L463 183 L390 239 L317 183 Z" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="2"/>
+            <text id="edge-guard-row" class="d-num" x="390" y="169" text-anchor="middle">row &lt; 100</text>
+            <text id="edge-guard-col" class="d-num" x="390" y="185" text-anchor="middle">&amp;&amp; ac &lt; 100</text>
+            <text id="edge-guard-verdict" class="d-lbl-sm" x="390" y="205" text-anchor="middle">false → else 0.0f</text>
+            <rect x="317" y="127" width="146" height="112" fill="transparent"/>
+          </g>
+          <path id="edge-load-attempt" d="M92 126 C224 78 275 116 319 163" fill="none" stroke="var(--coral)" stroke-width="3" marker-end="url(#tile-arrow-coral)"/>
+          <path id="edge-load-wrong" d="M461 183 C524 183 558 142 675 126" fill="none" stroke="var(--coral)" stroke-width="3" marker-end="url(#tile-arrow-coral)"/>
+          <path id="edge-fill-zero" d="M461 198 C535 230 568 183 675 126" fill="none" stroke="var(--gold)" stroke-width="3" marker-end="url(#tile-arrow-gold)"/>
+          <text id="edge-address" class="d-num" x="268" y="102" text-anchor="middle">A[97*100 + 100] = A[98][0]</text>
+          <g id="edge-stop" opacity="0">
+            <rect x="451" y="158" width="18" height="18" transform="rotate(45 460 167)" fill="var(--coral)"/>
+            <text class="d-num" x="481" y="161" fill="var(--coral)">read blocked</text>
+          </g>
+
+          <text class="d-lbl" x="580" y="79">SHARED A TILE · every slot needs a value</text>
+          <g id="edge-shared-cells" data-bind="shA"></g>
+          <g id="edge-shared-hot" data-inspect="zero" tabindex="0" role="button" aria-label="Inspect the protagonist's shared slot">
+            <rect x="575" y="88" width="204" height="205" fill="transparent"/>
+          </g>
+          <text id="edge-slot-label" class="d-num" x="682" y="307" text-anchor="middle">tileA[1][4] is not staged yet</text>
+
+          <rect id="edge-curtain" x="566" y="326" width="397" height="20" rx="7" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="2" stroke-dasharray="7 5" data-bind="sync"/>
+          <text id="edge-barrier-label" class="d-num" x="764" y="365" text-anchor="middle">__syncthreads(): all 8 warps must still arrive</text>
+          <g id="edge-warps"></g>
+
+          <text id="edge-c-label" class="d-lbl" x="580" y="418">C[97][96…111] · beneficiaries at k = 4</text>
+          <g id="edge-c-cells" data-inspect="outputs" tabindex="0" role="button" aria-label="Inspect the four valid outputs sharing the protagonist's staged value">
+            <rect x="575" y="425" width="338" height="40" fill="transparent"/>
+          </g>
+        </svg>
+      </div>
+      <p id="edge-status" class="act05-readout" role="status" aria-live="polite" aria-atomic="true">All 256 threads exist. Only the top-left 4×4 input corner is within the 100×100 allocation in this final tile.</p>
+      <p id="edge-inspector" class="act05-readout" aria-live="polite">Guarded default: tileA[1][4] ← 0.0f. At k=4 its product contributes zero to all sixteen C-row accumulators; the four valid columns remain safe.</p>
+      <div id="edge-controls"></div>
+      <figcaption id="fig-edge-caption">Fig. 3 — The three-part edge pattern on the last K tile:
+      (1) check both indices before each global input read, (2) use the matching <code>else</code> to
+      zero-fill every invalid shared slot, and (3) independently guard C stores. Overhang threads still
+      participate in both barriers. Without the read guard, the shown flat alias A[98][0] can corrupt
+      the four <em>valid</em> outputs in row 97, not merely the overhang thread’s discarded result.</figcaption>
     </figure>
-    <p class="margin-note"><strong>Why 0.0f works:</strong> a zero-filled input slot contributes
-    <code>x · 0.0f = 0</code> to every dot product that reads it. This matters in the last K phase for
-    valid output threads too. Threads whose final row or column is out of range still perform the
-    uniform phase work, but the store guard prevents them from touching C.</p>
-  </div>
   </div>
 </section>
 
 <!-- ============ NUMBERS ============ -->
-<section class="sec-2" id="numbers">
+<section id="numbers">
   <div class="wrap">
     <p class="kicker">The Numbers</p>
-    <h2>Derive 2N³/T — then check the edges</h2>
+    <h2>Derive 2N³/T — then check what the edges actually execute</h2>
     <p>For square matrices with N divisible by T, there are (N/T)² output blocks and N/T K phases.
-    Each block-phase loads two T×T tiles. Multiplying those counts gives the reduction without
-    hand-waving:</p>
+    Every block-phase fetches two fresh T×T tiles. The reduction is a count, not a promise about runtime:</p>
     <pre><code>global reads = (N/T)² output blocks × (N/T) phases × 2T² floats
              = 2N³/T
 
-N = 96, T = 16 (divisible):
+N = 96, T = 16 (the stage above):
+  phases / block = 96/16 = 6; output blocks = 6² = 36
   naive = 2 × 96³       = 1,769,472 reads
   tiled = 2 × 96³ / 16  =   110,592 reads   → exactly 16× fewer
 
@@ -384,36 +395,36 @@ one full interior block-phase:
   shared reads = 2 × 16 × 16 × 16  = 8,192 floats
   arithmetic   = 16 × 16 × 16 FMAs = 4,096 FMAs = 8,192 FLOPs
   CGMA         = 8,192 / 512       =    16 FLOPs per global access</code></pre>
-    <p>The G80 bandwidth ceiling therefore rises from 86.4/4 = 21.6 GFLOP/s at CGMA 1 to
-    (86.4/4)×16 = <strong>345.6 GFLOP/s</strong> at CGMA 16, close to the book’s stated 367-GFLOP/s
-    G80 arithmetic peak. This is an upper-bound roofline: tiling shifts the pressure away from global
-    bandwidth; it does not promise that measured code reaches 345.6 GFLOP/s.</p>
+    <p>The book’s G80 bandwidth ceiling therefore rises from 86.4/4 = 21.6 GFLOP/s at naive CGMA 1
+    to (86.4/4)×16 = <strong>345.6 GFLOP/s</strong> at CGMA 16, close to its stated 367-GFLOP/s
+    arithmetic peak. This is an upper-bound roofline: tiling eases the global-bandwidth limit; it does
+    not guarantee measured code reaches 345.6 GFLOP/s.</p>
 
-    <h3>Why the guarded N = 100 kernel reads 140,000 floats</h3>
+    <h3>Why the guarded N = 100 kernel reads 140,000 valid floats</h3>
     <p>N = 100 needs seven phases and a 7×7 output grid. The ideal expression 2N³/16 =
-    <strong>125,000</strong> does <em>not</em> describe the executed edge-guarded kernel, because
-    100/16 is not an integer. Count only valid global loads:</p>
+    <strong>125,000</strong> does <em>not</em> describe this executed kernel, because 100/16 is not an
+    integer. Count only valid global loads:</p>
     <pre><code>A: 7 output-column blocks × 100 valid C rows × 100 valid K columns =  70,000
 B: 7 output-row blocks    × 100 valid C cols × 100 valid K rows    =  70,000
-                                                    guarded total  = 140,000
+                                                     guarded total = 140,000
 naive 2,000,000 / tiled 140,000 = 100/7 ≈ 14.29× fewer valid global reads</code></pre>
-    <p>Every valid A row is still needed by seven output tiles in this grid, and every valid B column
-    by seven; padding fills the missing tile positions without issuing out-of-bounds reads. The ideal
-    16× model and the actual 100×100 kernel answer different questions.</p>
+    <p>Each valid A row is needed by seven output tiles; so is each valid B column. Zero-padding fills
+    missing tile positions without issuing invalid reads. The ideal 16× model and the actual 100×100
+    guarded kernel answer different questions.</p>
 
     <h2>Static or dynamic shared</h2>
-    <pre><code><span class="tk-kw">__shared__</span> <span class="tk-kw">float</span> tileA[<span class="tk-num">16</span>][<span class="tk-num">16</span>];  <span class="tk-cm">// static extent</span>
-<span class="tk-kw">extern</span> <span class="tk-kw">__shared__</span> <span class="tk-kw">float</span> tile[];        <span class="tk-cm">// host chooses extent at launch</span>
+    <pre><code><span class="tk-kw">__shared__</span> <span class="tk-kw">float</span> tileA[<span class="tk-num">16</span>][<span class="tk-num">16</span>];  <span class="tk-cm">// extent fixed at compile time</span>
+<span class="tk-kw">extern</span> <span class="tk-kw">__shared__</span> <span class="tk-kw">float</span> tile[];       <span class="tk-cm">// host chooses bytes at launch</span>
 kernel&lt;&lt;&lt;grid, block, <span class="tk-hl">bytes</span>&gt;&gt;&gt;(A, B, C, N);</code></pre>
 
     <h2>The shared budget bites back</h2>
-    <p>Shared memory is a <strong>finite SM resource</strong>. Two 16×16 float tiles require
-    2×16×16×4 = <strong>2,048 bytes = 2 kB</strong> per block. PMPP’s G80 has 16 kB per SM and at
-    most 8 block slots, so 8 blocks would need exactly 16 kB. But its 768-thread cap permits only
-    <strong>⌊768/256⌋ = 3</strong> such blocks: this kernel is thread-slot-limited first and uses just
-    6 kB of the 16-kB shared budget while registers must also fit. At 5 kB per block, shared memory
-    alone would allow only ⌊16/5⌋ = 3 blocks. Fewer resident blocks mean fewer warps available for
-    latency hiding; <strong>occupancy</strong> is resident warps divided by the hardware maximum.</p>
+    <p>Two 16×16 float tiles require 2×16×16×4 = <strong>2,048 bytes = 2 kB per block</strong>.
+    PMPP’s G80 has 16 kB shared memory per SM and at most 8 block slots, so 8 such blocks would exactly
+    fill the shared budget. But its 768-thread cap permits only <strong>⌊768/256⌋ = 3</strong> blocks:
+    this kernel is thread-slot-limited first, leaving just 6 kB of shared memory resident (registers
+    must also fit). At 5 kB per block, shared capacity alone would allow ⌊16/5⌋ = 3 blocks. Fewer
+    resident blocks mean fewer warps available for latency hiding; <strong>occupancy</strong> is resident
+    warps divided by the hardware maximum.</p>
   </div>
 </section>
 
@@ -421,54 +432,52 @@ kernel&lt;&lt;&lt;grid, block, <span class="tk-hl">bytes</span>&gt;&gt;&gt;(A, B
 <section class="sec-2" id="trap">
   <div class="wrap">
     <p class="kicker">Trap &amp; Fix</p>
-    <h2>The garbage tile</h2>
-  <div class="pair">
-    <div class="trap">
-      <p class="pair-tag">Trap</p>
-      <p>Skip guard #1 and the overhang threads read past the row end: thread (row=45, ac=100) fetches
-      <code>A[45*100 + 100]</code> — the first element of row 46. That address is <em>inside the
-      allocation</em>, so nothing faults. The wrong value survives the barrier and, for that k step,
-      enters the sixteen output columns sharing this C row. It does not poison every dot product in
-      the block, but the affected results are silently wrong.</p>
+    <h2>The barrier can faithfully publish garbage</h2>
+    <div class="pair">
+      <div class="trap">
+        <p class="pair-tag">Trap</p>
+        <p>“The address is allocated, so the load must be safe.” In the edge replay,
+        <code>A[97*100 + 100]</code> silently aliases A[98][0]. The first barrier then publishes that
+       wrong value to the whole block. At k=4, sixteen output columns read tileA[1][4]; four of those
+        columns are valid C elements. Synchronization orders accesses — it does not validate indices.</p>
+      </div>
+      <div class="fix">
+        <p class="pair-tag">Fix</p>
+        <p>Keep all three parts together: bounds-check A and B reads; execute
+        <code>else tile[ty][tx] = 0.0f</code> so no shared slot is stale or uninitialized; and guard the
+        final C store with <code>row &lt; N &amp;&amp; col &lt; N</code>. Everyone still reaches both
+        barriers. Zeros make absent K contributions vanish; the store guard protects the allocation.</p>
+      </div>
     </div>
-    <div class="fix">
-      <p class="pair-tag">Fix</p>
-      <p>Use the <strong>three-part edge pattern</strong>: (1) bounds-check each A and B load —
-      <code>row &lt; N &amp;&amp; ac &lt; N</code> and <code>bRow &lt; N &amp;&amp; col &lt; N</code>;
-      (2) execute the matching <code>else</code> so every out-of-range input slot receives
-      <code>0.0f</code>; (3) guard the final C store with <code>row &lt; N &amp;&amp; col &lt; N</code>.
-      Every thread still reaches both barriers; only the loaded values and whether C is written differ.</p>
-    </div>
-  </div>
   </div>
 </section>
 
 <!-- ============ CHECKPOINT ============ -->
-<section class="sec-2" id="check">
+<section id="check">
   <div class="wrap">
     <p class="kicker">Checkpoint</p>
     <h2>Before you run it</h2>
-  <div class="check">
-    <button class="check-btn" type="button">What exactly races if you delete the first <code>__syncthreads()</code>?</button>
-    <div class="check-ans"><p>Threads load the tile <em>and</em> compute from it at their own pace. A fast thread can reach
-    <code>tileA[·][k]</code> before its neighbor has written that slot — it can read an uninitialized
-    value or a stale value from an earlier phase and fold it into the accumulator. The barrier guarantees the tile is fully staged before anyone reads it (and the
-    second barrier guarantees it isn't overwritten mid-read on the next pass).</p></div>
-  </div>
-  <div class="check">
-    <button class="check-btn" type="button">Why is writing <code>0.0f</code> to the shared tile safe?</button>
-    <div class="check-ans"><p>A padded slot represents an absent K position, so its product must be
-    zero. Writing <code>0.0f</code> ensures <code>x · 0.0f</code> adds nothing, instead of letting an
-    invalid address supply arbitrary data or an uninitialized shared slot supply a stale value.
-    Valid outputs in the final partial phase rely on these zero contributions too.</p></div>
-  </div>
-  <div class="check">
-    <button class="check-btn" type="button">How many tiles does each block load for TILE = 16 and N = 100?</button>
-    <div class="check-ans"><p>One A tile and one B tile are <strong>staged</strong> per phase, for
-    <code>ceil(100/16) = 7</code> phases → 14 tile buffers filled per block. Each phase advances
-    <code>m</code>, accumulating a 16-wide K chunk into <code>acc</code>. Edge guards determine how
-    many of those tile elements came from valid global addresses versus zero-fill.</p></div>
-  </div>
+    <div class="check">
+      <button class="check-btn" type="button">What exactly races if you delete the first <code>__syncthreads()</code>?</button>
+      <div class="check-ans"><p>Threads load and compute at their own pace. A fast consumer can read
+      <code>tileA[·][k]</code> before the peer responsible for that slot has written it, consuming an
+      uninitialized value or a stale value from an earlier phase. The first barrier makes both tiles
+      complete before any reader begins; the second prevents their replacement while readers remain.</p></div>
+    </div>
+    <div class="check">
+      <button class="check-btn" type="button">Why does one staged A element serve exactly sixteen outputs per phase?</button>
+      <div class="check-ans"><p>Fix the C row <code>ty</code> and inner index <code>k</code>. Each of the
+      sixteen threads with <code>tx=0…15</code> reads the same <code>tileA[ty][k]</code>, pairs it with
+      its own <code>tileB[k][tx]</code>, and updates a different C column. That is sixteen shared reads
+      of the staged A value after one global load for this block in this phase.</p></div>
+    </div>
+    <div class="check">
+      <button class="check-btn" type="button">Why are zero-fill and the final store guard both necessary?</button>
+      <div class="check-ans"><p>They protect different things. Zero-fill gives valid outputs a harmless
+      <code>x×0=0</code> contribution in the ragged final K phase and keeps every shared slot defined.
+      The store guard stops threads whose output row or column is 100–111 from writing outside C. A
+      thread can need the first safeguard for its peers while its own store is suppressed by the second.</p></div>
+    </div>
   </div>
 </section>
 
@@ -476,11 +485,12 @@ kernel&lt;&lt;&lt;grid, block, <span class="tk-hl">bytes</span>&gt;&gt;&gt;(A, B
 <section class="sec-3" id="run">
   <div class="wrap">
     <p class="kicker">Run it</p>
-    <h2>Poke the real thing</h2>
+    <h2>Predict the counter before the kernel proves it</h2>
     <div class="runcard">
-      <p>Use the lab’s tiled-matmul bench to vary TILE_WIDTH and inspect global reads. Predict the
-      reduction for a divisible width first. Then try N = 100 with 16-wide tiles: the expected count
-      is 140,000 valid reads with these guards, not the idealized 125,000.</p>
+      <p>Use the lab’s tiled-matmul bench to vary TILE_WIDTH and inspect global reads. Start with a
+      divisible width and predict the TILE_WIDTH-fold reduction. Then try N=100 with 16-wide tiles:
+      the guarded kernel makes <strong>140,000 valid reads</strong>, not the idealized 125,000. Finally,
+      remove only the read guard at the ragged edge: a wrong answer need not come with a crash.</p>
       <a class="btn" href="../lab.html">Open the lab</a>
       <a class="btn-ghost" href="06-fork.html">Next: 06 · Warp Divergence →</a>
     </div>
@@ -493,6 +503,7 @@ kernel&lt;&lt;&lt;grid, block, <span class="tk-hl">bytes</span>&gt;&gt;&gt;(A, B
         data-prev="acts/04-ladder.html|04 · The Memory Hierarchy"
         data-next="acts/06-fork.html|06 · Warp Divergence"></script>
 <script>
+/* Checkpoint chrome: keyboard-native buttons with explicit expanded state. */
 document.querySelectorAll('.check').forEach(function(card,i){
   var b=card.querySelector('.check-btn'),a=card.querySelector('.check-ans');
   if(!b||!a){return;}
@@ -503,93 +514,369 @@ document.querySelectorAll('.check').forEach(function(card,i){
   reveal(false);
 });
 
-/* ---- Coalescing: one contiguous 16-float row group ---- */
+/* ---------- Fig. 1: two complete tile phases, drawn absolutely ---------- */
 (function(){
   var NS='http://www.w3.org/2000/svg';
-  var lanes=document.getElementById('coal-lanes');
-  var arrows=document.getElementById('coal-arrows');
-  var cells=document.getElementById('coal-addresses');
-  if(!lanes||!arrows||!cells){ return; }
-  function node(name,attrs,parent){
+  var svg=document.getElementById('fig-tile-phase');
+  var mount=document.getElementById('tile-controls');
+  if(!svg||!mount){return;}
+  function $(id){return document.getElementById(id);}
+  function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+  function ramp(t,a,b){return clamp((t-a)/(b-a),0,1);}
+  function fmt(n){return n.toLocaleString('en-US');}
+  function el(name,attrs,text,parent){
     var n=document.createElementNS(NS,name);
-    Object.keys(attrs).forEach(function(k){ n.setAttribute(k,attrs[k]); });
-    parent.appendChild(n); return n;
+    Object.keys(attrs||{}).forEach(function(k){n.setAttribute(k,attrs[k]);});
+    if(text!==undefined){n.textContent=text;}
+    if(parent){parent.appendChild(n);}
+    return n;
   }
-  for(var tx=0;tx<16;tx++){
-    var x=30+tx*52;
-    node('rect',{x:x,y:64,width:44,height:30,rx:5,'class':'d-reg'},lanes);
-    var lt=node('text',{x:x+22,y:83,'text-anchor':'middle','class':'d-num'},lanes);
-    lt.textContent='tx'+tx;
-    node('path',{d:'M'+(x+22)+' 98 V 126',fill:'none',stroke:'var(--coral)',
-      'stroke-width':1.5,'stroke-dasharray':'3 3'},arrows);
-    node('rect',{x:x,y:130,width:44,height:46,rx:4,'class':'d-shelf'},cells);
-    var ct=node('text',{x:x+22,y:157,'text-anchor':'middle','class':'d-num'},cells);
-    ct.textContent='+'+tx;
+  function op(node,value){node.setAttribute('opacity',String(clamp(value,0,1)));}
+  function matrix(parent,x,y,cls){
+    var cells=[];
+    for(var r=0;r<6;r++){
+      for(var c=0;c<6;c++){
+        var rect=el('rect',{x:x+c*24,y:y+r*24,width:23,height:23,rx:2,'class':cls,opacity:'.18'},null,parent);
+        cells.push(rect);
+      }
+    }
+    return cells;
   }
-  var label=node('text',{x:30,y:120,'class':'d-lbl-sm'},cells);
-  label.textContent='global float index = row_base + tile_column + tx';
+  matrix($('tile-global-a'),50,136,'d-shelf');
+  matrix($('tile-global-b'),50,371,'d-shelf');
+
+  var sharedA=[],sharedB=[],cCells=[];
+  for(var r=0;r<16;r++){
+    for(var c=0;c<16;c++){
+      sharedA.push(el('rect',{x:285+c*9,y:150+r*9,width:8.3,height:8.3,rx:1,fill:'var(--paper-3)',stroke:'var(--line)','stroke-width':'.45'},null,$('tile-shared-a')));
+      sharedB.push(el('rect',{x:480+c*9,y:150+r*9,width:8.3,height:8.3,rx:1,fill:'var(--paper-3)',stroke:'var(--line)','stroke-width':'.45'},null,$('tile-shared-b')));
+      cCells.push(el('rect',{x:730+c*10,y:150+r*10,width:9.2,height:9.2,rx:1,fill:'var(--teal-soft)',stroke:'var(--teal)','stroke-width':'.35',opacity:'.12'},null,$('tile-c-cells')));
+    }
+  }
+
+  var packetsA=[],packetsB=[];
+  for(var i=0;i<16;i++){
+    packetsA.push(el('circle',{cx:0,cy:0,r:2.7,opacity:0},null,$('tile-packets-a')));
+    packetsB.push(el('circle',{cx:0,cy:0,r:2.7,opacity:0},null,$('tile-packets-b')));
+  }
+  var warps=[];
+  for(i=0;i<8;i++){
+    var g=el('g',{},null,$('tile-warps'));
+    el('rect',{x:291+i*43,y:397,width:36,height:20,rx:10,fill:'var(--blue-soft)',stroke:'var(--blue)','stroke-width':'1.3'},null,g);
+    el('text',{x:309+i*43,y:411,'text-anchor':'middle','class':'d-num'},'W'+i,g);
+    warps.push(g);
+  }
+  var fanLines=[],fanCells=[];
+  for(i=0;i<16;i++){
+    var x=780+i*18;
+    fanLines.push(el('path',{d:'M764 426 C772 426 764 '+(405+i%2*38)+' '+x+' 426',fill:'none',stroke:'var(--teal)','stroke-width':'1.15',opacity:'.2'},null,$('tile-reuse-lines')));
+    var fg=el('g',{},null,$('tile-reuse-cells'));
+    el('rect',{x:x,y:408,width:16,height:36,rx:3,fill:'var(--teal-soft)',stroke:'var(--teal)','stroke-width':'1.2'},null,fg);
+    el('text',{x:x+8,y:430,'text-anchor':'middle','class':'d-num',style:'font-size:8px'},String(i),fg);
+    fanCells.push(fg);
+  }
+
+  var narration=$('tile-narration'),barrierLabel=$('tile-barrier-label'),warpsLabel=$('tile-warps-label');
+  var status=$('tile-stage-status'),lastStatus='';
+  var inspector=$('tile-inspector'),pinned=false;
+  var inspectText={
+    global:'Global window: phase m selects A tiles left→right and B tiles top→bottom. The output block (by=2,bx=3) stays fixed; acc stays in registers.',
+    shared:'Gold stage: 256 threads each write one A_s and one B_s slot per phase. After curtain 1, every peer may read every slot; the tile is block-private.',
+    barrier:'Eight warps = 256 threads. Every thread must reach the same block-wide barrier; zero-fill and overhang threads are not excused.',
+    reuse:'Reuse at fixed ty and k: A_s[ty][k] is read by all sixteen tx threads, each updating C[ty][tx] with its own B_s[k][tx]. One global A load, sixteen distinct FMAs in this block-phase.'
+  };
+  function inspect(kind,lock){
+    if(lock){pinned=!pinned;}
+    if(!pinned||lock){inspector.textContent=inspectText[kind]||inspectText.reuse;}
+  }
+  Array.prototype.forEach.call(svg.querySelectorAll('[data-inspect]'),function(node){
+    var kind=node.getAttribute('data-inspect');
+    node.addEventListener('mouseenter',function(){if(!pinned){inspect(kind,false);}});
+    node.addEventListener('focus',function(){if(!pinned){inspect(kind,false);}});
+    node.addEventListener('click',function(){inspect(kind,true);});
+    node.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();inspect(kind,true);}});
+  });
+
+  var stats=[
+    ['LOAD · m = 0 · each thread fetches one A and one B','LOAD · 256 threads carry 512 fresh floats from coral DRAM to the two gold arrays.'],
+    ['CURTAIN 1 · publish every staged value before any read','SYNC · no compute begins until all eight warps arrive; both 16×16 tiles are complete.'],
+    ['COMPUTE · k = 0…15 · one gold value, sixteen teal outputs','COMPUTE · follow A_s[2][k]: at each k it serves C[2][0…15], with a different B operand per output.'],
+    ['CURTAIN 2 · every reader finishes before replacement','SYNC · acc values live in registers, but the shared buffers must remain intact until every reader is done.'],
+    ['SLIDE · m = 0 → 1 · A moves right, B moves down','NEXT PHASE · the first barrier pair is complete. The old buffers may now be replaced; acc survives.'],
+    ['LOAD · m = 1 · the same small gold stage earns another phase','LOAD · fresh global values arrive for K columns 16…31; no extra shared arrays are required.'],
+    ['CURTAIN 1 · publish m = 1','SYNC · all 256 new A/B contributions are staged before the next partial dot products.'],
+    ['COMPUTE · add phase m = 1 to the same acc registers','COMPUTE · these are partial sums for phase 1, added to phase 0; the outputs are not final until all six phases.'],
+    ['CURTAIN 2 · protect m = 1 readers','SYNC · the second tile phase is complete only after every reader reaches the protecting barrier.'],
+    ['SLIDE · m = 1 → 2 · ready to reuse the buffers again','NEXT PHASE · two of six K phases retired; replay wraps to the beginning so the choreography can be inspected again.']
+  ];
+  var durations=[2.2,1.3,3.4,1.2,1.6,2.2,1.3,3.4,1.2,1.6];
+  var total=durations.reduce(function(a,b){return a+b;},0);
+
+  function draw(idx,t){
+    /* Canonicalize float seek round-trips: absolute input means identical pixels/attributes. */
+    t=Math.round(t*1000000)/1000000;
+    var phase=idx<4?0:(idx<9?1:2);
+    var loadP=0,computeP=0,accUnits=0,slideP=0;
+    if(idx===0||idx===5){loadP=t;}
+    if(idx>0&&idx<4){loadP=1;}
+    if(idx>5){loadP=1;}
+    if(idx===4){loadP=1-ramp(t,.58,1);slideP=t;}
+    if(idx===9){loadP=1-ramp(t,.58,1);slideP=t;}
+    if(idx===2||idx===7){computeP=t;}
+    if(idx>2&&idx<5){computeP=1;}
+    if(idx>7){computeP=1;}
+    var done=(idx>3||(idx===3&&t>=1)?1:0)+(idx>8||(idx===8&&t>=1)?1:0);
+    if(done>0){accUnits=done;}
+    if(idx===2||idx===7){accUnits=done+t;}
+    var kFloat=(idx===2||idx===7)?t*16:((done>phase||idx===3||idx===8)?16:0);
+    var k=Math.min(15,Math.floor(kFloat));
+    var isA=idx<5;
+
+    /* The DRAM phase window is derived, never incremented. */
+    var mVisual=(isA?0:1)+(idx===4||idx===9?slideP:0);
+    var ax=50+clamp(mVisual,0,2)*24,ay=136+2*24,bx=50+3*24,by=371+clamp(mVisual,0,2)*24;
+    $('tile-current-a').setAttribute('x',ax);$('tile-current-a').setAttribute('y',ay);
+    $('tile-current-a-hot').querySelector('rect').setAttribute('x',ax);
+    $('tile-current-a-hot').querySelector('rect').setAttribute('y',ay);
+    $('tile-current-b').setAttribute('x',bx);$('tile-current-b').setAttribute('y',by);
+
+    var aP=idx===0||idx===5?ramp(loadP,0,.72):loadP;
+    var bP=idx===0||idx===5?ramp(loadP,.18,1):loadP;
+    for(i=0;i<256;i++){
+      var stagger=(i%16)*.018+Math.floor(i/16)*.006;
+      var pa=ramp(aP,stagger,Math.min(1,stagger+.28));
+      var pb=ramp(bP,stagger,Math.min(1,stagger+.28));
+      sharedA[i].setAttribute('fill',pa>.01?'var(--gold-soft)':'var(--paper-3)');
+      sharedA[i].setAttribute('stroke',pa>.01?'var(--gold)':'var(--line)');
+      sharedA[i].setAttribute('opacity',String(.14+.86*pa));
+      sharedB[i].setAttribute('fill',pb>.01?'var(--gold-soft)':'var(--paper-3)');
+      sharedB[i].setAttribute('stroke',pb>.01?'var(--gold)':'var(--line)');
+      sharedB[i].setAttribute('opacity',String(.14+.86*pb));
+      var row=i/16|0,col=i%16;
+      var activeA=row===2&&col===k&&(idx===2||idx===3||idx===7||idx===8);
+      var activeB=row===k&&col===5&&(idx===2||idx===3||idx===7||idx===8);
+      if(activeA){sharedA[i].setAttribute('stroke','var(--pink)');sharedA[i].setAttribute('stroke-width','2');sharedA[i].setAttribute('fill','var(--gold)');}
+      else{sharedA[i].setAttribute('stroke-width','.45');}
+      if(activeB){sharedB[i].setAttribute('stroke','var(--pink)');sharedB[i].setAttribute('stroke-width','2');sharedB[i].setAttribute('fill','var(--gold)');}
+      else{sharedB[i].setAttribute('stroke-width','.45');}
+      var cOpacity=.12+.27*accUnits;
+      cCells[i].setAttribute('opacity',String(clamp(cOpacity,.12,.9)));
+      cCells[i].setAttribute('stroke-width',(row===2||col===5)&&(idx===2||idx===7)?'1.2':'.35');
+    }
+
+    /* Sixteen visible packets per input stand for the spotlighted ty=2 fetch row. */
+    var loading=idx===0||idx===5;
+    op($('tile-load-path-a'),loading?.3+.55*(1-aP):.08);
+    op($('tile-load-path-b'),loading?.22+.6*(1-bP):.08);
+    for(i=0;i<16;i++){
+      var qA=loading?ramp(aP,i*.018,Math.min(.96,i*.018+.5)):0;
+      var qB=loading?ramp(bP,i*.018,Math.min(.96,i*.018+.5)):0;
+      var easeA=qA*qA*(3-2*qA),easeB=qB*qB*(3-2*qB);
+      var sxA=ax+12,syA=ay+12,sxB=bx+12,syB=by+12;
+      var exA=285+i*9+4,eyA=150+2*9+4,exB=480+i*9+4,eyB=150+2*9+4;
+      packetsA[i].setAttribute('cx',sxA+(exA-sxA)*easeA);
+      packetsA[i].setAttribute('cy',syA+(eyA-syA)*easeA-Math.sin(qA*Math.PI)*30);
+      op(packetsA[i],loading&&qA>0&&qA<1?1:0);
+      packetsB[i].setAttribute('cx',sxB+(exB-sxB)*easeB);
+      packetsB[i].setAttribute('cy',syB+(eyB-syB)*easeB-Math.sin(qB*Math.PI)*45);
+      op(packetsB[i],loading&&qB>0&&qB<1?1:0);
+    }
+
+    var computing=idx===2||idx===7;
+    op($('tile-compute-a'),computing?.25+.75*ramp(t,0,.15):.06);
+    op($('tile-compute-b'),computing?.25+.75*ramp(t,0,.15):.06);
+    var fanOpacity=computing?.95:((idx===3||idx===8)?.5:.2);
+    op($('tile-reuse-lines'),fanOpacity);op($('tile-reuse-cells'),fanOpacity);
+    $('tile-reuse-source').textContent='A_s[2]['+k+']';
+    $('tile-reuse-b').textContent='B_s['+k+'][5] has the mirror-image fan down sixteen C rows.';
+
+    var barrier=idx===1||idx===3||idx===6||idx===8;
+    var arrivals=0;
+    for(i=0;i<8;i++){
+      var arrive=barrier?ramp(t,i*.055,.58+i*.055):0;
+      if(arrive>=1){arrivals++;}
+      warps[i].setAttribute('transform','translate(0 '+(-38*arrive)+')');
+    }
+    op($('tile-curtain'),barrier?.95:.18);
+    barrierLabel.textContent=barrier?'__syncthreads() · '+arrivals+'/8 warps arrived':'__syncthreads() · curtain open';
+    warpsLabel.textContent=barrier?(arrivals===8?'all 256 threads present · the curtain may lift':'early warps wait; nobody races ahead'):(computing?'8 warps released · every thread updates its own acc':'8 warps · 256 threads · one block-wide rendezvous');
+
+    var mText=idx===4?'0 → 1':(idx===9?'1 → 2':String(isA?0:1));
+    narration.textContent=stats[idx][0];
+    $('tile-k-label').textContent=computing?'k = '+k+' / 15 · acc += A_s[ty][k] × B_s[k][tx]':(done?'partial acc retained · m = '+mText:'waiting for the first published tile');
+    $('tile-c-label').textContent='C tile (bx=3, by=2) · '+done+' / 6 phases retired';
+    $('tile-phase-count').textContent=done+' / 6';
+    $('tile-k-count').textContent=computing?'k = '+k+' / 15':(barrier?arrivals+'/8 warps':'m = '+mText);
+    var naive=done*9216*32,tiled=done*36*512;
+    $('tile-naive-count').textContent=fmt(naive);
+    $('tile-tiled-count').textContent=fmt(tiled);
+    if(status.textContent!==stats[idx][1]){status.textContent=stats[idx][1];}
+    svg.setAttribute('aria-label','Tiled matrix multiplication: '+stats[idx][1]+' Whole-matrix counters: '+fmt(naive)+' naive reads versus '+fmt(tiled)+' tiled reads after '+done+' completed K phases.');
+  }
+
+  var timeline=durations.map(function(d,i){return {label:stats[i][0],dur:d,at:function(t){draw(i,t);}};});
+  GPUScrubber.create(mount,timeline,{loop:true,label:'Two tile phases: load, synchronize, compute, protect, slide'});
+  GPUFlow.bindCode(svg,$('tile-code'));
 })();
 
-/* ---- Poke: the canonical four-stage tile phase ---- */
+/* ---------- Fig. 2: x-fast global addresses with scoped lane inspection ---------- */
 (function(){
-  function $(id){ return document.getElementById(id); }
-  function cl(v,a,b){ return Math.max(a, Math.min(b, v)); }
-  function ramp(t,a,b){ return cl((t-a)/(b-a), 0, 1); }
-  function op(id,v){ var e=$(id); if(e) e.setAttribute('opacity', v); }
-  var PHASES = ['ph-load','ph-sync','ph-comp','ph-next'];
-  var SLOTS = ['s0','s1','s2','s3'];
-  function phase(id){ PHASES.forEach(function(p){ op(p, p===id ? 1 : 0.15); }); }
-  function slots(v){ SLOTS.forEach(function(s){ op(s,v); }); }
-  /* persistent base state, drawn from scratch every frame */
-  function base(t){
-    op('loadA', ramp(t, 0.00, 0.18));
-    op('loadB', ramp(t, 0.12, 0.30));
-    op('shA',   ramp(t, 0.20, 0.55));
-    op('shB',   ramp(t, 0.35, 0.70));
-    op('curA', 1); op('curB', 1);
-    op('nextA', 0); op('nextB', 0);
-    op('ring', 0); op('ringLbl', 0);
-    op('compA', 0); op('compB', 0); op('compNote', 0);
-    slots(0);
-    op('kstep', 0); op('mcount', 0);
-    $('mcount').textContent = 'm = 0';
+  var NS='http://www.w3.org/2000/svg',svg=document.getElementById('fig-coalesce');
+  if(!svg){return;}
+  var lanes=document.getElementById('coal-lanes'),links=document.getElementById('coal-links'),addresses=document.getElementById('coal-addresses');
+  var readout=document.getElementById('fig-coalesce-readout');
+  function el(name,attrs,text,parent){var n=document.createElementNS(NS,name);Object.keys(attrs||{}).forEach(function(k){n.setAttribute(k,attrs[k]);});if(text!==undefined){n.textContent=text;}if(parent){parent.appendChild(n);}return n;}
+  var groups=[],selected=0,pinned=0;
+  for(var ty=0;ty<2;ty++){
+    for(var tx=0;tx<16;tx++){
+      (function(ty,tx){
+        var lane=ty*16+tx,x=24+tx*52,y=62+ty*72;
+        var g=el('g',{'data-lane':lane,tabindex:0,role:'button','aria-pressed':lane===0?'true':'false','aria-label':'Inspect warp lane '+lane+', tile row '+ty+', x '+tx},null,lanes);
+        el('rect',{x:x,y:y,width:42,height:32,rx:5,fill:'var(--blue-soft)',stroke:'var(--blue)','stroke-width':'1.2'},null,g);
+        el('text',{x:x+21,y:y+14,'text-anchor':'middle','class':'d-num',style:'font-size:9px'},'L'+lane,g);
+        el('text',{x:x+21,y:y+26,'text-anchor':'middle','class':'d-num',style:'font-size:9px'},'tx'+tx,g);
+        el('path',{d:'M'+(x+21)+' '+(y+34)+' V '+(202+ty*38),fill:'none',stroke:'var(--coral)','stroke-width':'1.2','stroke-dasharray':'3 3'},null,links);
+        var ar=el('rect',{x:x,y:208+ty*38,width:42,height:28,rx:3,fill:'var(--coral-soft)',stroke:'var(--coral)','stroke-width':'1'},null,addresses);
+        el('text',{x:x+21,y:226+ty*38,'text-anchor':'middle','class':'d-num',style:'font-size:9px'},'+'+tx,addresses);
+        groups.push({g:g,rect:g.querySelector('rect'),address:ar,ty:ty,tx:tx});
+      })(ty,tx);
+    }
   }
-  var steps = [
-    { label: 'LOAD', dur: 2.6, at: function(t){
-        base(t); phase('ph-load');
-      }},
-    { label: 'SYNC — publish every staged value', dur: 1.0, at: function(t){
-        base(1); op('loadA', 0.85); op('loadB', 0.85);
-        var s = Math.sin(t * Math.PI);
-        op('ring', s); op('ringLbl', s);
-        phase('ph-sync');
-      }},
-    { label: 'COMPUTE — 16 shared-memory FMAs per thread', dur: 2.6, at: function(t){
-        base(1); op('loadA', 0.5); op('loadB', 0.5);
-        op('compA', ramp(t, 0.00, 0.25));
-        op('compB', ramp(t, 0.10, 0.35));
-        op('compNote', ramp(t, 0.15, 0.40));
-        SLOTS.forEach(function(s,i){ op(s, ramp(t, 0.25 + i*0.14, 0.50 + i*0.14)); });
-        op('kstep', 1);
-        $('kstep').textContent = 'k = ' + Math.min(16, Math.ceil(t*16)) + ' / 16';
-        phase('ph-comp');
-      }},
-    { label: 'SYNC — readers finish; then advance m', dur: 1.8, at: function(t){
-        base(1); op('loadA', 0.5); op('loadB', 0.5);
-        op('compA', 0.6); op('compB', 0.6); slots(0.8);
-        var barrier=1-ramp(t,0.30,0.55);
-        op('ring',barrier); op('ringLbl',barrier);
-        var f = ramp(t, 0.45, 0.95);
-        op('curA', 1-f); op('curB', 1-f);
-        op('nextA', f); op('nextB', f);
-        op('mcount', 1); $('mcount').textContent = 'm = 0 → 1';
-        phase('ph-next');
-      }}
+  el('text',{x:24,y:202,'class':'d-num'},'DRAM run 0 · base + 0…15',null,addresses);
+  el('text',{x:24,y:240,'class':'d-num'},'DRAM run 1 · base + N + 0…15',null,addresses);
+  function show(lane,lock){
+    selected=lane;if(lock){pinned=lane;}
+    groups.forEach(function(o){
+      var on=o.ty*16+o.tx===lane,rowmate=o.ty===(lane/16|0);
+      o.rect.setAttribute('stroke',on?'var(--pink)':'var(--blue)');o.rect.setAttribute('stroke-width',on?'3':'1.2');
+      o.address.setAttribute('stroke',on?'var(--pink)':'var(--coral)');o.address.setAttribute('stroke-width',on?'3':(rowmate?'1.8':'1'));
+      o.address.setAttribute('opacity',rowmate?'1':'.35');
+      o.g.setAttribute('aria-pressed',on?'true':'false');
+    });
+    var ty=lane/16|0,tx=lane%16;
+    readout.textContent='Lane '+lane+': ty='+ty+', tx='+tx+' → A[(row+'+ty+')×N + m×16 + '+tx+']. Its sixteen-lane row group requests '+(ty?'base+N+0…base+N+15':'base+0…base+15')+' = 64 consecutive bytes.';
+  }
+  groups.forEach(function(o){
+    var lane=o.ty*16+o.tx;
+    o.g.addEventListener('mouseenter',function(){show(lane,false);});
+    o.g.addEventListener('focus',function(){show(lane,false);});
+    o.g.addEventListener('mouseleave',function(){show(pinned,false);});
+    o.g.addEventListener('click',function(){show(lane,true);});
+    o.g.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();show(lane,true);}});
+  });
+  show(0,false);
+})();
+
+/* ---------- Fig. 3: guarded vs unguarded ragged tile, absolute in mode + step ---------- */
+(function(){
+  var NS='http://www.w3.org/2000/svg',svg=document.getElementById('fig-edge'),mount=document.getElementById('edge-controls');
+  if(!svg||!mount){return;}
+  function $(id){return document.getElementById(id);}
+  function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+  function ramp(t,a,b){return clamp((t-a)/(b-a),0,1);}
+  function el(name,attrs,text,parent){var n=document.createElementNS(NS,name);Object.keys(attrs||{}).forEach(function(k){n.setAttribute(k,attrs[k]);});if(text!==undefined){n.textContent=text;}if(parent){parent.appendChild(n);}return n;}
+  function op(node,v){node.setAttribute('opacity',String(clamp(v,0,1)));}
+  var globalCells=[],sharedCells=[],outputCells=[];
+  for(var r=0;r<16;r++){
+    for(var c=0;c<16;c++){
+      var valid=r<4&&c<4;
+      globalCells.push({node:el('rect',{x:30+c*13,y:96+r*13,width:12.2,height:12.2,rx:1,fill:valid?'var(--coral-soft)':'url(#hatch)',stroke:valid?'var(--teal)':'var(--coral)','stroke-width':valid?'1':'.45',opacity:valid?'.8':'.5'},null,$('edge-global-cells')),valid:valid});
+      sharedCells.push({node:el('rect',{x:580+c*13,y:96+r*13,width:12.2,height:12.2,rx:1,fill:'var(--paper-3)',stroke:'var(--gold)','stroke-width':'.45',opacity:'.15'},null,$('edge-shared-cells')),valid:valid,row:r,col:c});
+    }
+  }
+  for(var c=0;c<16;c++){
+    var g=el('g',{},null,$('edge-c-cells'));
+    var rect=el('rect',{x:580+c*20,y:430,width:18,height:28,rx:3,fill:c<4?'var(--teal-soft)':'url(#hatch)',stroke:c<4?'var(--teal)':'var(--coral)','stroke-width':'1'},null,g);
+    el('text',{x:589+c*20,y:448,'text-anchor':'middle','class':'d-num',style:'font-size:8px'},String(96+c),g);
+    outputCells.push({g:g,rect:rect,valid:c<4});
+  }
+  /* Protagonist outlines sit above their respective arrays. */
+  var globalProt=el('rect',{x:30+4*13-1,y:96+1*13-1,width:14.2,height:14.2,rx:2,fill:'none',stroke:'var(--pink)','stroke-width':'3'},null,$('edge-global-cells'));
+  var sharedProt=el('rect',{x:580+4*13-1,y:96+1*13-1,width:14.2,height:14.2,rx:2,fill:'none',stroke:'var(--pink)','stroke-width':'3'},null,$('edge-shared-cells'));
+  var edgeWarps=[];
+  for(var i=0;i<8;i++){
+    var wg=el('g',{},null,$('edge-warps'));
+    el('rect',{x:594+i*44,y:377,width:36,height:20,rx:10,fill:'var(--blue-soft)',stroke:'var(--blue)','stroke-width':'1.2'},null,wg);
+    el('text',{x:612+i*44,y:391,'text-anchor':'middle','class':'d-num'},'W'+i,wg);
+    edgeWarps.push(wg);
+  }
+  var mode='guarded',currentIdx=0,currentT=0,lastStatus='';
+  var guardedBtn=$('edge-guarded'),unguardedBtn=$('edge-unguarded');
+  var inspector=$('edge-inspector'),pinned=false;
+  function inspect(kind){
+    var guarded=mode==='guarded';
+    var text={
+      guard:guarded?'Guard verdict: row=97 passes, ac=100 fails. The A global read does not execute; the matching else assigns 0.0f. Both barrier calls remain outside this branch.':'No guard: the failed logical column is never checked. Flat index 9,800 aliases A[98][0], which is allocated but is the wrong input for row 97, K column 100.',
+      zero:guarded?'tileA[1][4] = 0.0f. At k=4 all sixteen tx threads in C row ty=1 read it; each product with that A slot contributes zero.':'tileA[1][4] = wrong A[98][0]. At k=4 the same wrong staged value reaches sixteen outputs; C columns 96–99 are valid and become silently wrong.',
+      outputs:guarded?'Valid C[97][96…99] receive safe partial sums. The final if(row<N && col<N) writes only those four; C columns 100–111 do not exist and receive no store.':'Without the store guard, all sixteen output positions attempt a store: four valid results carry the wrong A contribution and twelve overhang positions write out of bounds.'
+    };
+    inspector.textContent=text[kind]||text.zero;
+  }
+  Array.prototype.forEach.call(svg.querySelectorAll('[data-inspect]'),function(node){
+    var kind=node.getAttribute('data-inspect');
+    node.addEventListener('mouseenter',function(){if(!pinned){inspect(kind);}});
+    node.addEventListener('focus',function(){if(!pinned){inspect(kind);}});
+    node.addEventListener('click',function(){pinned=!pinned;inspect(kind);});
+    node.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();pinned=!pinned;inspect(kind);}});
+  });
+  var phases=[
+    ['LAUNCH · a full 16×16 tile, not a crop to 4×4','All 256 threads exist. In this last tile only rows/columns 96–99 are valid; the 12-wide overhang still launches.'],
+    ['LOAD · the protagonist wants A[97][100]','The protagonist has ty=1, tx=4 and m=6. Its requested A column is exactly 100, outside the 100×100 matrix.'],
+    ['CURTAIN · all eight warps arrive, whatever the tile contains','Every thread reaches the same barrier: guard-failed threads and overhang threads never skip it.'],
+    ['COMPUTE · k = 4 · one staged slot reaches sixteen C columns','At k=4, tileA[1][4] is shared by C[97][96…111]. The first four C columns are valid; the remaining twelve are overhang.'],
+    ['STORE · the final row/column guard is a separate decision','Valid output stores and overhang-store suppression happen only after every K phase has accumulated.']
   ];
-  GPUScrubber.create($('poke-scrub'), steps, { loop: true });
-  GPUFlow.pulse('#poke-svg', { speed: 1 });
-  GPUFlow.bindCode($('poke-svg'), $('tile-code'));
-  steps[0].at(0);
+  function draw(idx,t){
+    /* Match the main stage's exact-restore contract across float seek round-trips. */
+    t=Math.round(t*1000000)/1000000;
+    currentIdx=idx;currentT=t;
+    var guarded=mode==='guarded',load=idx===1?t:(idx>1?1:0),barrier=idx===2,compute=idx===3?t:(idx>3?1:0),store=idx===4?t:0;
+    op($('edge-load-attempt'),idx===1?.3+.7*t:(idx>1?.35:0));
+    op($('edge-load-wrong'),!guarded&&idx>=1?load:0);
+    op($('edge-fill-zero'),guarded&&idx>=1?load:0);
+    op($('edge-stop'),guarded&&idx>=1?load:0);
+    $('edge-address').textContent=guarded?'logical A[97][100] · read forbidden':'A[97*100 + 100] = flat 9,800 = A[98][0]';
+    $('edge-guard-row').textContent=guarded?'row < 100':'guard';
+    $('edge-guard-col').textContent=guarded?'&& ac < 100':'removed';
+    $('edge-guard-verdict').textContent=guarded?'false → else 0.0f':'flat address goes through';
+    var guardShape=$('edge-guard').querySelector('path');
+    guardShape.setAttribute('fill',guarded?'var(--blue-soft)':'var(--paper-3)');
+    guardShape.setAttribute('stroke',guarded?'var(--blue)':'var(--coral)');
+    guardShape.setAttribute('stroke-dasharray',guarded?'none':'6 4');
+    $('edge-guard-link').setAttribute('stroke',guarded?'var(--blue)':'var(--coral)');
+    $('edge-guard-link').setAttribute('marker-end',guarded?'url(#tile-arrow-blue)':'url(#tile-arrow-coral)');
+    for(var i=0;i<256;i++){
+      var s=sharedCells[i],p=ramp(load,(i%16)*.012,Math.min(1,(i%16)*.012+.65));
+      s.node.setAttribute('opacity',String(.12+.88*p));
+      if(s.valid){s.node.setAttribute('fill','var(--gold-soft)');s.node.setAttribute('stroke','var(--gold)');}
+      else if(guarded){s.node.setAttribute('fill','var(--gold-soft)');s.node.setAttribute('stroke','var(--gold)');}
+      else{s.node.setAttribute('fill','var(--coral-soft)');s.node.setAttribute('stroke','var(--coral)');}
+    }
+    $('edge-slot-label').textContent=idx<1?'tileA[1][4] is not staged yet':(guarded?'tileA[1][4] ← 0.0f · absent K position':'tileA[1][4] ← A[98][0] · wrong value');
+    var arrivals=0;
+    for(i=0;i<8;i++){
+      var a=barrier?ramp(t,i*.05,.55+i*.05):(idx>2?1:0);
+      if(barrier&&a>=1){arrivals++;}
+      edgeWarps[i].setAttribute('transform','translate(0 '+(-22*(barrier?a:0))+')');
+    }
+    op($('edge-curtain'),barrier?1:.25);
+    $('edge-barrier-label').textContent=barrier?'__syncthreads(): '+arrivals+'/8 warps arrived — nobody is excused':'__syncthreads(): all 8 warps still meet here';
+    outputCells.forEach(function(o,i){
+      var opacity=.18+.7*compute;
+      o.g.setAttribute('opacity',String(opacity));
+      if(o.valid){o.rect.setAttribute('fill',compute>0&&!guarded?'var(--coral-soft)':'var(--teal-soft)');o.rect.setAttribute('stroke',compute>0&&!guarded?'var(--coral)':'var(--teal)');o.rect.setAttribute('stroke-width',compute>0&&!guarded?'2.5':'1');}
+      else if(!guarded&&store>0){o.rect.setAttribute('fill','var(--coral-soft)');o.rect.setAttribute('stroke','var(--coral)');o.rect.setAttribute('stroke-width','2');}
+      else{o.rect.setAttribute('fill','url(#hatch)');o.rect.setAttribute('stroke','var(--coral)');o.rect.setAttribute('stroke-width','1');}
+    });
+    $('edge-c-label').textContent=idx<3?'C[97][96…111] · waiting for k = 4':(guarded?(idx===4?'four valid stores; twelve overhang stores blocked':'four valid outputs stay correct · zero adds nothing'):(idx===4?'four valid-but-wrong + twelve illegal stores attempted':'four valid outputs are silently contaminated'));
+    $('edge-narration').textContent=phases[idx][0];
+    var message=(guarded?'GUARDED · ':'NO GUARDS · ')+phases[idx][1];
+    if(message!==lastStatus){$('edge-status').textContent=message;lastStatus=message;}
+    svg.setAttribute('aria-label',message+' '+(guarded?'Invalid inputs become shared zeros and invalid stores are blocked.':'The wrong allocated alias contaminates valid outputs and invalid stores proceed.'));
+  }
+  guardedBtn.addEventListener('click',function(){mode='guarded';guardedBtn.setAttribute('aria-pressed','true');unguardedBtn.setAttribute('aria-pressed','false');pinned=false;draw(currentIdx,currentT);inspect('zero');});
+  unguardedBtn.addEventListener('click',function(){mode='unguarded';guardedBtn.setAttribute('aria-pressed','false');unguardedBtn.setAttribute('aria-pressed','true');pinned=false;draw(currentIdx,currentT);inspect('zero');});
+  var controller=GPUScrubber.create(mount,phases.map(function(p,i){return {label:p[0],dur:i===1?2:1.4,at:function(t){draw(i,t);}};}),{loop:false,label:'Ragged-edge load, barrier, compute and store'});
 })();
 </script>
 </body>
