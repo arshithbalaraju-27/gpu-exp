@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/svg+xml" href="../assets/icon.svg">
   <script>try{var t=localStorage.getItem('gpux2-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <title>05 · Shared-Memory Tiling — GPU Explorer</title>
 <meta name="description" content="Tiled matrix multiplication: a cooperative load, two barriers, sixteen-way on-chip reuse, edge guards, and the global-traffic arithmetic.">
@@ -484,7 +485,7 @@ kernel&lt;&lt;&lt;grid, block, <span class="tk-hl">bytes</span>&gt;&gt;&gt;(A, B
 <!-- ============ RUN IT ============ -->
 <section class="sec-3" id="run">
   <div class="wrap">
-    <p class="kicker">Run it</p>
+    <p class="kicker">Run It</p>
     <h2>Predict the counter before the kernel proves it</h2>
     <div class="runcard">
       <p>Use the lab’s tiled-matmul bench to vary TILE_WIDTH and inspect global reads. Start with a

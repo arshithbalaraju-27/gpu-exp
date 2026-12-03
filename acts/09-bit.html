@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/svg+xml" href="../assets/icon.svg">
   <script>try{var t=localStorage.getItem('gpux2-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <title>09 · Floating-Point Precision — GPU Explorer</title>
 <meta name="description" content="Click a real float32's bits, inspect its exact value and ULP neighbors, then watch four identical values produce different sequential, tree, and reversed sums.">
@@ -88,9 +89,11 @@
 <!-- ============ THE TRADE ============ -->
 <section>
   <div class="wrap">
-    <p class="kicker">The Trade</p>
+    <p class="kicker">From the last act</p>
     <h2>Finite bits buy range by spending exactness</h2>
-    <p style="max-width:66ch">IEEE 754 makes a real number into a tiny place-value machine:
+    <p style="max-width:66ch">Act 08 watched a fixed budget of registers decide how many warps
+    could stay resident. This act watches a much older fixed budget: the 32 bits a float32 spends
+    to stand in for the real numbers. IEEE 754 makes a real number into a tiny place-value machine:
     a sign chooses the direction, a biased exponent chooses a binade, and stored mantissa bits
     choose a rung inside it. Normal floats keep their leading 1 implicit, so 23 stored mantissa
     bits provide a 24-bit significand. That fixed budget buys an enormous range—but most real
