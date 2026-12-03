@@ -34,39 +34,32 @@
   </div>
 </section>
 
-<!-- ============ THE TRADE ============ -->
+<!-- ============ THE BRIDGE ============ -->
 <section>
   <div class="wrap">
-    <p class="kicker">The Trade</p>
-    <h2>Two machines, one launch line</h2>
-    <div class="ledger">
-      <div class="ledger-row">
-        <span class="ltag ltag-coral">Constraint</span>
-        <p class="ledger-text">In the book’s classic CUDA model, host and device have separate memory
-        spaces. A host pointer is not a device allocation: before the kernel reads an array, its data
-        must be copied into device global memory.</p>
-      </div>
-      <div class="ledger-row">
-        <span class="ltag ltag-blue">Design</span>
-        <p class="ledger-text">A launch creates one <strong>grid</strong> of equally shaped
-        <strong>thread blocks</strong>. Every thread executes the same kernel — SPMD — but predefined
-        coordinates let it select different data. These CUDA threads are much lighter than CPU
-        threads; the hardware can generate and schedule them in very few cycles.</p>
-      </div>
-      <div class="ledger-row">
-        <span class="ltag ltag-gold">Tax</span>
-        <p class="ledger-text">You choose whole grid and block dimensions, round up for partial
-        blocks, and transfer inputs and results. You must also translate loop indices into global
-        addresses and suppress every out-of-range thread.</p>
-      </div>
-      <div class="ledger-row">
-        <span class="ltag ltag-teal">Trick</span>
-        <p class="ledger-text">Derive a global index from <code>blockIdx</code>,
-        <code>threadIdx</code>, and <code>blockDim</code>, then guard with the logical data size:
-        <code>if (i &lt; n)</code>. The grid replaces the outer loops; each thread retains only the
-        work for its assigned element.</p>
-      </div>
-    </div>
+    <p class="kicker">One line, two machines</p>
+    <h2>What the launch line really does</h2>
+    <p>Act 01 handed you a contract: keep the sequential control on the CPU; bring the
+    independent arithmetic to the GPU. The launch line is where you sign it — but the triple
+    angle brackets are not just program syntax for opening a second processor. They describe
+    the <strong>shape</strong> of the crowd you want: one grid, made of equally sized blocks,
+    made of threads. Every thread runs the same kernel body. There is no per-thread program
+    and no per-thread function pointer: their coordinates are how they know to touch
+    different data.</p>
+    <p>That one line also marks the boundary between two memory spaces. It is host code, and
+    the pointers you pass in must name storage on the <em>device</em>: the CPU cannot read
+    them there, and the GPU cannot follow a pointer into the CPU's ordinary memory. Before
+    the first kernel ever starts, the host allocates device space and carries the inputs
+    across. After the last one, the answers make the return trip. That transfer is not an
+    incidental detail around the kernel call — it is the physical fact that the two sides of
+    your program are separated by.</p>
+    <p>It all changes how you write the work. An ordinary loop says “go one at a time,
+    from the first element to the last.” A launch does not take on that obligation. You
+    choose whole blocks, so a short array gets rounded up to a full crowd; you derive each
+    thread's element from its coordinates; and you tell the extra threads, with one honest
+    <code>if (i &lt; n)</code>, not to do the job their coordinates would otherwise suggest.
+    Those are the three responsibilities to carry forward. Where all those lightweight
+    threads actually live inside the machine — that is the next act.</p>
   </div>
 </section>
 
@@ -76,8 +69,10 @@
     <p class="kicker">Poke It</p>
     <h2>Anatomy of a launch</h2>
     <p class="lede">Hover the highlighted tokens in the code — the diagram answers. Then press play
-    to watch the launch unfold: the grid expands into 8 blocks, one block opens to show its 32
-    threads, and every thread lands on the data element it owns.</p>
+    to watch the launch unfold: the grid expands into 8 blocks, block 3 opens to show its 32
+    threads, and each thread lands on the one element it owns. Not elements 0–31 — block 3
+    starts at 3 × 32 = 96, so its threads own elements 96–127, each computing
+    <code>i = blockIdx.x * blockDim.x + threadIdx.x</code> for itself.</p>
 
     <figure class="fig">
 <pre id="launch-code"><span class="tk-kw">__global__</span> <span class="tk-kw">void</span> <span class="tk-fn tk-hl" data-bind="kernel">add</span>(<span class="tk-kw">float</span> *<span class="tk-id tk-hl" data-bind="args">d_a</span>, <span class="tk-kw">float</span> *<span class="tk-id tk-hl" data-bind="args">d_b</span>, <span class="tk-kw">float</span> *<span class="tk-id tk-hl" data-bind="args">d_c</span>, <span class="tk-kw">int</span> <span class="tk-id tk-hl" data-bind="args">n</span>) {
@@ -88,11 +83,19 @@
 <span class="tk-fn tk-hl" data-bind="kernel">add</span>&lt;&lt;&lt;<span class="tk-kw tk-hl" data-bind="grid">grid</span>, <span class="tk-kw tk-hl" data-bind="block">block</span>&gt;&gt;&gt;(<span class="tk-id tk-hl" data-bind="args">d_a, d_b, d_c, n</span>);</pre>
       <figcaption>Fig. 1 — The launch line: the kernel's execution configuration. <code>grid</code> → how many thread blocks;
       <code>block</code> → threads per block; <code>args</code> → device pointers the threads will
-      read and write.</figcaption>
+      read and write. Inside, each thread derives its own address —
+      <code>i = blockIdx.x * blockDim.x + threadIdx.x</code> — the line Fig. 2 animates as
+      block 3's threads claim elements 96–127.</figcaption>
     </figure>
 
     <figure class="fig">
-      <svg id="poke2" class="diag" viewBox="0 0 900 340" width="100%" role="img" aria-label="Launch expands grid to blocks to threads to data">
+      <svg id="poke2" class="diag" viewBox="0 0 900 340" width="100%" role="img"
+           aria-label="Launch anatomy: one kernel, a grid of 8 blocks, block 3 opened to show its 32 threads — they own global elements 96 to 127, and each lands on its own element; lane 5 computes i = 3 times 32 + 5 = 101">
+        <defs>
+          <marker id="p2-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M0 0 L8 4 L0 8 Z" fill="var(--teal)"/>
+          </marker>
+        </defs>
         <rect id="p2-kernel" class="d-box d-hover" data-bind="kernel" x="30" y="24" width="220" height="44" rx="6"/>
         <text class="d-lbl" x="140" y="44" text-anchor="middle" pointer-events="none">kernel add()</text>
         <text class="d-lbl-sm" x="140" y="60" text-anchor="middle" pointer-events="none">one function, every thread</text>
@@ -105,27 +108,44 @@
 
         <g id="p2-zoom" opacity="0.15" data-bind="block">
           <rect x="460" y="96" width="200" height="150" rx="6" fill="var(--teal-soft)" stroke="var(--teal)" stroke-width="1.5"/>
-          <text class="d-lbl-sm" x="560" y="114" text-anchor="middle">block 3, opened: 32 threads</text>
+          <text class="d-lbl-sm" x="560" y="111" text-anchor="middle" pointer-events="none">block 3, opened: 32 threads</text>
+          <text class="d-lbl-sm" x="560" y="125" text-anchor="middle" pointer-events="none">they own elements 96–127</text>
+          <path d="M406 166 H456" fill="none" stroke="var(--teal)" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#p2-arrow)" pointer-events="none"/>
           <g id="p2-lanes"><!-- 32 lanes injected --></g>
         </g>
 
         <g id="p2-data" opacity="0.15" data-bind="args">
-          <text class="d-lbl-sm" x="460" y="272">d_a · d_b · d_c — each thread owns one element</text>
+          <text class="d-lbl-sm" x="460" y="272">d_a · d_b · d_c — one element per thread: block 3 owns 96–127</text>
+          <text class="d-lbl-sm" x="452" y="302" text-anchor="end" pointer-events="none">…</text>
+          <text class="d-lbl-sm" x="882" y="302" pointer-events="none">…</text>
           <g id="p2-cells"><!-- 32 cells injected --></g>
+          <g id="p2-idx"><!-- global index labels injected: 96 … 127 --></g>
+        </g>
+
+        <g id="p2-ex" opacity="0" pointer-events="none">
+          <rect x="526" y="134" width="14" height="42" rx="3" fill="none" stroke="var(--pink)" stroke-width="2"/>
+          <rect x="522" y="279" width="17" height="36" rx="3" fill="none" stroke="var(--pink)" stroke-width="2"/>
+          <text class="d-num" x="530.5" y="327" text-anchor="middle" style="fill:var(--pink)">101</text>
+          <rect class="d-note" x="474" y="223" width="172" height="19" rx="4"/>
+          <text class="d-num" x="560" y="237" text-anchor="middle">lane 5 → i = 3×32+5 = 101</text>
         </g>
 
         <g id="p2-spmd" opacity="0">
-          <rect class="d-note" x="672" y="110" width="200" height="120" rx="6"/>
-          <text class="d-lbl-sm" x="684" y="134">SPMD: every thread runs</text>
-          <text class="d-lbl-sm" x="684" y="152">the SAME line —</text>
-          <text class="d-num" x="684" y="176">c[i] = a[i] + b[i]</text>
-          <text class="d-lbl-sm" x="684" y="200">only i differs.</text>
-          <text class="d-lbl-sm" x="684" y="218">That's the whole trick.</text>
+          <rect class="d-note" x="672" y="96" width="200" height="150" rx="6"/>
+          <text class="d-lbl-sm" x="684" y="118">SPMD: every thread runs</text>
+          <text class="d-lbl-sm" x="684" y="135">the SAME line —</text>
+          <text class="d-num" x="684" y="158">c[i] = a[i] + b[i]</text>
+          <text class="d-lbl-sm" x="684" y="180">only i differs:</text>
+          <text class="d-num" x="684" y="199">lane 5 → i = 101</text>
+          <text class="d-num" x="684" y="215">lane 6 → i = 102</text>
+          <text class="d-lbl-sm" x="684" y="233">That's the whole trick.</text>
         </g>
       </svg>
       <div id="poke2-ui"></div>
-      <figcaption>Fig. 2 — Scrub the launch: kernel → grid of 8 blocks → one block's 32 lanes →
-      threads landing on their data.</figcaption>
+      <figcaption>Fig. 2 — Scrub the launch: kernel → grid of 8 blocks → block 3 opens its 32
+      lanes → each lane lands on the one element it owns. Block 3's threads own global
+      elements 96–127, not 0–31: lane 5 computes <code>i = 3 × 32 + 5 = 101</code>, its
+      neighbor lane 6 gets 102 — same line, different <code>i</code>.</figcaption>
     </figure>
   </div>
 </section>
@@ -136,40 +156,127 @@
     <p class="kicker">Before the Launch</p>
     <h2>The data has to travel</h2>
     <figure class="fig">
-      <svg id="fig-copy" class="diag" viewBox="0 0 900 230" width="100%" role="img" aria-label="cudaMemcpy journey host to device and back">
-        <rect class="d-ctl" x="30" y="30" width="240" height="34" rx="4"/>
-        <text class="d-lbl-sm" x="150" y="51" text-anchor="middle">CPU code — mallocs, copies, launches</text>
-        <rect class="d-shelf" x="30" y="150" width="240" height="36" rx="4"/>
-        <text class="d-lbl-sm" x="150" y="172" text-anchor="middle">host DRAM — h_a, h_b (CPU's world)</text>
+      <svg id="fig-copy" class="diag" viewBox="0 0 900 350" width="100%" role="img"
+           aria-label="Five-phase vector-add journey: allocate device memory, copy inputs host to device, launch the kernel, copy results device to host, then free device memory"
+           aria-describedby="fig-copy-caption">
+        <defs>
+          <marker id="copy-arrow-coral" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M0 0 L8 4 L0 8 Z" fill="var(--coral)"/>
+          </marker>
+          <marker id="copy-arrow-blue" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M0 0 L8 4 L0 8 Z" fill="var(--blue)"/>
+          </marker>
+        </defs>
 
-        <rect class="d-box" x="660" y="40" width="200" height="40" rx="4"/>
-        <text class="d-lbl-sm" x="760" y="64" text-anchor="middle">kernel add() runs here — device</text>
-        <rect class="d-shelf" x="630" y="150" width="240" height="36" rx="4"/>
-        <text class="d-lbl-sm" x="750" y="172" text-anchor="middle">device DRAM — d_a, d_b, d_c (GPU's world)</text>
+        <text class="d-lbl" x="30" y="23">HOST · CPU</text>
+        <text class="d-lbl" x="600" y="23">DEVICE · GPU</text>
+        <rect id="copy-cpu" class="d-ctl" x="30" y="38" width="270" height="58" rx="6"/>
+        <text class="d-lbl-sm" x="165" y="61" text-anchor="middle">host code drives the whole journey</text>
+        <text class="d-num" x="165" y="80" text-anchor="middle">allocate → copy → launch → copy → free</text>
+        <g id="copy-kernel" opacity="0.38">
+          <rect id="copy-kernel-bg" x="600" y="38" width="270" height="58" rx="6"
+                fill="var(--teal-soft)" stroke="var(--teal)" stroke-width="1.5"/>
+          <text class="d-lbl-sm" x="735" y="61" text-anchor="middle">device kernel · add()</text>
+          <text class="d-num" x="735" y="80" text-anchor="middle">reads d_a + d_b · writes d_c</text>
+        </g>
+        <g id="copy-launch" opacity="0">
+          <path class="flow" d="M300 67 H600" data-dur="0.8" stroke="var(--blue)" marker-end="url(#copy-arrow-blue)"/>
+          <rect x="405" y="47" width="90" height="18" fill="var(--paper)"/>
+          <text class="d-num" x="450" y="60" text-anchor="middle" fill="var(--blue)">3 · launch</text>
+        </g>
 
-        <path class="flow" d="M 270 158 H 630" data-dur="1.6"/>
-        <text class="d-num" x="450" y="140" text-anchor="middle">1 · cudaMemcpy(HtoD) — coral hop</text>
-        <path class="flow" d="M 760 150 V 84" data-dur="0.9"/>
-        <text class="d-num" x="855" y="120">2 · kernel</text>
-        <path class="flow flow-rev" d="M 630 196 H 270" data-dur="1.6"/>
-        <text class="d-num" x="450" y="220" text-anchor="middle">3 · cudaMemcpy(DtoH) — results come home</text>
+        <text class="d-lbl-sm" x="30" y="122">host DRAM · separate host memory</text>
+        <text class="d-lbl-sm" x="600" y="122">device DRAM · off-chip global memory</text>
+        <rect class="d-shelf" x="30" y="136" width="270" height="135" rx="6"/>
+        <rect id="copy-device-shelf" class="d-shelf" x="600" y="136" width="270" height="135" rx="6"/>
+
+        <g id="copy-host-a">
+          <rect id="copy-host-a-bg" x="42" y="147" width="246" height="30" rx="4"
+                fill="var(--card)" stroke="var(--coral)" stroke-width="1.5"/>
+          <text class="d-num" x="54" y="166">h_a · input on host</text>
+        </g>
+        <g id="copy-host-b">
+          <rect id="copy-host-b-bg" x="42" y="187" width="246" height="30" rx="4"
+                fill="var(--card)" stroke="var(--coral)" stroke-width="1.5"/>
+          <text class="d-num" x="54" y="206">h_b · input on host</text>
+        </g>
+        <g id="copy-host-c" opacity="0.45">
+          <rect id="copy-host-c-bg" x="42" y="227" width="246" height="30" rx="4"
+                fill="var(--card)" stroke="var(--coral)" stroke-width="1.5"/>
+          <text id="copy-host-c-label" class="d-num" x="54" y="246">h_c · waiting for result</text>
+        </g>
+
+        <g fill="none" stroke="var(--ink-3)" stroke-width="1" stroke-dasharray="4 4" opacity="0.35">
+          <rect x="612" y="147" width="246" height="30" rx="4"/>
+          <rect x="612" y="187" width="246" height="30" rx="4"/>
+          <rect x="612" y="227" width="246" height="30" rx="4"/>
+        </g>
+        <g id="copy-slot-a" opacity="0.16">
+          <rect id="copy-slot-a-bg" x="612" y="147" width="246" height="30" rx="4"
+                fill="var(--gold-soft)" stroke="var(--gold)" stroke-width="1.5"/>
+          <text id="copy-slot-a-label" class="d-num" x="624" y="166">d_a · unallocated</text>
+        </g>
+        <g id="copy-slot-b" opacity="0.16">
+          <rect id="copy-slot-b-bg" x="612" y="187" width="246" height="30" rx="4"
+                fill="var(--gold-soft)" stroke="var(--gold)" stroke-width="1.5"/>
+          <text id="copy-slot-b-label" class="d-num" x="624" y="206">d_b · unallocated</text>
+        </g>
+        <g id="copy-slot-c" opacity="0.16">
+          <rect id="copy-slot-c-bg" x="612" y="227" width="246" height="30" rx="4"
+                fill="var(--gold-soft)" stroke="var(--gold)" stroke-width="1.5"/>
+          <text id="copy-slot-c-label" class="d-num" x="624" y="246">d_c · unallocated</text>
+        </g>
+
+        <g id="copy-h2d-a" opacity="0">
+          <path class="flow" d="M300 162 H600" data-dur="1.8" stroke="var(--coral)" marker-end="url(#copy-arrow-coral)"/>
+          <rect x="397" y="139" width="106" height="17" fill="var(--paper)"/>
+          <text class="d-num" x="450" y="151" text-anchor="middle" fill="var(--coral)">2 · h_a → d_a</text>
+          <circle id="copy-h2d-a-dot" cx="300" cy="162" r="4.5" fill="var(--coral)"/>
+        </g>
+        <g id="copy-h2d-b" opacity="0">
+          <path class="flow" d="M300 202 H600" data-dur="1.8" stroke="var(--coral)" marker-end="url(#copy-arrow-coral)"/>
+          <rect x="403" y="179" width="94" height="17" fill="var(--paper)"/>
+          <text class="d-num" x="450" y="191" text-anchor="middle" fill="var(--coral)">h_b → d_b</text>
+          <circle id="copy-h2d-b-dot" cx="300" cy="202" r="4.5" fill="var(--coral)"/>
+        </g>
+        <g id="copy-d2h-c" opacity="0">
+          <path class="flow" d="M600 242 H300" data-dur="1.8" stroke="var(--coral)" marker-end="url(#copy-arrow-coral)"/>
+          <rect x="397" y="219" width="106" height="17" fill="var(--paper)"/>
+          <text class="d-num" x="450" y="231" text-anchor="middle" fill="var(--coral)">4 · d_c → h_c</text>
+          <circle id="copy-d2h-c-dot" cx="600" cy="242" r="4.5" fill="var(--coral)"/>
+        </g>
+
+        <g id="copy-center-note">
+          <rect id="copy-center-note-bg" class="d-note" x="330" y="147" width="240" height="86" rx="6"/>
+          <text id="copy-center-note-title" class="d-lbl" x="450" y="172" text-anchor="middle">1 · cudaMalloc × 3</text>
+          <text id="copy-center-note-line1" class="d-lbl-sm" x="450" y="195" text-anchor="middle">reserve d_a · d_b · d_c</text>
+          <text id="copy-center-note-line2" class="d-lbl-sm" x="450" y="214" text-anchor="middle">no input bytes have moved yet</text>
+        </g>
+
+        <rect class="d-note" x="30" y="290" width="840" height="48" rx="6"/>
+        <text id="copy-caption-title" class="d-lbl" x="48" y="310" fill="var(--gold)">1 / 5 · cudaMalloc — make room on the device</text>
+        <text id="copy-caption-body" class="d-lbl-sm" x="48" y="328">Reserve d_a, d_b and d_c in device global memory; allocation does not copy the inputs.</text>
       </svg>
-      <figcaption>Fig. 3 — The journey of one vector add: <code>cudaMalloc</code> makes room in
-      device DRAM, <code>cudaMemcpy</code> carries inputs across (expensive — that's why the hop is
-      coral), the kernel computes on-device, then <code>cudaMemcpy</code> brings results back and
-      <code>cudaFree</code> cleans up. These input/output transfers are distinct from the kernel’s
-      later global-memory reads: Act 05 reduces the latter with on-chip reuse, not the mandatory
-      first copy of the inputs.</figcaption>
+      <div id="fig-copy-ui"></div>
+      <figcaption id="fig-copy-caption">Fig. 3 — Play, step, or scrub the complete vector-add journey:
+      <code>cudaMalloc</code> reserves device space, coral <code>cudaMemcpy</code> pulses carry the
+      inputs over the slow wire, teal marks the kernel computing on-device data, a second coral copy
+      brings <code>h_c</code> home, and <code>cudaFree</code> releases the device allocations. The
+      matching host-code lines below highlight with each phase. These input/output transfers are
+      distinct from the kernel’s later global-memory reads: Act 05 reduces the latter with on-chip
+      reuse, not the mandatory first copy of the inputs.</figcaption>
     </figure>
-    <pre><span class="tk-kw">size_t</span> bytes = n * <span class="tk-kw">sizeof</span>(<span class="tk-kw">float</span>);
-<span class="tk-fn">cudaMalloc</span>((<span class="tk-kw">void</span>**)&amp;d_a, bytes);  <span class="tk-cm">// allocate on the device</span>
+    <pre id="copy-code" aria-label="Host code for the five-phase vector-add journey"><span class="tk-kw">size_t</span> bytes = n * <span class="tk-kw">sizeof</span>(<span class="tk-kw">float</span>);
+<span data-copy-phase="0"><span class="tk-fn">cudaMalloc</span>((<span class="tk-kw">void</span>**)&amp;d_a, bytes);  <span class="tk-cm">// allocate on the device</span>
 <span class="tk-fn">cudaMalloc</span>((<span class="tk-kw">void</span>**)&amp;d_b, bytes);
 <span class="tk-fn">cudaMalloc</span>((<span class="tk-kw">void</span>**)&amp;d_c, bytes);
-<span class="tk-fn">cudaMemcpy</span>(d_a, h_a, bytes, <span class="tk-id">cudaMemcpyHostToDevice</span>);
+</span><span data-copy-phase="1"><span class="tk-fn">cudaMemcpy</span>(d_a, h_a, bytes, <span class="tk-id">cudaMemcpyHostToDevice</span>);
 <span class="tk-fn">cudaMemcpy</span>(d_b, h_b, bytes, <span class="tk-id">cudaMemcpyHostToDevice</span>);
-add&lt;&lt;&lt;(n + <span class="tk-num">31</span>)/<span class="tk-num">32</span>, <span class="tk-num">32</span>&gt;&gt;&gt;(d_a, d_b, d_c, n);
-<span class="tk-fn">cudaMemcpy</span>(h_c, d_c, bytes, <span class="tk-id">cudaMemcpyDeviceToHost</span>);
-<span class="tk-cm">// cudaFree(d_a), cudaFree(d_b), cudaFree(d_c) afterward</span></pre>
+</span><span data-copy-phase="2">add&lt;&lt;&lt;(n + <span class="tk-num">31</span>)/<span class="tk-num">32</span>, <span class="tk-num">32</span>&gt;&gt;&gt;(d_a, d_b, d_c, n);
+</span><span data-copy-phase="3"><span class="tk-fn">cudaMemcpy</span>(h_c, d_c, bytes, <span class="tk-id">cudaMemcpyDeviceToHost</span>);
+</span><span data-copy-phase="4"><span class="tk-fn">cudaFree</span>(d_a);
+<span class="tk-fn">cudaFree</span>(d_b);
+<span class="tk-fn">cudaFree</span>(d_c);</span></pre>
     <p style="max-width:66ch"><code>cudaMemcpy</code> takes destination, source, byte count, and
     direction. The host uses the same allocation size for every vector; only the input vectors need
     the initial copy. The launch rounds the block count up, which is exactly where the overhang
@@ -190,14 +297,18 @@ add&lt;&lt;&lt;(n + <span class="tk-num">31</span>)/<span class="tk-num">32</spa
      addr = Row * N + Col               // linearized: 2D → 1D</pre>
 
     <figure class="fig">
-      <svg id="fig-index" class="diag" viewBox="0 0 900 170" width="100%" role="img" aria-label="Concrete 4 blocks by 8 threads index example">
+      <svg id="fig-index" class="diag" viewBox="0 0 900 170" width="100%" role="img"
+           aria-label="Concrete 4 blocks by 8 threads index example — hover or focus any cell to read its blockIdx.x, threadIdx.x and computed index i"
+           aria-describedby="fig-index-caption">
         <text class="d-lbl-sm" x="30" y="30">4 blocks × 8 threads = 32 elements — block 2, thread 5 → i = 2×8 + 5 = 21</text>
-        <g id="idx-cells"><!-- injected --></g>
-        <rect class="d-note" x="560" y="100" width="310" height="34" rx="4"/>
-        <text class="d-lbl-sm" x="715" y="121" text-anchor="middle">block 2 starts at 2 × 8 = 16; thread 5 adds its offset</text>
+        <g id="idx-cells"><!-- injected: 32 focusable cells --></g>
+        <text class="d-lbl-sm" x="30" y="118" opacity="0.72">Hover or focus any cell to read its own IDs.</text>
+        <rect id="idx-note" class="d-note" x="30" y="132" width="840" height="32" rx="4"/>
+        <text id="idx-readout" class="d-lbl-sm" x="450" y="152" text-anchor="middle">blockIdx.x = 2 · threadIdx.x = 5 → i = 2×8 + 5 = 21</text>
       </svg>
-      <figcaption>Fig. 4 — Every thread does the same multiplication with its own IDs and lands on
-      exactly one element.</figcaption>
+      <figcaption id="fig-index-caption">Fig. 4 — Every thread does the same multiplication with its
+      own IDs and lands on exactly one element. Hover, tap, or focus any of the 32 cells to read that
+      thread's <code>blockIdx.x</code>, <code>threadIdx.x</code>, and computed <code>i</code>.</figcaption>
     </figure>
 
     <p style="max-width:62ch">But <code>Row</code> and <code>Col</code> don't index anything yet.
@@ -213,7 +324,9 @@ add&lt;&lt;&lt;(n + <span class="tk-num">31</span>)/<span class="tk-num">32</spa
     seed of <em>memory coalescing</em>; Act 07 grows the whole harvest from it.</p>
 
     <figure class="fig">
-      <svg id="fig-lin" class="diag" viewBox="0 0 900 250" width="100%" role="img" aria-label="Row-major linearization of a 4 by 4 matrix into linear memory">
+      <svg id="fig-lin" class="diag" viewBox="0 0 900 250" width="100%" role="img"
+           aria-label="Row-major linearization of a 4 by 4 matrix into linear memory — hover a matrix or memory cell to link M(R,C) to its address R×4+C"
+           aria-describedby="fig-lin-caption">
         <defs>
           <marker id="lm-arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
             <path d="M0,0 L6,3 L0,6 Z" fill="var(--ink-3)"/>
@@ -241,7 +354,12 @@ add&lt;&lt;&lt;(n + <span class="tk-num">31</span>)/<span class="tk-num">32</spa
         <path d="M 224 174 C 420 174 560 108 780 89" fill="none" stroke="var(--ink-3)" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#lm-arrow)"/>
 
         <!-- linear strip -->
-        <g id="lin-strip"><!-- injected --></g>
+        <g id="lin-strip"><!-- injected: 16 focusable cells --></g>
+        <!-- fold overlay: sweeps a row into its strip addresses -->
+        <g pointer-events="none">
+          <rect id="lin-fold-matrix" x="74" y="46" width="148" height="38" rx="4" fill="none" stroke="var(--pink)" stroke-width="2.5" opacity="0"/>
+          <rect id="lin-fold-strip" x="480" y="94" width="87" height="42" rx="3" fill="none" stroke="var(--pink)" stroke-width="2.5" opacity="0"/>
+        </g>
         <text class="d-lbl-sm" x="466" y="152" text-anchor="end">address</text>
         <text class="d-num" x="490" y="152" text-anchor="middle">0</text>
         <text class="d-num" x="578" y="152" text-anchor="middle">4</text>
@@ -251,13 +369,16 @@ add&lt;&lt;&lt;(n + <span class="tk-num">31</span>)/<span class="tk-num">32</spa
 
         <text class="d-lbl-sm" x="76" y="216">no rows down here — one run of floats</text>
         <rect class="d-note" x="300" y="172" width="300" height="48" rx="6"/>
-        <text class="d-lbl-sm" x="450" y="192" text-anchor="middle">thread (Row 2, Col 1) computes its own address:</text>
-        <text class="d-num" x="450" y="210" text-anchor="middle">2 × 4 + 1 = 9</text>
+        <text id="lin-readout-1" class="d-lbl-sm" x="450" y="192" text-anchor="middle">thread (Row 2, Col 1) computes its own address:</text>
+        <text id="lin-readout-2" class="d-num" x="450" y="210" text-anchor="middle">M(2,1) → address 2×4 + 1 = 9</text>
         <text class="d-lbl-sm" x="480" y="240">consecutive Col → consecutive addresses — a warp's lanes land side by side (Act 07)</text>
       </svg>
-      <figcaption>Fig. 5 — Row-major linearization (PMPP Fig. 3.5): C lays the 4×4 matrix into
-      memory row by row, one linear run of floats. A thread at (Row 2, Col 1) does the only 2D→1D
-      arithmetic there is: <code>Row * N + Col</code>.</figcaption>
+      <button type="button" id="lin-fold" class="btn-ghost" style="margin-top:10px" aria-pressed="false">Fold rows into memory →</button>
+      <figcaption id="fig-lin-caption">Fig. 5 — Row-major linearization (PMPP Fig. 3.5): C lays the
+      4×4 matrix into memory row by row, one linear run of floats. A thread at (Row 2, Col 1) does the
+      only 2D→1D arithmetic there is: <code>Row * N + Col</code>. Hover any matrix cell or memory cell
+      to light its partner and read the address; press <em>Fold rows into memory</em> to watch each row
+      land in order.</figcaption>
     </figure>
 
     <pre>n = 100 elements, blockDim = 32
@@ -267,13 +388,27 @@ add&lt;&lt;&lt;(n + <span class="tk-num">31</span>)/<span class="tk-num">32</spa
   idle overhang    = 128 − 100     = 28   ← coral: the price of whole blocks</pre>
 
     <figure class="fig">
-      <svg id="fig-overhang" class="diag" viewBox="0 0 900 90" width="100%" role="img" aria-label="128 threads launched, 28 idle">
-        <g id="ovh-cells"><!-- injected: 128 slots --></g>
-        <text class="d-lbl-sm" x="30" y="80">0–99 work</text>
-        <text class="d-lbl-sm" x="736" y="80">100–127: idle, hatched</text>
+      <div id="ovh-ui" role="group" aria-label="Choose a block size for n = 100"
+           style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px">
+        <span style="font-family:var(--font-mono);font-size:12px;color:var(--ink-2);letter-spacing:.02em">block size · blockDim.x =</span>
+      </div>
+      <p id="ovh-status" aria-live="polite"
+         style="margin:0 0 12px;font-family:var(--font-mono);font-size:12px;line-height:1.45;color:var(--ink-2);font-variant-numeric:tabular-nums">
+        blockDim.x = 32 · ⌈100 / 32⌉ = 4 blocks · 4 × 32 = 128 threads · 100 useful · 28 idle
+      </p>
+      <svg id="fig-overhang" class="diag" viewBox="0 0 900 132" width="100%" role="img"
+           aria-label="n = 100 with block size 32: 4 whole blocks launch 128 threads; 100 teal threads work and 28 hatched threads are idle overhang"
+           aria-describedby="ovh-status">
+        <g id="ovh-cells"><!-- injected: block braces + launched threads --></g>
+        <text id="ovh-work-lbl" class="d-lbl-sm" x="30" y="96">0–99 · work (100 threads)</text>
+        <text id="ovh-idle-lbl" class="d-lbl-sm" x="870" y="96" text-anchor="end">100–127 · idle overhang (28 threads)</text>
+        <text class="d-lbl-sm" x="30" y="118">whole blocks always launch — the remainder is real threads until the guard silences it</text>
       </svg>
-      <figcaption>Fig. 6 — You cannot launch "half a block." 100 elements cost you 4 whole blocks
-      of threads; the 28 overhang threads exist but must be silenced by the guard (next panel).</figcaption>
+      <figcaption>Fig. 6 — You cannot launch "half a block." Choose a block size and watch the
+      launch round <code>n = 100</code> up to whole blocks. 32, 64 and 128 threads per block all
+      launch 128 threads and leave 28 idle; 256 launches 256 and leaves 156 idle. The overhang
+      threads exist and must be silenced by the guard (next panel). Block size is also a resource
+      choice — it changes how blocks fit on an SM, so occupancy follows it (<a href="08-cliff.html">Act 08 · Registers &amp; Occupancy</a>) — not just this arithmetic.</figcaption>
     </figure>
   </div>
 </section>
@@ -300,11 +435,25 @@ d_c[i] = d_a[i] + d_b[i];   <span class="tk-cm">// no guard</span></pre>
         <p>The guard contributes one integer comparison per thread. Threads past the end evaluate it,
         fail it, and skip the two input loads, the addition, and the output store. Hover the guard to
         see where it bites:</p>
-        <svg id="fig-guard" class="diag" viewBox="0 0 900 90" width="100%" role="img" aria-label="Guard stops overhang threads">
-          <g id="grd-cells"><!-- injected --></g>
-          <rect class="d-note" data-bind="guard" x="736" y="18" width="150" height="40" rx="4"/>
-          <text class="d-lbl-sm" x="811" y="42" text-anchor="middle" pointer-events="none">i &lt; n stops here</text>
-        </svg>
+        <figure class="fig" style="margin:14px 0 0;padding:0;background:transparent;border:0;box-shadow:none">
+          <svg id="fig-guard" class="diag" viewBox="0 0 900 150" width="100%" role="img"
+               aria-label="Guard animation: 128 launched threads. Threads 0 to 99 evaluate i &lt; n as true and do the work, turning teal. Threads 100 to 127 reach the pink guard line, evaluate i &lt; n as false, and retire dimmed with no loads, addition, or store."
+               aria-describedby="fig-guard-caption">
+            <g id="grd-cells"><!-- injected: 128 slots, guard line, scan, overhang zone --></g>
+            <text id="grd-status" class="d-lbl-sm" x="30" y="14">128 threads launched — no thread has reached the guard yet</text>
+            <text id="grd-retired-flag" class="d-lbl-sm" x="870" y="14" text-anchor="end" style="fill:var(--ink-3);opacity:0">retired ×28</text>
+            <text id="grd-work-lbl" class="d-lbl-sm" x="30" y="100">0–99 · i &lt; n true · load, add, store</text>
+            <text id="grd-retire-lbl" class="d-lbl-sm" x="870" y="100" text-anchor="end">100–127 · i &lt; n false · retire</text>
+            <rect id="grd-guard-note" class="d-note" data-bind="guard" x="596" y="108" width="274" height="32" rx="4"/>
+            <text class="d-lbl-sm" x="733" y="128" text-anchor="middle" pointer-events="none">one integer compare per thread — then stop</text>
+          </svg>
+          <div id="fig-guard-ui"></div>
+          <figcaption id="fig-guard-caption">Fig. 7 — Play the guard: every launched thread
+          evaluates the same <code>if (i &lt; n)</code>. Threads 0–99 pass and turn teal as they do
+          the work; threads 100–127 reach the pink guard line, fail the comparison, and retire
+          dimmed without loading inputs, adding, or storing. Hover the guard in the code above (or
+          the pink note) to light it here.</figcaption>
+        </figure>
       </div>
     </div>
   </div>
@@ -402,6 +551,130 @@ document.querySelectorAll('.check').forEach((card,i)=>{
 
 GPUFlow.pulse('#fig-copy');
 
+// Fig. 3: every phase paints absolute state from its local t, so scrubbing
+// backwards restores allocations, copied inputs, results, and freed slots.
+(function(){
+  const byId=id=>document.getElementById(id);
+  const clamp01=v=>Math.max(0,Math.min(1,v));
+  const opacity=(id,v)=>{ const el=byId(id); if(el) el.style.opacity=v; };
+  const text=(id,value)=>{ const el=byId(id); if(el && el.textContent!==value) el.textContent=value; };
+  const slots=['a','b','c'].map(name=>({
+    name,
+    group:byId('copy-slot-'+name),
+    bg:byId('copy-slot-'+name+'-bg'),
+    label:byId('copy-slot-'+name+'-label')
+  }));
+  const codeLines=Array.from(document.querySelectorAll('#copy-code [data-copy-phase]'));
+  let codePhase=-1;
+  function syncCode(phase){
+    if(codePhase===phase) return;
+    codePhase=phase;
+    codeLines.forEach(line=>{
+      const active=Number(line.getAttribute('data-copy-phase'))===phase;
+      line.classList.toggle('tk-hl',active);
+      line.style.opacity=active?'1':'0.48';
+      if(active) line.setAttribute('aria-current','step');
+      else line.removeAttribute('aria-current');
+    });
+  }
+
+  const captions=[
+    ['1 / 5 · cudaMalloc — make room on the device',
+     'Reserve d_a, d_b and d_c in device global memory; allocation does not copy the inputs.'],
+    ['2 / 5 · cudaMemcpyHostToDevice — slow: bytes over the wire',
+     'Coral pulses carry h_a → d_a, then h_b → d_b into the space reserved in phase 1.'],
+    ['3 / 5 · launch + kernel — the device computes',
+     'The launch starts add(); the kernel reads on-device d_a and d_b, then writes its result to d_c.'],
+    ['4 / 5 · cudaMemcpyDeviceToHost — results come home',
+     'A coral pulse carries d_c → h_c over the slow wire; only the output vector makes this return trip.'],
+    ['5 / 5 · cudaFree — clean up',
+     'Release all three device allocations. Their slots fade away; the computed result remains in host h_c.']
+  ];
+  const captionColors=['var(--gold)','var(--coral)','var(--teal)','var(--coral)','var(--blue)'];
+  const centerNotes=[
+    ['1 · cudaMalloc × 3','reserve d_a · d_b · d_c','no input bytes have moved yet'],
+    ['','',''],
+    ['3 · kernel running','reads on-device d_a + d_b','writes the result to d_c'],
+    ['','',''],
+    ['5 · cudaFree × 3','release device allocations','host keeps the result h_c']
+  ];
+
+  function paint(phase,t){
+    syncCode(phase);
+    text('copy-caption-title',captions[phase][0]);
+    text('copy-caption-body',captions[phase][1]);
+    byId('copy-caption-title').style.fill=captionColors[phase];
+    text('copy-center-note-title',centerNotes[phase][0]);
+    text('copy-center-note-line1',centerNotes[phase][1]);
+    text('copy-center-note-line2',centerNotes[phase][2]);
+    opacity('copy-center-note',phase===1||phase===3?0:1);
+
+    const center=byId('copy-center-note-bg');
+    if(center){
+      const soft=phase===2?'var(--teal-soft)':phase===4?'var(--blue-soft)':'var(--gold-soft)';
+      center.style.fill=soft;
+      center.style.stroke=captionColors[phase];
+    }
+    byId('copy-center-note-title').style.fill=captionColors[phase];
+
+    // The launch is control (blue); compute and the completed result are teal.
+    opacity('copy-launch',phase===2?1:0);
+    opacity('copy-kernel',phase===2?1:0.38);
+    byId('copy-kernel-bg').style.strokeWidth=phase===2?'3':'1.5';
+
+    // Two input copies are sequential in the host code and staggered here.
+    const pa=clamp01(t/0.46);
+    const pb=clamp01((t-0.46)/0.48);
+    opacity('copy-h2d-a',phase===1?(t<0.52?1:0.28):0);
+    opacity('copy-h2d-b',phase===1?(t>0.40?1:0.22):0);
+    opacity('copy-h2d-a-dot',phase===1&&t<0.50?1:0);
+    opacity('copy-h2d-b-dot',phase===1&&t>0.42&&t<0.98?1:0);
+    byId('copy-h2d-a-dot').setAttribute('cx',(300+300*pa).toFixed(1));
+    byId('copy-h2d-b-dot').setAttribute('cx',(300+300*pb).toFixed(1));
+    byId('copy-host-a-bg').style.strokeWidth=phase===1&&t<0.52?'3':'1.5';
+    byId('copy-host-b-bg').style.strokeWidth=phase===1&&t>0.40?'3':'1.5';
+
+    opacity('copy-d2h-c',phase===3?1:0);
+    opacity('copy-d2h-c-dot',phase===3&&t<0.98?1:0);
+    byId('copy-d2h-c-dot').setAttribute('cx',(600-300*t).toFixed(1));
+
+    // Allocation is not initialization: d_c only becomes a result in phase 3.
+    slots.forEach((slot,k)=>{
+      const reveal=phase===0?clamp01(t*3-k):1;
+      const freeFade=phase===4?1-0.84*t:1;
+      slot.group.style.opacity=((0.14+0.86*reveal)*freeFade).toFixed(3);
+      const resultReady=k===2&&(phase>2||(phase===2&&t>=0.55));
+      slot.bg.style.fill=resultReady?'var(--teal-soft)':'var(--gold-soft)';
+      slot.bg.style.stroke=resultReady?'var(--teal)':'var(--gold)';
+      slot.group.style.strokeDasharray=(phase===0&&reveal<0.98)||phase===4?'4 3':'';
+
+      let status='allocated';
+      if(k<2&&(phase>1||(phase===1&&t>=(k===0?0.46:0.94)))) status='input copied';
+      if(k===2&&phase===1) status='output space';
+      if(k===2&&phase>=2) status=resultReady?'result written':'output space';
+      if(phase===0) status=reveal<0.98?'unallocated':'allocated';
+      if(phase===4) status=t>0.60?'freed':(k===2?'result written':'input copied');
+      text('copy-slot-'+slot.name+'-label','d_'+slot.name+' · '+status);
+    });
+    opacity('copy-device-shelf',phase===4?1-0.55*t:1);
+
+    const arrival=phase>3?1:phase===3?clamp01((t-0.82)/0.18):0;
+    const home=arrival>=0.5;
+    opacity('copy-host-c',0.45+0.55*arrival);
+    byId('copy-host-c-bg').style.fill=home?'var(--teal-soft)':'var(--card)';
+    byId('copy-host-c-bg').style.stroke=home?'var(--teal)':'var(--coral)';
+    text('copy-host-c-label',home?'h_c · result on host':'h_c · waiting for result');
+  }
+
+  GPUScrubber.create(byId('fig-copy-ui'), [
+    { label:'1 · cudaMalloc: reserve d_a, d_b, d_c', dur:2.4, at:t=>paint(0,t) },
+    { label:'2 · Copy inputs HtoD — slow: bytes over the wire', dur:3.6, at:t=>paint(1,t) },
+    { label:'3 · Launch add: compute on on-device data', dur:2.4, at:t=>paint(2,t) },
+    { label:'4 · Copy d_c DtoH: results come home', dur:3.0, at:t=>paint(3,t) },
+    { label:'5 · cudaFree: release device allocations', dur:2.0, at:t=>paint(4,t) }
+  ], { loop:true, label:'Figure 3: vector-add memory journey' });
+})();
+
 // build poke2 blocks / lanes / cells and the two 128-slot strips
 (function(){
   const NS='http://www.w3.org/2000/svg';
@@ -419,84 +692,386 @@ GPUFlow.pulse('#fig-copy');
   }
   const lg=document.getElementById('p2-lanes');
   for(let k=0;k<32;k++){
-    lg.appendChild(mk('d-reg',{id:'p2-lane'+k,x:468+(k%16)*12,y:126+Math.floor(k/16)*44,width:10,height:38,rx:2}));
+    lg.appendChild(mk('d-reg',{id:'p2-lane'+k,x:468+(k%16)*12,y:136+Math.floor(k/16)*44,width:10,height:38,rx:2}));
   }
   const cg=document.getElementById('p2-cells');
   for(let k=0;k<32;k++){
     cg.appendChild(mk('d-reg',{id:'p2-cell'+k,x:460+k*13,y:282,width:11,height:30,rx:2}));
   }
-  // 128-slot strips (numbers + guard): first 100 teal, last 28 hatched
-  [['ovh-cells',false],['grd-cells',true]].forEach(([id,guard])=>{
-    const g=document.getElementById(id);
-    for(let k=0;k<128;k++){
-      const cls=(k<100)?'d-reg':'d-stall';
-      g.appendChild(mk(cls,{x:14+k*6.9,y:26,width:5.6,height:38,rx:1}));
-    }
-    if(guard){
-      const line=mk('rect',{x:14+100*6.9-2,y:14,width:2,height:62,fill:'var(--pink)',stroke:'none'});
-      g.appendChild(line);
-    }
+  // true global indices under the data cells: block 3 owns 96–127
+  // (every 8th + the last; the pink 101 exemplar lives in #p2-ex)
+  const xg=document.getElementById('p2-idx');
+  [[0,'96'],[8,'104'],[16,'112'],[24,'120'],[31,'127']].forEach(([k,s])=>{
+    const t=mk('text',{x:465.5+k*13,y:327,'text-anchor':'middle'});
+    t.setAttribute('class','d-num'); t.setAttribute('pointer-events','none');
+    t.textContent=s; xg.appendChild(t);
   });
-  // index strip: 32 cells colored by block, block 2 gold, cell 21 pink
+  // Fig. 6 and Fig. 7 are built by the block-size/guard IIFE below: the
+  // overhang strip redraws for 32/64/128/256, and the guard strip animates.
+  // index strip: 32 cells colored by block, block 2 gold, cell 21 coral (default readout)
   const ig=document.getElementById('idx-cells');
   for(let k=0;k<32;k++){
-    const blk=Math.floor(k/8);
-    ig.appendChild(mk(blk===2?'d-box':(blk===0?'d-reg':(blk===1?'d-note':'d-ctl')),
-      {x:30+k*26,y:44,width:22,height:44,rx:3}));
+    const blk=Math.floor(k/8), thr=k%8;
+    const cell=mk(blk===2?'d-box d-hover idx-cell':(blk===0?'d-reg d-hover idx-cell':(blk===1?'d-note d-hover idx-cell':'d-ctl d-hover idx-cell')),
+      {id:'idx-cell'+k,x:30+k*26,y:44,width:22,height:44,rx:3,tabindex:'0',role:'img',
+       'aria-label':'block '+blk+', thread '+thr+', index '+k});
+    cell.dataset.blk=blk; cell.dataset.thr=thr; cell.dataset.i=k;
+    ig.appendChild(cell);
     if(k%8===0){ const t=mk('text',{x:41+blk*208,y:106,'text-anchor':'middle'});
-      t.setAttribute('class','d-num'); t.textContent='block '+blk; ig.appendChild(t); }
+      t.setAttribute('class','d-num'); t.setAttribute('pointer-events','none'); t.textContent='block '+blk; ig.appendChild(t); }
   }
-  const h=mk('rect',{x:30+21*26,y:44,width:22,height:44,rx:3,fill:'none',stroke:'var(--coral)','stroke-width':3});
+  const h=mk('rect',{id:'idx-ring',x:30+21*26,y:44,width:22,height:44,rx:3,fill:'none',stroke:'var(--coral)','stroke-width':3,'pointer-events':'none'});
   ig.appendChild(h);
-  const hl=mk('text',{x:41+21*26,y:40,'text-anchor':'middle'});
-  hl.setAttribute('class','d-num'); hl.textContent='i = 21'; ig.appendChild(hl);
+  const hl=mk('text',{id:'idx-ring-label',x:41+21*26,y:40,'text-anchor':'middle'});
+  hl.setAttribute('class','d-num'); hl.setAttribute('pointer-events','none'); hl.textContent='i = 21'; ig.appendChild(hl);
 
   // linearization figure: 4x4 grid tinted by row + linear strip of 16, M(2,1) highlighted
   const rowFill=['var(--teal-soft)','var(--gold-soft)','var(--blue-soft)','var(--pink-soft)'];
   const rowLine=['var(--teal)','var(--gold)','var(--blue)','var(--pink)'];
   const linGrid=document.getElementById('lin-grid');
   for(let r=0;r<4;r++) for(let c=0;c<4;c++){
-    linGrid.appendChild(mk('rect',{x:76+c*36,y:48+r*36,width:34,height:34,rx:3,
-      fill:rowFill[r],stroke:rowLine[r],'stroke-width':1.5}));
+    const addr=r*4+c;
+    const cell=mk('d-hover lin-cell',{id:'lin-cell-'+r+'-'+c,x:76+c*36,y:48+r*36,width:34,height:34,rx:3,
+      fill:rowFill[r],stroke:rowLine[r],'stroke-width':1.5,tabindex:'0',role:'img',
+      'aria-label':'matrix cell row '+r+', column '+c+' — linear address '+addr});
+    cell.dataset.r=r; cell.dataset.c=c; cell.dataset.addr=addr;
+    linGrid.appendChild(cell);
     const t=mk('text',{x:93+c*36,y:69+r*36,'text-anchor':'middle'});
-    t.setAttribute('class','d-num'); t.textContent='M'+r+','+c; linGrid.appendChild(t);
+    t.setAttribute('class','d-num'); t.setAttribute('pointer-events','none'); t.textContent='M'+r+','+c; linGrid.appendChild(t);
   }
-  linGrid.appendChild(mk('rect',{x:112,y:120,width:34,height:34,rx:3,
-    fill:'none',stroke:'var(--coral)','stroke-width':3}));
+  linGrid.appendChild(mk('rect',{id:'lin-mring',x:112,y:120,width:34,height:34,rx:3,
+    fill:'none',stroke:'var(--coral)','stroke-width':3,'pointer-events':'none'}));
   const linStrip=document.getElementById('lin-strip');
   for(let i=0;i<16;i++){
     const r=Math.floor(i/4);
-    linStrip.appendChild(mk('rect',{x:480+i*22,y:96,width:21,height:38,rx:2,
-      fill:rowFill[r],stroke:rowLine[r],'stroke-width':1.5}));
+    linStrip.appendChild(mk('d-hover lin-slot',{id:'lin-slot-'+i,x:480+i*22,y:96,width:21,height:38,rx:2,
+      fill:rowFill[r],stroke:rowLine[r],'stroke-width':1.5,tabindex:'0',role:'img',
+      'aria-label':'memory address '+i+' — matrix row '+r+', column '+(i%4),'data-addr':i}));
   }
-  linStrip.appendChild(mk('rect',{x:480+9*22,y:96,width:21,height:38,rx:2,
-    fill:'none',stroke:'var(--coral)','stroke-width':3}));
+  linStrip.appendChild(mk('rect',{id:'lin-sring',x:480+9*22,y:96,width:21,height:38,rx:2,
+    fill:'none',stroke:'var(--coral)','stroke-width':3,'pointer-events':'none'}));
+})();
+
+// Fig. 4 — hover/focus any index cell to read that thread's own IDs.
+// The block-2/thread-5/i=21 example stays the resting state.
+(function(){
+  const ring=document.getElementById('idx-ring');
+  const ringLabel=document.getElementById('idx-ring-label');
+  const readout=document.getElementById('idx-readout');
+  const cells=Array.prototype.slice.call(document.querySelectorAll('#idx-cells .idx-cell'));
+  if(!ring||!readout||!cells.length) return;
+  const DEFAULT='blockIdx.x = 2 · threadIdx.x = 5 → i = 2×8 + 5 = 21';
+  let pinned=null;
+  // Highlight absolute: place the coral ring on cell k and name it.
+  function show(blk,thr){
+    const i=blk*8+thr;
+    ring.setAttribute('x',30+i*26);
+    ringLabel.setAttribute('x',41+i*26);
+    ringLabel.textContent='i = '+i;
+    readout.textContent='blockIdx.x = '+blk+' · threadIdx.x = '+thr+' → i = '+blk+'×8 + '+thr+' = '+i;
+  }
+  function reset(){ show(2,5); readout.textContent=DEFAULT; }
+  cells.forEach(el=>{
+    const blk=Number(el.dataset.blk), thr=Number(el.dataset.thr);
+    el.addEventListener('mouseenter',()=>show(blk,thr));
+    el.addEventListener('focus',()=>show(blk,thr));
+    el.addEventListener('mouseleave',()=>{ if(!pinned) reset(); });
+    el.addEventListener('blur',()=>{ if(!pinned) reset(); });
+    el.addEventListener('click',()=>{ pinned = pinned===el?null:el; pinned?show(blk,thr):reset(); });
+    el.addEventListener('keydown',e=>{
+      if(e.key==='Enter'||e.key===' '){ e.preventDefault(); pinned = pinned===el?null:el; pinned?show(blk,thr):reset(); }
+    });
+  });
+  reset();
+})();
+
+// Fig. 5 — bidirectional link: hovering a matrix cell lights its linear
+// address and vice versa; the fold button lays rows into the strip in order.
+// M(2,1) → 9 stays the resting state.
+(function(){
+  const mring=document.getElementById('lin-mring');
+  const sring=document.getElementById('lin-sring');
+  const r1=document.getElementById('lin-readout-1');
+  const r2=document.getElementById('lin-readout-2');
+  const band=document.getElementById('lin-fold-matrix');
+  const seg=document.getElementById('lin-fold-strip');
+  const btn=document.getElementById('lin-fold');
+  const cells=Array.prototype.slice.call(document.querySelectorAll('#lin-grid .lin-cell, #lin-strip .lin-slot'));
+  if(!mring||!sring||!r1||!r2||!btn||!cells.length) return;
+
+  function show(addr){
+    const r=Math.floor(addr/4), c=addr%4;
+    mring.setAttribute('x',76+c*36); mring.setAttribute('y',48+r*36);
+    sring.setAttribute('x',480+addr*22);
+    r1.textContent='thread (Row '+r+', Col '+c+') computes its own address:';
+    r2.textContent='M('+r+','+c+') → address '+r+'×4 + '+c+' = '+addr;
+  }
+  const reset=()=>show(9);
+  let folding=false;
+  cells.forEach(el=>{
+    const addr=Number(el.dataset.addr);
+    el.addEventListener('mouseenter',()=>{ if(!folding) show(addr); });
+    el.addEventListener('focus',()=>{ if(!folding) show(addr); });
+    el.addEventListener('mouseleave',()=>{ if(!folding) reset(); });
+    el.addEventListener('blur',()=>{ if(!folding) reset(); });
+  });
+
+  // Fold: sweep each matrix row into its four strip addresses, in order.
+  let raf=0;
+  function placeFold(r){
+    band.setAttribute('x',74); band.setAttribute('y',46+r*36);
+    seg.setAttribute('x',480+r*4*22);
+    band.setAttribute('opacity','1'); seg.setAttribute('opacity','1');
+  }
+  function stopFold(){
+    cancelAnimationFrame(raf); folding=false;
+    band.setAttribute('opacity','0'); seg.setAttribute('opacity','0');
+    btn.setAttribute('aria-pressed','false'); btn.textContent='Fold rows into memory →';
+    reset();
+  }
+  btn.addEventListener('click',()=>{
+    if(folding){ stopFold(); return; }
+    folding=true; btn.setAttribute('aria-pressed','true'); btn.textContent='Folding…';
+    const start=performance.now(), step=520, total=4*step;
+    (function frame(now){
+      const el=Math.min(now-start,total);
+      const r=Math.min(3,Math.floor(el/step));
+      placeFold(r);
+      r1.textContent='row '+r+' folds into consecutive addresses:';
+      r2.textContent='addresses '+(r*4)+' … '+(r*4+3);
+      if(el>=total){ stopFold(); return; }
+      raf=requestAnimationFrame(frame);
+    })(start);
+  });
+  reset();
 })();
 
 const p2set=(id,v)=>{ const el=document.getElementById(id); if(el) el.style.opacity=v; };
 const p2blocks=Array.from({length:8},(_,k)=>document.getElementById('p2-blk'+k));
 const p2lanes=Array.from({length:32},(_,k)=>document.getElementById('p2-lane'+k));
 const p2cells=Array.from({length:32},(_,k)=>document.getElementById('p2-cell'+k));
+// once the zoom opens, block 3 pops in the grid: full opacity + thicker stroke
+const p2pop=(open)=>{ p2blocks.forEach((b,k)=>{ if(!b) return;
+  b.style.opacity=open?(k===3?1:0.55):'';
+  b.style.strokeWidth=(open&&k===3)?'2.5':''; }); };
 
 GPUScrubber.create(document.getElementById('poke2-ui'), [
   { label:'The launch line', dur:1.6,
     at:()=>{ p2set('p2-kernel',1); p2set('p2-grid',0.2); p2set('p2-zoom',0.15);
-      p2set('p2-data',0.15); p2set('p2-spmd',0); } },
+      p2set('p2-data',0.15); p2set('p2-spmd',0); p2set('p2-ex',0); p2pop(false); } },
   { label:'grid expands into 8 blocks', dur:1.8,
     at:(t)=>{ p2set('p2-kernel',0.6); p2set('p2-grid',1); p2set('p2-zoom',0.15);
-      p2set('p2-data',0.15); p2set('p2-spmd',0);
-      p2blocks.forEach((b,k)=>{ if(b) b.style.opacity=(t*8>k)?1:0.25; }); } },
-  { label:'one block opens: 32 threads', dur:1.8,
+      p2set('p2-data',0.15); p2set('p2-spmd',0); p2set('p2-ex',0);
+      p2blocks.forEach((b,k)=>{ if(b){ b.style.opacity=(t*8>k)?1:0.25; b.style.strokeWidth=''; } }); } },
+  { label:'block 3 opens: 32 threads', dur:1.8,
     at:(t)=>{ p2set('p2-kernel',0.6); p2set('p2-grid',0.5); p2set('p2-zoom',1);
-      p2set('p2-data',0.15); p2set('p2-spmd',0);
-      p2blocks.forEach(b=>{ if(b) b.style.opacity=1; });
+      p2set('p2-data',0.15); p2set('p2-spmd',0); p2set('p2-ex',0); p2pop(true);
       p2lanes.forEach((l,k)=>{ if(l) l.style.opacity=(k/32<t)?1:0.3; }); } },
-  { label:'threads land on their data — SPMD', dur:2.2,
+  { label:'lanes land on elements 96–127 — SPMD', dur:3.2,
     at:(t)=>{ p2set('p2-kernel',0.6); p2set('p2-grid',0.5); p2set('p2-zoom',1);
-      p2set('p2-data',1); p2lanes.forEach(l=>{ if(l) l.style.opacity=1; });
-      p2cells.forEach((c,k)=>{ if(c) c.style.opacity=(k/32<t)?1:0.25; });
-      p2set('p2-spmd', t>0.5?1:0); } }
+      p2set('p2-data',1); p2pop(true);
+      // lane k and cell k light together: one lane→element pair at a time
+      p2lanes.forEach((l,k)=>{ if(l) l.style.opacity=(k/32<t/0.72)?1:0.3; });
+      p2cells.forEach((c,k)=>{ if(c) c.style.opacity=(k/32<t/0.72)?1:0.25; });
+      p2set('p2-ex', t>0.72?1:0);
+      p2set('p2-spmd', t>0.55?1:0); } }
 ], { loop:true });
+
+// Fig. 6: n = 100 block-size explorer (whole blocks, idle overhang).
+// Fig. 7: the guard — overhang threads evaluate i < n, fail, and retire.
+(function(){
+  const NS='http://www.w3.org/2000/svg';
+  const N_DATA=100, X0=30, X1=870;
+  const clamp01=v=>Math.max(0,Math.min(1,v));
+  function mk(tag,attrs,text){
+    const el=document.createElementNS(NS,tag);
+    if(attrs) for(const k in attrs) el.setAttribute(k,attrs[k]);
+    if(text!==undefined) el.textContent=text;
+    return el;
+  }
+
+  /* ---------- Fig. 6: block-size selector ---------- */
+  const ovhSvg=document.getElementById('fig-overhang');
+  const ovhG=document.getElementById('ovh-cells');
+  const ovhUi=document.getElementById('ovh-ui');
+  const ovhStatus=document.getElementById('ovh-status');
+  const ovhWork=document.getElementById('ovh-work-lbl');
+  const ovhIdle=document.getElementById('ovh-idle-lbl');
+  const OVH_SIZES=[32,64,128,256];
+  const ovhButtons=[];
+
+  function drawOverhang(B){
+    const blocks=Math.ceil(N_DATA/B);
+    const launched=blocks*B;
+    const useful=Math.min(N_DATA,launched);
+    const idle=launched-useful;
+    const pitch=(X1-X0)/launched;
+    const slotW=Math.max(2,Math.min(5.6,pitch*0.82));
+    ovhG.textContent='';
+
+    // whole-block braces above the strip: blocks are launched complete
+    for(let b=0;b<blocks;b++){
+      const bx=X0+b*B*pitch;
+      const span=Math.min(B,launched-b*B)*pitch;
+      ovhG.appendChild(mk('line',{x1:bx,y1:24,x2:bx+Math.max(1,span-1),y2:24,
+        stroke:'var(--blue)','stroke-width':1.2}));
+      ovhG.appendChild(mk('line',{x1:bx,y1:24,x2:bx,y2:30,
+        stroke:'var(--blue)','stroke-width':1.2}));
+      ovhG.appendChild(mk('line',{x1:bx+span-1,y1:24,x2:bx+span-1,y2:30,
+        stroke:'var(--blue)','stroke-width':1.2}));
+      const bt=mk('text',{x:bx+span/2,y:16,'text-anchor':'middle'},'block '+b);
+      bt.setAttribute('class','d-num');
+      bt.setAttribute('fill','var(--blue)');
+      bt.setAttribute('pointer-events','none');
+      ovhG.appendChild(bt);
+    }
+
+    // one slot per launched thread: teal work, hatched coral overhang
+    for(let k=0;k<launched;k++){
+      ovhG.appendChild(mk('rect',{
+        x:(X0+k*pitch+(pitch-slotW)/2).toFixed(2), y:30,
+        width:slotW.toFixed(2), height:44,
+        rx:Math.min(2,slotW/3).toFixed(1),
+        class:(k<N_DATA?'d-reg':'d-stall')
+      }));
+    }
+
+    ovhWork.textContent='0–'+(useful-1)+' · work ('+useful+' threads)';
+    ovhIdle.textContent=useful+'–'+(launched-1)+' · idle overhang ('+idle+' threads)';
+    ovhStatus.textContent='blockDim.x = '+B+' · ⌈100 / '+B+'⌉ = '+blocks+
+      (blocks===1?' block':' blocks')+' · '+blocks+' × '+B+' = '+launched+
+      ' threads · '+useful+' useful · '+idle+' idle';
+    ovhSvg.setAttribute('aria-label','n = 100 with block size '+B+': '+blocks+
+      (blocks===1?' whole block':' whole blocks')+' launch '+launched+' threads; '+
+      useful+' teal threads work and '+idle+' hatched threads are idle overhang');
+    ovhButtons.forEach(b=>{
+      const on=Number(b.dataset.block)===B;
+      b.setAttribute('aria-pressed',String(on));
+      b.style.background=on?'var(--ink)':'transparent';
+      b.style.color=on?'var(--paper)':'var(--ink)';
+      b.style.borderColor=on?'var(--ink)':'var(--line-2)';
+    });
+  }
+
+  OVH_SIZES.forEach(B=>{
+    const b=document.createElement('button');
+    b.type='button'; b.className='btn-ghost'; b.dataset.block=String(B);
+    b.textContent=String(B);
+    b.setAttribute('aria-label',B+' threads per block');
+    b.setAttribute('aria-pressed','false');
+    b.style.cssText='padding:5px 14px;font-size:13px;line-height:1.4;font-family:var(--font-mono);font-variant-numeric:tabular-nums';
+    b.addEventListener('click',()=>drawOverhang(B));
+    ovhUi.appendChild(b); ovhButtons.push(b);
+  });
+  drawOverhang(32);
+
+  /* ---------- Fig. 7: the guard ---------- */
+  const grdSvg=document.getElementById('fig-guard');
+  const grdG=document.getElementById('grd-cells');
+  const grdUi=document.getElementById('fig-guard-ui');
+  const grdStatus=document.getElementById('grd-status');
+  const grdFlag=document.getElementById('grd-retired-flag');
+  if(!grdSvg||!grdUi) return;
+
+  const GPITCH=(X1-X0)/128;
+  const GX=X0+N_DATA*GPITCH;             // the guard line: index 100
+  const GSLOT=Math.max(2,Math.min(5.6,GPITCH*0.82));
+
+  const zone=mk('rect',{x:GX.toFixed(2),y:22,width:(X1-GX).toFixed(2),height:52,
+    fill:'var(--pink-soft)',stroke:'none',opacity:'0.03','pointer-events':'none'});
+  grdG.appendChild(zone);
+
+  const gslots=[];
+  for(let k=0;k<128;k++){
+    const el=mk('rect',{x:(X0+k*GPITCH+(GPITCH-GSLOT)/2).toFixed(2),y:26,
+      width:GSLOT.toFixed(2),height:44,rx:'1.5'});
+    el.setAttribute('class','d-reg');
+    grdG.appendChild(el); gslots.push(el);
+  }
+
+  const gline=mk('line',{x1:GX.toFixed(2),y1:20,x2:GX.toFixed(2),y2:78,
+    stroke:'var(--pink)','stroke-width':2});
+  gline.setAttribute('data-bind','guard');   // keeps the #fix-code hover binding
+  grdG.appendChild(gline);
+
+  const glabel=mk('text',{x:GX.toFixed(2),y:90,'text-anchor':'middle'},'i < n');
+  glabel.setAttribute('class','d-num');
+  glabel.setAttribute('fill','var(--pink)');
+  glabel.setAttribute('pointer-events','none');
+  grdG.appendChild(glabel);
+
+  const gscan=mk('line',{x1:GX.toFixed(2),y1:22,x2:GX.toFixed(2),y2:78,
+    stroke:'var(--pink)','stroke-width':2,'stroke-dasharray':'3 3',opacity:'0',
+    'pointer-events':'none'});
+  grdG.appendChild(gscan);
+
+  const LOOK={
+    launched:{fill:'var(--blue-soft)',stroke:'var(--blue)',opacity:.55,dash:'none',width:1},
+    work:{fill:'var(--teal-soft)',stroke:'var(--teal)',opacity:1,dash:'none',width:1},
+    eval:{fill:'var(--pink-soft)',stroke:'var(--pink)',opacity:1,dash:'none',width:2},
+    retired:{fill:'var(--card)',stroke:'var(--ink-3)',opacity:.32,dash:'2 3',width:1}
+  };
+  function look(el,s){
+    el.style.fill=s.fill; el.style.stroke=s.stroke;
+    el.style.opacity=String(s.opacity);
+    el.style.strokeDasharray=s.dash;
+    el.style.strokeWidth=String(s.width);
+  }
+
+  // Absolute paint from (phase, t): scrubbing backwards restores every state.
+  function paintGuard(phase,t){
+    const lit=phase===0?0:(phase===1?Math.round(clamp01(t*1.12)*N_DATA):N_DATA);
+    for(let k=0;k<N_DATA;k++) look(gslots[k],k<lit?LOOK.work:LOOK.launched);
+
+    const scanX=phase===2?GX+t*(X1-GX):null;
+    let evaluating=false;
+    for(let k=N_DATA;k<128;k++){
+      let s;
+      if(phase<2){ s=LOOK.launched; }
+      else if(phase>2){ s=LOOK.retired; }
+      else {
+        const center=X0+(k+0.5)*GPITCH;
+        if(center<scanX-GPITCH*0.6){ s=LOOK.retired; }
+        else if(center<scanX+GPITCH*0.6){ s=LOOK.eval; evaluating=true; }
+        else { s=LOOK.launched; }
+      }
+      look(gslots[k],s);
+    }
+
+    gline.style.opacity=phase===0?'.45':phase===1?'.65':'1';
+    gline.style.strokeWidth=evaluating?'3':'2';
+    if(phase===2){
+      gscan.style.opacity='.9';
+      gscan.setAttribute('x1',scanX.toFixed(2));
+      gscan.setAttribute('x2',scanX.toFixed(2));
+    } else {
+      gscan.style.opacity='0';
+    }
+    zone.style.opacity=phase===0?'.03':phase===1?'.04':
+      (phase===2?(0.05+0.10*t).toFixed(2):'.10');
+    grdFlag.style.opacity=phase>2?'1':(phase===2&&t>0.92?'0.55':'0');
+    grdStatus.textContent=[
+      '128 threads launched — no thread has reached the guard yet',
+      'i = 0…99 · i < n true · load d_a, d_b · add · store d_c',
+      'i = 100…127 reaches the line · i < n false · stop',
+      '28 retired — no input loads, no addition, no output store'
+    ][phase];
+  }
+
+  const guardCtrl=GPUScrubber.create(grdUi,[
+    { label:'1 · launch: 4 blocks × 32 = 128 threads', dur:1.4,
+      at:t=>paintGuard(0,t) },
+    { label:'2 · threads 0–99 evaluate i < n — true, do the work', dur:2.6,
+      at:t=>paintGuard(1,t) },
+    { label:'3 · threads 100–127 evaluate i < n — false', dur:2.2,
+      at:t=>paintGuard(2,t) },
+    { label:'4 · retired: no loads, no add, no store', dur:1.8,
+      at:t=>paintGuard(3,t) }
+  ],{ loop:true, label:'Figure 7: the guard retires the overhang threads' });
+  // Resting state is the informative final frame (100 teal workers, 28 dim
+  // retirees); Play still rewinds to the launch, including reduced motion.
+  guardCtrl.seek(1);
+})();
 
 GPUFlow.bindCode(document.getElementById('poke2'), document.getElementById('launch-code'));
 GPUFlow.bindCode(document.getElementById('fig-guard'), document.getElementById('fix-code'));
