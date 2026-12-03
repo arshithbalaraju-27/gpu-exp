@@ -4,20 +4,27 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <script>try{var t=localStorage.getItem('gpux2-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <title>06 · Warp Divergence — GPU Explorer</title>
-<meta name="description" content="A warp is 32 lanes under one instruction. Divergence serializes both paths — shape predicates so whole warps agree.">
+<meta name="description" content="A warp is 32 lanes under one program counter. Divergence serializes both paths — for that warp only. Shape predicates so whole warps agree.">
 <link rel="stylesheet" href="../assets/tokens.css">
 <link rel="stylesheet" href="../assets/base.css">
 <link rel="stylesheet" href="../assets/components.css">
 <style>
   /* page-local figure sizing — cap rendered heights so no block dominates the scroll.
      SVGs keep their viewBox ratio (letterboxed centered); logic untouched. */
-  #fork-svg { max-height: 300px; }
-  #reduction svg.diag { max-height: 315px; }
-  #sweepSvg { max-height: 470px; }
+  #fig-fork { max-height: 430px; }
+  #fig-loop svg.diag { max-height: 300px; }
+  #fig-sweep-svg { max-height: 470px; }
   figure.fig { padding: 16px 18px 14px; }
   figure.fig figcaption { margin-top: 10px; padding-top: 8px; }
-  .trade-prose { max-width: 62ch; }
-  .trade-prose p { margin-block: 0 14px; }
+  .bridge-prose { max-width: 66ch; }
+  .bridge-prose p { margin-block: 0 15px; }
+  #fork-ui { display:flex; flex-wrap:wrap; align-items:center; gap:8px 10px; margin: 0 0 10px; }
+  #fork-ui .fork-pbtn { padding: 5px 12px; font-size: 13px; }
+  #fork-ui label { display:inline-flex; align-items:center; gap:8px; font-family:var(--font-mono);
+    font-size:12px; color:var(--ink-2); }
+  #fork-ui input[type=range] { width: 132px; accent-color: var(--pink); }
+  #fork-pass { font-family:var(--font-mono); font-size:13px; font-weight:600; margin:0; }
+  #fork-read { flex-basis:100%; margin:2px 0 0; font-size:12px; line-height:1.5; color:var(--ink-2); }
 </style>
 </head>
 <body>
@@ -25,92 +32,158 @@
 <!-- ============ HOOK ============ -->
 <section class="sec-3" id="hook">
   <div class="wrap">
-    <p class="kicker">Act 06 · Warp Divergence · PMPP Ch. 6</p>
+    <p class="kicker">Act 06 · Warp Divergence · PMPP §6.1</p>
     <h1>One instruction, thirty-two opinions</h1>
-    <p class="lede">Thirty-two lanes, one instruction. What happens when they disagree?</p>
-    <p>A warp executes <em>one instruction at a time</em> for all 32 of its lanes — one program counter marching
-    thirty-two private register sets through one shared instruction stream. The book calls this style
-    <strong>SIMT</strong>, single-instruction multiple-thread: like the CPU's SIMD, one instruction works on many
-    values at once, but each thread brings its own data in its own registers — nothing to pack, no shuffle
-    tax. The price of that convenience is the fork: when lanes take different branches, the hardware can't
-    do both at once, so it runs the paths <em>in sequence</em> — one pass for the threads that take the
-    then path, another pass for those that take the else path. The book calls this
-    <strong>thread divergence</strong>, and half the machine sits idle each pass.</p>
+    <p class="lede">Thirty-two lanes, one program counter. The moment they disagree, the warp has to
+    walk both paths itself — every other warp sails on.</p>
+    <p>A warp executes <em>one instruction at a time</em> for all 32 of its lanes — one program counter
+    marching thirty-two private register sets through one shared instruction stream. The book calls this
+    style <strong>SIMT</strong>, single-instruction multiple-thread: like a CPU's SIMD, one instruction
+    works on many values at once, but each thread brings its own data in its own registers — nothing to
+    pack, no shuffle tax. The price of that convenience is the fork: when lanes take different branches,
+    the hardware can't do both at once, so it runs the paths <em>in sequence</em> — one pass for the
+    threads that take the then path, another pass for those that take the else path. The book calls this
+    <strong>thread divergence</strong>, and in each pass the lanes that don't belong sit idle. The cost is
+    real, but it is a cost to <em>this one warp</em>, not to the machine: the SM's other warps never
+    notice.</p>
   </div>
 </section>
 
-<!-- ============ THE TRADE ============ -->
-<section class="sec-2" id="trade">
+<!-- ============ BRIDGE — from the last act ============ -->
+<section class="sec-2" id="bridge">
   <div class="wrap">
-    <p class="kicker">The Trade</p>
-    <h2>What divergence costs</h2>
-    <div class="trade-prose">
-      <p>A warp is <strong>32 lanes</strong> stepping through <strong>one instruction at a time</strong> — branching is
-      a warp-level event, never a lane-level one, whether we asked for it or not. Which 32 lanes form a warp
-      is fixed by the <strong>linearized thread order</strong>: <code>threadIdx.x</code> counts fastest, then
-      <code>.y</code>, then <code>.z</code>, so a 2D block's warps cut <em>across</em> the rows of the block picture —
-      warp 1 of a 16×16 block holds <code>.x</code> 0–15 of row 0 plus 0–15 of row 1 — and a block whose size isn't
-      a multiple of 32 has its last warp padded with inactive lanes. "Contiguous threads" always means contiguous
-      in that line. When lanes of the <em>same</em> warp fork, the hardware <strong>serializes both passes</strong>:
-      first the then-pass with the diverging lanes masked off, then the else-pass. Execution stays correct,
-      because each lane only commits its own path. And any control flow construct can fork a warp this way —
-      threads in a loop iterating 6, 7, or 8 times finish the first 6 together, then split for the 7th and
-      8th (Fig. 3).</p>
-      <p>The bill arrives as <strong>BOTH paths</strong>: warp time = T<sub>then</sub> + T<sub>else</sub>, up to 2× the
-      work for the same 32 lanes, with the idle ones burning slots in every pass. So we write our predicates the other
-      way — <strong>shaped so whole warps agree</strong>. Branch on warp-shaped quantities (contiguous thread ranges,
-      block ids) instead of interleaved ones (parity, modulo), and each warp takes exactly one path and pays for
-      exactly one pass.</p>
+    <p class="kicker">From the last act</p>
+    <h2>A block that cooperates — until it has to choose</h2>
+    <div class="bridge-prose">
+      <p>Act 05 built a tiling machine out of <strong>agreement</strong>. Every thread loaded its own tile
+      element, every thread waited at <code>__syncthreads()</code>, and only then did the whole block move
+      to the dot-product together. That worked because, moment to moment, the threads were doing the
+      <em>same thing</em>: control flow was uniform. The block cooperates precisely because its warps march
+      in step.</p>
+      <p>Then a kernel branches on the data — <code>if (data[i] &gt; threshold)</code> — and the warp's
+      compactness turns into a liability. A warp is 32 lanes sharing <strong>one program counter</strong>,
+      so the hardware fetches and issues one instruction for all of them. A CPU guesses a branch and keeps
+      its deep pipeline full; an SM of this era mostly doesn't guess, because here the "branch" isn't one
+      history to predict but 32 independent lanes that may disagree. So the hardware does the only correct
+      thing: it lets the lanes that take the then path run while masking the others, then swaps — the warp
+      walks <em>both</em> paths, one after the other. The inactive lanes are handled by <strong>predication</strong>
+      (the reason the book speaks of "prediction"): masked off, committing nothing. Execution stays correct
+      because each lane only commits its own path, and the two paths <strong>reconverge</strong> at the join
+      point before the next instruction.</p>
+      <p>Two honest subtleties, because this is where the intuition usually slips. First, the bill is
+      <strong>extra passes for that warp</strong> — warp time = T<sub>then</sub> + T<sub>else</sub>, up to
+      2× for the same 32 lanes — and <em>not</em> a machine-wide stall. Every other warp on the SM keeps
+      issuing exactly as before. Second, <strong>agreement is free</strong>: if the predicate comes out the
+      same for all 32 lanes, there is no fork at all — one pass, indistinguishable from straight-line code.
+      So we write predicates the other way, shaped so whole warps agree.</p>
+      <p>That rule — one instruction, 32 lanes — will bite somewhere else next act, with the same
+      geometry and a different bottleneck: memory. When a warp's lanes issue a load together, whether their
+      addresses line up decides one DRAM transaction or thirty-two. Divergence is the control-flow
+      consequence; <a href="07-ruler.html">coalescing</a> is the memory one.</p>
     </div>
   </div>
 </section>
 
-<!-- ============ THE POKE ============ -->
-<section class="sec-2" id="poke">
+<!-- ============ THE POKE — CORE FIGURE ============ -->
+<section class="sec-3" id="poke">
   <div class="wrap">
     <p class="kicker">The Poke</p>
-    <h2>Watch a warp pay twice</h2>
-    <p class="lede">Scrub the timeline. Thirty-two lanes hit an <code>if (threadIdx.x % 2 == 0)</code> fork — the warp runs the
-    then-pass with odd lanes hatched idle, then the else-pass with even lanes idle. Time is the <em>sum</em>.</p>
+    <h2>Watch a warp split its soul</h2>
+    <p class="lede">A warp hits <code>if (data[lane] &gt; t)</code>. Flip the data pattern, drag the
+    threshold, then scrub: when the lanes disagree, the warp serializes both paths; when they agree, the
+    branch is free.</p>
 
     <figure class="fig">
-      <svg id="fork-svg" class="diag" viewBox="0 0 760 300" width="100%" role="img" aria-label="32 lane dots fork on a modulo predicate; a ruler below shows the then-pass and else-pass played in sequence">
-        <text x="20" y="28" class="d-lbl">warp · 32 lanes · one instruction stream</text>
-        <text x="20" y="48" class="d-num">if (threadIdx.x % 2 == 0) → then-pass   ·   else → else-pass</text>
-        <g id="lanes"></g>
-        <text x="31" y="130" class="d-num" text-anchor="middle">0</text>
-        <text x="729" y="130" class="d-num" text-anchor="middle">31</text>
-        <text id="maskNote" x="20" y="156" class="d-lbl-sm" fill="var(--coral)" opacity="0">masked lanes: idle, burning warp time</text>
-        <!-- ruler -->
-        <text x="20" y="196" class="d-lbl-sm">warp timeline:</text>
-        <rect x="40" y="204" width="300" height="26" class="d-ctl"/>
-        <rect x="340" y="204" width="300" height="26" class="d-shelf"/>
-        <text x="190" y="222" text-anchor="middle" class="d-lbl-sm" fill="var(--blue)">then-pass</text>
-        <text x="490" y="222" text-anchor="middle" class="d-lbl-sm" fill="var(--coral)">else-pass</text>
-        <line id="playhead" x1="40" y1="196" x2="40" y2="240" stroke="var(--ink)" stroke-width="2.5"/>
-        <text x="40" y="266" class="d-num">warp time = T_then + T_else</text>
-        <text x="40" y="286" class="d-lbl-sm" fill="var(--pink)">a non-divergent warp would have finished at the end of the first segment</text>
+      <div id="fork-ui" role="group" aria-label="Choose the warp's data pattern and threshold">
+        <span class="d-lbl-sm" style="margin-right:2px">data pattern:</span>
+        <button class="btn-ghost fork-pbtn" type="button" data-preset="ramp" aria-pressed="true">ramp · drag t</button>
+        <button class="btn-ghost fork-pbtn" type="button" data-preset="half" aria-pressed="false">half &amp; half</button>
+        <button class="btn-ghost fork-pbtn" type="button" data-preset="checker" aria-pressed="false">checkerboard</button>
+        <button class="btn-ghost fork-pbtn" type="button" data-preset="straggler" aria-pressed="false">one straggler</button>
+        <button class="btn-ghost fork-pbtn" type="button" data-preset="agree" aria-pressed="false">all agree</button>
+        <label for="fork-t">threshold t = <output id="fork-tval" for="fork-t">15</output>
+          <input id="fork-t" type="range" min="0" max="31" step="1" value="15"
+                 aria-label="Threshold t, 0 to 31"></label>
+        <p id="fork-pass" aria-live="polite">2 passes — the warp pays for both</p>
+        <p id="fork-read">16 lanes above t take the then-pass; 16 at or below t take the else-pass. The warp runs them in
+        sequence — and every other warp keeps going.</p>
+      </div>
+      <svg id="fig-fork" class="diag" viewBox="0 0 780 384" width="100%" role="img"
+           aria-describedby="fork-read"
+           aria-label="A warp of 32 lanes evaluates if(data[lane] greater than t). The lanes are coloured by branch; two pass strips show which lanes are active and which are masked; the divergent warp's timeline is twice as long as a uniform neighbour warp's.">
+        <defs>
+          <!-- #hatch is the shared stall pattern (components.css .d-stall fills url(#hatch));
+               defined once here for this whole page — masked lanes read as coral hatch. -->
+          <pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect width="7" height="7" fill="var(--coral-soft)"/>
+            <line x1="0" y1="0" x2="0" y2="7" stroke="var(--coral)" stroke-width="2" opacity=".55"/>
+          </pattern>
+        </defs>
+
+        <text x="44" y="24" class="d-lbl">warp 0 · 32 lanes · one program counter</text>
+        <text id="fork-code" x="44" y="44" class="d-num">if (data[lane] &gt; t)  →  then-pass    ·    else  →  else-pass</text>
+
+        <text x="44" y="64" class="d-lbl-sm">each lane compares its own value against t — teal takes the then-path, coral takes the else-path</text>
+
+        <!-- per-lane data: 32 bars, one per lane; colour = which side of t it lands on -->
+        <line x1="44" y1="152" x2="744" y2="152" stroke="var(--line-2)" stroke-width="1"/>
+        <line id="fork-thresh" x1="44" y1="100" x2="744" y2="100" stroke="var(--pink)" stroke-width="2" stroke-dasharray="6 5"/>
+        <text id="fork-thresh-lbl" x="748" y="103" class="d-num" fill="var(--pink)">t</text>
+        <g id="fork-bars"></g>
+        <g id="fork-laneidx"></g>
+        <!-- the two serialized passes + reconvergence (per-lane active vs masked) -->
+        <text id="fork-p1-lbl" x="44" y="188" class="d-num" fill="var(--teal)">pass 1 · then-lanes work — else-lanes masked (idle)</text>
+        <g id="fork-p1"></g>
+        <text id="fork-p2-lbl" x="44" y="216" class="d-num" fill="var(--coral)">pass 2 · else-lanes work — then-lanes masked (idle)</text>
+        <g id="fork-p2"></g>
+        <text id="fork-conv-lbl" x="44" y="244" class="d-lbl-sm">reconverge at the join — all 32 lanes back together</text>
+        <rect id="fork-conv" x="44" y="248" width="700" height="16" rx="3" class="d-reg" opacity="0"/>
+
+        <!-- warp-time comparison: the divergent warp's bar is twice as long -->
+        <text x="44" y="290" class="d-lbl-sm">warp time ↓</text>
+        <text id="fork-w0-lbl" x="44" y="306" class="d-num" fill="var(--coral)">warp 0 · this warp</text>
+        <rect id="fork-w0a" x="180" y="296" width="132" height="20" rx="4" fill="var(--teal-soft)" stroke="var(--teal)" stroke-width="1.5"/>
+        <rect id="fork-w0b" x="312" y="296" width="132" height="20" rx="4" fill="var(--coral-soft)" stroke="var(--coral)" stroke-width="1.5"/>
+        <text id="fork-w0a-t" x="246" y="310" text-anchor="middle" class="d-num" fill="var(--teal)">then-pass</text>
+        <text id="fork-w0b-t" x="378" y="310" text-anchor="middle" class="d-num" fill="var(--coral)">else-pass</text>
+        <text id="fork-w0-x" x="456" y="311" class="d-lbl-sm" fill="var(--coral)">2 passes — the idle lanes still burn warp time</text>
+        <line id="fork-play" x1="246" y1="292" x2="246" y2="320" stroke="var(--ink)" stroke-width="2.5"/>
+        <text x="44" y="338" class="d-num" fill="var(--teal)">warp 1 · uniform</text>
+        <rect id="fork-w1" x="180" y="326" width="132" height="20" rx="4" fill="var(--teal-soft)" stroke="var(--teal)" stroke-width="1.5"/>
+        <text x="246" y="340" text-anchor="middle" class="d-num" fill="var(--teal)">1 pass</text>
+        <text x="326" y="341" class="d-lbl-sm" fill="var(--teal)">runs on — a split warp is not a machine-wide stall</text>
+
+        <!-- free callout (shown only when every lane agrees) -->
+        <g id="fork-free" opacity="0">
+          <rect class="d-note" x="44" y="354" width="700" height="24" rx="8"/>
+          <text x="56" y="371" class="d-lbl">whole-warp agreement — no fork: one pass, every lane active. The branch is free.</text>
+        </g>
+        <text id="fork-diverge-note" x="44" y="371" class="d-lbl-sm" fill="var(--pink)">a divergent warp must run BOTH passes before all 32 lanes have done their part — the masked half still costs warp time.</text>
       </svg>
       <div id="fork-scrub"></div>
-      <figcaption>One scrubber, two passes. The teal lanes own the then-pass; the coral segment is the else-pass the
-      <em>same</em> warp must also run. Hatching marks lanes the hardware masks off — they do nothing, but the warp
-      still waits for the pass to finish.</figcaption>
+      <figcaption>Fig. 1 — Thread divergence (PMPP §6.1). One predicate, one program counter: the lanes that
+      take the then path run under a mask (teal), everything else is hatched idle; then the roles swap and the
+      else path runs (coral). The warp pays T<sub>then</sub> + T<sub>else</sub> — twice the bar length of a
+      warp whose lanes all agree. That extra bar lands on <em>this</em> warp alone: neighbour warp 1, whose
+      lanes are uniform, keeps issuing its one pass the whole time. Masking and the join point are the book's
+      simple G80-era model; scrub back and forth freely (rendering is absolute).</figcaption>
     </figure>
   </div>
 </section>
 
-<!-- ============ FIG: LOOP DIVERGENCE ============ -->
+<!-- ============ FIG 2: LOOP DIVERGENCE ============ -->
 <section class="sec-2" id="loopfork">
   <div class="wrap">
     <p class="kicker">The Other Fork</p>
     <h2>Loops diverge too</h2>
-    <p>The book's second example of divergence has no <code>else</code> at all: a <code>for</code> loop whose trip
+    <p>The book's second divergence source has no <code>else</code> at all: a <code>for</code> loop whose trip
     count depends on the data. Lanes iterating 6, 7, and 8 times march together through iteration 6 —
     then the 7th and 8th each take <em>two</em> passes: one for the lanes still looping, one for the lanes
-    already out.</p>
+    already out. The loop needs no <code>if</code> statement to fork a warp; the loop condition is the
+    predicate, and the "then" path is "run the body again."</p>
 
     <figure class="fig">
-      <svg class="diag" viewBox="0 0 760 252" width="100%" role="img" aria-label="Three lanes iterate 6, 7 and 8 times; the warp runs iterations 1 to 6 as one pass each, then iterations 7 and 8 as two passes each — body pass and exit pass">
+      <svg id="fig-loop" class="diag" viewBox="0 0 760 252" width="100%" role="img" aria-label="Three lanes iterate 6, 7 and 8 times; the warp runs iterations 1 to 6 as one pass each, then iterations 7 and 8 as two passes each — a body pass and an exit pass">
         <text x="20" y="24" class="d-lbl">for (i = 0; i &lt; n; i++)  —  n = 6, 7, or 8, depending on the lane</text>
         <!-- pass ruler -->
         <text x="20" y="58" class="d-lbl-sm">warp passes →</text>
@@ -164,15 +237,15 @@
         <text x="150" y="226" class="d-num">teal = executes the loop body · blue = exit path · hatched = masked, idle — but the pass is spent anyway</text>
         <text x="150" y="246" class="d-lbl-sm" fill="var(--coral)">6 uniform passes + 4 divergence passes = 10 warp passes, to deliver 8 + 7 + 6 = 21 lane-iterations</text>
       </svg>
-      <figcaption>Fig. 3 — The book's second divergence source: a data-dependent <code>for</code> loop. All lanes stay
-      together through iteration 6; the 7th and 8th then run twice — a body pass for the lanes still looping
-      (teal), an exit pass for the lanes already out (blue). A warp that agreed on 6 iterations would have
-      paid 6 passes, not 10.</figcaption>
+      <figcaption>Fig. 2 — A data-dependent <code>for</code> loop forks a warp with no <code>else</code>. All
+      lanes stay together through iteration 6; the 7th and 8th then run twice — a body pass for the lanes
+      still looping (teal), an exit pass for the lanes already out (blue). A warp that agreed on 6 iterations
+      would have paid 6 passes, not 10.</figcaption>
     </figure>
   </div>
 </section>
 
-<!-- ============ FIG: REDUCTION LANE MAPS ============ -->
+<!-- ============ FIG 3 + 4: REDUCTION LANE MAPS ============ -->
 <section id="reduction">
   <div class="wrap">
     <p class="kicker">The Classic Case</p>
@@ -187,21 +260,21 @@
     <strong>16 warps</strong>.</p>
 
     <figure class="fig">
-      <svg class="diag" viewBox="0 0 700 260" width="100%" role="img" aria-label="Two 8-lane reduction timelines: neighbor-pair scheme scatters active threads, half-section scheme packs them at the front">
+      <svg id="fig-evo" class="diag" viewBox="0 0 700 260" width="100%" role="img" aria-label="Two 8-lane reduction timelines: neighbor-pair scheme scatters active threads, half-section scheme packs them at the front">
         <!-- BAD panel: neighbor pairs, stride doubles -->
         <text x="20" y="24" class="d-lbl" fill="var(--coral)">BAD — neighbor pairs, stride doubles</text>
         <text x="20" y="40" class="d-lbl-sm">round 1: threads 0,2,4,6 add their right-hand neighbor</text>
         <!-- 3 rounds x 8 lanes, gold = executes the add -->
-        <g id="evo-bad"></g>
+        <g id="fig-evo-bad"></g>
         <text x="20" y="228" class="d-num">active lanes 4 → 2 → 1, scattered — every warp splits</text>
         <!-- GOOD panel: half-section, stride halves -->
         <text x="380" y="24" class="d-lbl" fill="var(--teal)">GOOD — half a section away, stride halves</text>
         <text x="380" y="40" class="d-lbl-sm">round 1: threads 0–3 add elements half a section away</text>
-        <g id="evo-good"></g>
+        <g id="fig-evo-good"></g>
         <text x="380" y="228" class="d-num">active lanes 4 → 2 → 1, packed — whole warps agree</text>
         <text x="20" y="252" class="d-lbl-sm">each panel: 8 threads (columns) × 3 rounds (rows) · gold = executes the add · dim = skips</text>
       </svg>
-      <figcaption>Fig. 1 — The book's two reduction kernels, side by side (8 threads instead of 512). Same rounds, same
+      <figcaption>Fig. 3 — The book's two reduction kernels, side by side (8 threads instead of 512). Same rounds, same
       number of active lanes — but the neighbor scheme interleaves them (every other lane), while the half-section
       scheme keeps them contiguous at the front. Positions, not counts, decide divergence.</figcaption>
     </figure>
@@ -212,22 +285,22 @@
     lanes differ:</p>
 
     <figure class="fig">
-      <div id="sweepScrub"></div>
-      <svg id="sweepSvg" class="diag" viewBox="0 0 760 470" width="100%" role="img" aria-label="Two 16-by-32 lane maps swept across the nine reduction rounds: the modulo predicate scatters one active lane per warp, the comparison predicate packs active lanes into leading warps">
+      <div id="fig-sweep-scrub"></div>
+      <svg id="fig-sweep-svg" class="diag" viewBox="0 0 760 470" width="100%" role="img" aria-label="Two 16-by-32 lane maps swept across the nine reduction rounds: the modulo predicate scatters one active lane per warp, the comparison predicate packs active lanes into leading warps">
         <!-- BAD panel -->
         <text x="20" y="30" class="d-lbl" fill="var(--coral)">BAD — tid % (2·stride) == 0</text>
-        <g id="swBad"></g>
-        <text id="swBadS1" x="400" y="92"  class="d-num"></text>
-        <text id="swBadS2" x="400" y="114" class="d-num"></text>
-        <text id="swBadS3" x="400" y="136" class="d-num"></text>
-        <text id="swBadN"  x="400" y="168" class="d-lbl-sm" fill="var(--coral)"></text>
+        <g id="fig-sweep-bad"></g>
+        <text id="fig-sweep-bad-s1" x="400" y="92"  class="d-num"></text>
+        <text id="fig-sweep-bad-s2" x="400" y="114" class="d-num"></text>
+        <text id="fig-sweep-bad-s3" x="400" y="136" class="d-num"></text>
+        <text id="fig-sweep-bad-n"  x="400" y="168" class="d-lbl-sm" fill="var(--coral)"></text>
         <!-- GOOD panel -->
         <text x="20" y="242" class="d-lbl" fill="var(--teal)">GOOD — tid &lt; stride</text>
-        <g id="swGood"></g>
-        <text id="swGoodS1" x="400" y="304" class="d-num"></text>
-        <text id="swGoodS2" x="400" y="326" class="d-num"></text>
-        <text id="swGoodS3" x="400" y="348" class="d-num"></text>
-        <text id="swGoodN"  x="400" y="380" class="d-lbl-sm" fill="var(--teal)"></text>
+        <g id="fig-sweep-good"></g>
+        <text id="fig-sweep-good-s1" x="400" y="304" class="d-num"></text>
+        <text id="fig-sweep-good-s2" x="400" y="326" class="d-num"></text>
+        <text id="fig-sweep-good-s3" x="400" y="348" class="d-num"></text>
+        <text id="fig-sweep-good-n"  x="400" y="380" class="d-lbl-sm" fill="var(--teal)"></text>
         <!-- legend + running note -->
         <rect x="20"  y="414" width="10" height="10" fill="var(--gold)" rx="1"/>
         <text x="36"  y="423" class="d-lbl-sm">executes the add</text>
@@ -239,9 +312,9 @@
         <text x="372" y="423" class="d-lbl-sm">whole warp, one path</text>
         <rect x="510" y="414" width="6"  height="10" fill="var(--ink-3)" opacity="0.35" rx="1"/>
         <text x="522" y="423" class="d-lbl-sm">whole warp skips</text>
-        <text id="swNote" x="20" y="450" class="d-num"></text>
+        <text id="fig-sweep-note" x="20" y="450" class="d-num"></text>
       </svg>
-      <figcaption>Fig. 2 — One 512-thread block (16 warps × 32 lanes) swept across all nine rounds of the reduction.
+      <figcaption>Fig. 4 — One 512-thread block (16 warps × 32 lanes) swept across all nine rounds of the reduction.
       Round 1 is the book's own side-by-side: the good kernel's threads 0–255 fill warps 0–7 exactly — "because all
       of the threads in each warp take the same path, there is no thread divergence!" — while warps 8–15 skip
       outright. The bad kernel's even/odd split cuts <em>every</em> warp in half. The final five rounds (16, 8, 4, 2, 1
@@ -284,7 +357,7 @@ warp time = T_then + T_else — a clean 2× on that instruction stream</code></p
 </section>
 
 <!-- ============ TRAP / FIX ============ -->
-<section id="trap">
+<section class="sec-3" id="trap">
   <div class="wrap">
     <p class="kicker">Trap &amp; Fix</p>
     <h2>The modulo predicate</h2>
@@ -328,13 +401,19 @@ warp time = T_then + T_else — a clean 2× on that instruction stream</code></p
       uniformly and takes one path as a unit. Different blocks branching differently is ordinary warp independence —
       divergence only exists when lanes within a single warp split.</p></div>
     </div>
+    <div class="check">
+      <button class="check-btn" type="button">Warp 0 splits and pays two passes. What happens to warp 1?</button>
+      <div class="check-ans"><p>Nothing. Warps are independent instruction streams; warp 1 keeps issuing its own one pass
+      while warp 0 serializes its two. Divergence is a <em>local</em> tax on the offending warp — the hardware's queue of
+      other warps simply has one more entry to hide behind. It never becomes a machine-wide stall.</p></div>
+    </div>
   </div>
 </section>
 
 <!-- ============ RUN IT ============ -->
-<section class="sec-3" id="run">
+<section class="sec-2" id="run">
   <div class="wrap">
-    <p class="kicker">Run it</p>
+    <p class="kicker">Run It</p>
     <h2>Poke the real thing</h2>
     <div class="runcard">
       <p>The lab's reduction bench runs both predicates across strides 256→1 and times the warps. Guess the gap, then measure it.</p>
@@ -354,12 +433,9 @@ document.querySelectorAll('.check-btn').forEach(function(b){
   b.addEventListener('click', function(){ b.closest('.check').classList.toggle('open'); });
 });
 
-/* ---- build the Fig. 1 evolution maps: 8 threads × 3 rounds, gold = executes the add ---- */
+/* ---- Fig. 3: two reduction predicates, 8 threads × 3 rounds, gold = executes the add ---- */
 (function(){
   var NS = 'http://www.w3.org/2000/svg';
-  /* round 0: tid%2==0 (neighbor, stride 1) | tid<4 (half-section, stride 4)
-     round 1: tid%4==0 (stride 2)          | tid<2 (stride 2)
-     round 2: tid%8==0 (stride 4)          | tid<1 (stride 1)  */
   var badRounds  = [function(t){ return t % 2 === 0; }, function(t){ return t % 4 === 0; }, function(t){ return t % 8 === 0; }];
   var goodRounds = [function(t){ return t < 4; }, function(t){ return t < 2; }, function(t){ return t < 1; }];
   var strideLbls = {
@@ -368,6 +444,7 @@ document.querySelectorAll('.check-btn').forEach(function(b){
   };
   function build(id, x0, y0, rounds, labels){
     var g = document.getElementById(id);
+    if (!g){ return; }
     for (var r = 0; r < 3; r++){
       var lbl = document.createElementNS(NS, 'text');
       lbl.setAttribute('x', x0); lbl.setAttribute('y', y0 + r * 52 - 8);
@@ -394,15 +471,16 @@ document.querySelectorAll('.check-btn').forEach(function(b){
       }
     }
   }
-  build('evo-bad', 20, 70, badRounds, strideLbls.bad);
-  build('evo-good', 380, 70, goodRounds, strideLbls.good);
+  build('fig-evo-bad', 20, 70, badRounds, strideLbls.bad);
+  build('fig-evo-good', 380, 70, goodRounds, strideLbls.good);
 })();
 
-/* ---- Fig. 2: the stride sweep — two 16×32 lane maps painted absolutely per round ---- */
+/* ---- Fig. 4: the stride sweep — two 16×32 lane maps painted absolutely per round ---- */
 (function(){
   var NS = 'http://www.w3.org/2000/svg';
   function buildMap(id, y0){
     var g = document.getElementById(id);
+    if (!g){ return { cells:[], strips:[] }; }
     var cells = [], strips = [];
     for (var w = 0; w < 16; w++){
       var s = document.createElementNS(NS, 'rect');
@@ -423,15 +501,17 @@ document.querySelectorAll('.check-btn').forEach(function(b){
     }
     return { cells: cells, strips: strips };
   }
-  var bad  = buildMap('swBad', 42);
-  var good = buildMap('swGood', 254);
+  var bad  = buildMap('fig-sweep-bad', 42);
+  var good = buildMap('fig-sweep-good', 254);
   var out = {
-    b1: document.getElementById('swBadS1'),  b2: document.getElementById('swBadS2'),
-    b3: document.getElementById('swBadS3'),  bn: document.getElementById('swBadN'),
-    g1: document.getElementById('swGoodS1'), g2: document.getElementById('swGoodS2'),
-    g3: document.getElementById('swGoodS3'), gn: document.getElementById('swGoodN')
+    b1: document.getElementById('fig-sweep-bad-s1'),  b2: document.getElementById('fig-sweep-bad-s2'),
+    b3: document.getElementById('fig-sweep-bad-s3'),  bn: document.getElementById('fig-sweep-bad-n'),
+    g1: document.getElementById('fig-sweep-good-s1'), g2: document.getElementById('fig-sweep-good-s2'),
+    g3: document.getElementById('fig-sweep-good-s3'), gn: document.getElementById('fig-sweep-good-n')
   };
-  var note = document.getElementById('swNote');
+  var note = document.getElementById('fig-sweep-note');
+  var bar = document.getElementById('fig-sweep-scrub');
+  if (!out.b1 || !bar){ return; }
 
   function paint(map, s1, s2, s3, activeFn){
     var passes = 0, splits = 0, useful = 0;
@@ -482,57 +562,251 @@ document.querySelectorAll('.check-btn').forEach(function(b){
       });
     })(r);
   }
-  GPUScrubber.create(document.getElementById('sweepScrub'), steps,
-    { loop: true, label: 'Reduction stride sweep' });
+  GPUScrubber.create(bar, steps, { loop: true, label: 'Reduction stride sweep' });
 })();
 
-/* ---- Poke: the fork, scrubbed as a timeline ---- */
+/* ---- Fig. 1 (Poke): one warp forks on if(data[lane] > t). Everything is drawn
+   ABSOLUTELY from the timeline, so scrubbing backwards is free. The data pattern and
+   threshold are live controls; changing the pass structure rebuilds the (short) timeline. */
 (function(){
   var NS = 'http://www.w3.org/2000/svg';
-  var lanesG = document.getElementById('lanes');
-  var laneEls = [], hatchEls = [];
-  for (var i = 0; i < 32; i++){
-    var cx = 40 + i * 22.25;
-    var c = document.createElementNS(NS, 'circle');
-    c.setAttribute('cx', cx); c.setAttribute('cy', 92); c.setAttribute('r', 9);
-    c.setAttribute('class', 'd-reg');
-    c.setAttribute('stroke-width', '1.5');
-    lanesG.appendChild(c); laneEls.push(c);
-    var h = document.createElementNS(NS, 'circle');
-    h.setAttribute('cx', cx); h.setAttribute('cy', 92); h.setAttribute('r', 9);
-    h.setAttribute('class', 'd-stall');
-    h.setAttribute('opacity', '0');
-    lanesG.appendChild(h); hatchEls.push(h);
+  var svg = document.getElementById('fig-fork');
+  var ui = document.getElementById('fork-ui');
+  var scrub = document.getElementById('fork-scrub');
+  if (!svg || !ui || !scrub || !window.GPUScrubber){ return; }
+
+  var N = 32, X0 = 44, PITCH = 22, CW = 18, BAR_TOP = 84, BASE = 152, SPAN = 68;
+  var P1_Y = 190, P2_Y = 218, CONV_Y = 248, CH = 16, W0_Y = 296, W1_Y = 326, WB_H = 20, SEG = 132;
+
+  var els = {
+    bars: document.getElementById('fork-bars'),
+    idx:  document.getElementById('fork-laneidx'),
+    p1:   document.getElementById('fork-p1'),
+    p2:   document.getElementById('fork-p2'),
+    conv: document.getElementById('fork-conv'),
+    thresh: document.getElementById('fork-thresh'),
+    threshLbl: document.getElementById('fork-thresh-lbl'),
+    code: document.getElementById('fork-code'),
+    p1lbl: document.getElementById('fork-p1-lbl'),
+    p2lbl: document.getElementById('fork-p2-lbl'),
+    convlbl: document.getElementById('fork-conv-lbl'),
+    w0lbl: document.getElementById('fork-w0-lbl'),
+    w0a: document.getElementById('fork-w0a'),
+    w0b: document.getElementById('fork-w0b'),
+    w0at: document.getElementById('fork-w0a-t'),
+    w0bt: document.getElementById('fork-w0b-t'),
+    w0x: document.getElementById('fork-w0-x'),
+    w1: document.getElementById('fork-w1'),
+    play: document.getElementById('fork-play'),
+    free: document.getElementById('fork-free'),
+    dive: document.getElementById('fork-diverge-note'),
+    pass: document.getElementById('fork-pass'),
+    read: document.getElementById('fork-read'),
+    tval: document.getElementById('fork-tval'),
+    tIn: document.getElementById('fork-t')
+  };
+
+  var PRESETS = {
+    ramp:      function(i){ return i; },
+    half:      function(i){ return i < 16 ? 31 : 0; },
+    checker:   function(i){ return (i % 2) ? 31 : 0; },
+    straggler: function(i){ return i === 0 ? 31 : 0; },
+    agree:     function(){ return 0; }
+  };
+  var data = [], t = 15, preset = 'ramp';
+  var p1cells = [], p2cells = [], bars = [];
+
+  function setData(){
+    data = [];
+    for (var i = 0; i < N; i++){ data.push(PRESETS[preset](i)); }
   }
-  var playhead = document.getElementById('playhead');
-  var maskNote = document.getElementById('maskNote');
-  function cl(v,a,b){ return Math.max(a, Math.min(b, v)); }
-  function ramp(t,a,b){ return cl((t-a)/(b-a), 0, 1); }
-  var THEN_X = 40, THEN_W = 300, ELSE_X = 340, ELSE_W = 300;
-  var steps = [
-    { label: 'then-pass', dur: 1.6, at: function(t){
-        playhead.setAttribute('x1', THEN_X + t * THEN_W);
-        playhead.setAttribute('x2', THEN_X + t * THEN_W);
-        for (var i = 0; i < 32; i++){
-          laneEls[i].setAttribute('opacity', i % 2 === 0 ? '1' : '0.45');
-          hatchEls[i].setAttribute('opacity', i % 2 === 0 ? '0' : ramp(t, 0, 0.3));
-        }
-        maskNote.setAttribute('opacity', ramp(t, 0, 0.2));
-        maskNote.textContent = 'then-pass: 16 lanes work · 16 masked';
-      }},
-    { label: 'else-pass', dur: 1.6, at: function(t){
-        playhead.setAttribute('x1', ELSE_X + t * ELSE_W);
-        playhead.setAttribute('x2', ELSE_X + t * ELSE_W);
-        for (var i = 0; i < 32; i++){
-          laneEls[i].setAttribute('opacity', i % 2 === 0 ? '0.45' : '1');
-          hatchEls[i].setAttribute('opacity', i % 2 === 0 ? ramp(t, 0, 0.3) : '0');
-        }
-        maskNote.setAttribute('opacity', ramp(t, 0, 0.2));
-        maskNote.textContent = 'else-pass: the SAME warp runs again · other 16 masked';
-      }}
-  ];
-  GPUScrubber.create(document.getElementById('fork-scrub'), steps, { loop: true });
-  steps[0].at(0);
+
+  for (var i = 0; i < N; i++){
+    var x = X0 + i * PITCH;
+    var b = document.createElementNS(NS, 'rect');
+    b.setAttribute('x', x); b.setAttribute('width', CW); b.setAttribute('rx', '2');
+    els.bars.appendChild(b); bars.push(b);
+
+    var lab = document.createElementNS(NS, 'text');
+    lab.setAttribute('x', x + CW / 2); lab.setAttribute('y', 166);
+    lab.setAttribute('text-anchor', 'middle'); lab.setAttribute('class', 'd-num');
+    lab.setAttribute('style', 'font-size:8px'); lab.textContent = i;
+    els.idx.appendChild(lab);
+
+    [els.p1, els.p2].forEach(function(g, k){
+      var c = document.createElementNS(NS, 'rect');
+      c.setAttribute('x', x); c.setAttribute('width', CW); c.setAttribute('rx', '2');
+      c.setAttribute('height', CH);
+      c.setAttribute('y', k === 0 ? P1_Y + 2 : P2_Y + 2);
+      c.setAttribute('stroke-width', '1');
+      g.appendChild(c);
+      (k === 0 ? p1cells : p2cells).push(c);
+    });
+  }
+
+  function isThen(v){ return v > t; }
+  function counts(){
+    var nt = 0;
+    for (var i = 0; i < N; i++){ if (isThen(data[i])) nt++; }
+    return { nt: nt, ne: N - nt, diverges: nt > 0 && nt < N };
+  }
+
+  function styleBtn(btn, on){
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    btn.style.background = on ? 'var(--ink)' : 'transparent';
+    btn.style.color = on ? 'var(--paper)' : 'var(--ink)';
+    btn.style.borderColor = on ? 'var(--ink)' : 'var(--line-2)';
+  }
+
+  /* static structure: bars, grids, warp bars, readouts — all from current state */
+  function render(){
+    setData();
+    var c = counts();
+    els.tval.textContent = String(t);
+    els.thresh.setAttribute('y1', BASE - (t / 31) * SPAN - 2);
+    els.thresh.setAttribute('y2', BASE - (t / 31) * SPAN - 2);
+    els.threshLbl.setAttribute('y', BASE - (t / 31) * SPAN + 1);
+    els.code.textContent = 'if (data[lane] > ' + t + ')  →  then-pass    ·    else  →  else-pass';
+
+    for (var i = 0; i < N; i++){
+      var then = isThen(data[i]);
+      var h = 6 + (data[i] / 31) * SPAN;
+      bars[i].setAttribute('y', BASE - h);
+      bars[i].setAttribute('height', h);
+      bars[i].setAttribute('fill', then ? 'var(--teal-soft)' : 'var(--coral-soft)');
+      bars[i].setAttribute('stroke', then ? 'var(--teal)' : 'var(--coral)');
+      /* pass 1 = then active / else masked ; pass 2 = else active / then masked */
+      setCell(p1cells[i], then, 'var(--teal)');
+      setCell(p2cells[i], !then, 'var(--coral)');
+    }
+
+    /* warp-time bars: a path's segment is bright only if any lane actually takes it.
+       Uniform → exactly one lit segment (the other skipped), i.e. ONE pass. */
+    els.w0a.setAttribute('width', SEG);
+    els.w0a.setAttribute('opacity', c.nt > 0 ? '1' : '0.25');
+    els.w0at.setAttribute('opacity', c.nt > 0 ? '1' : '0.3');
+    els.w0b.setAttribute('opacity', c.ne > 0 ? '1' : '0.25');
+    els.w0bt.setAttribute('opacity', c.ne > 0 ? '1' : '0.3');
+    els.w0lbl.setAttribute('fill', c.diverges ? 'var(--coral)' : 'var(--teal)');
+    els.w0x.setAttribute('opacity', c.diverges ? '1' : '0');
+
+    /* pass-strip labels name the skip explicitly on a uniform warp */
+    els.p1lbl.textContent = c.diverges
+      ? 'pass 1 · then-lanes work — else-lanes masked (idle)'
+      : (c.nt === N ? 'one pass · all 32 lanes take the then-path — no masks' : 'pass 1 · no then-lanes at all — skipped');
+    els.p2lbl.textContent = c.diverges
+      ? 'pass 2 · else-lanes work — then-lanes masked (idle)'
+      : (c.ne === N ? 'one pass · all 32 lanes take the else-path — no masks' : 'pass 2 · no else-lanes at all — skipped');
+
+    /* the free callout vs the diverge note */
+    els.free.setAttribute('opacity', c.diverges ? '0' : '1');
+    els.dive.setAttribute('opacity', c.diverges ? '1' : '0');
+
+    /* pass count + narration */
+    els.pass.textContent = c.diverges
+      ? '2 passes — the warp pays for both'
+      : '1 pass — the branch is FREE';
+    els.pass.style.color = c.diverges ? 'var(--coral)' : 'var(--teal)';
+    els.read.textContent = c.diverges
+      ? c.nt + ' lanes above t take the then-pass; ' + c.ne + ' at or below t take the else-pass. The warp runs them in '
+        + 'sequence — and every other warp keeps going.'
+      : (c.nt === N
+          ? 'All 32 lanes agree: every lane takes the then-pass. One pass, no masks.'
+          : 'All 32 lanes agree: every lane takes the else-pass. One pass, no masks.')
+        + ' The branch costs this warp nothing.';
+
+    svg.setAttribute('aria-label', c.diverges
+      ? 'A warp of 32 lanes forks: ' + c.nt + ' lanes take the then-pass, ' + c.ne + ' take the else-pass; the warp serializes two passes while a uniform neighbour warp runs one.'
+      : 'A warp of 32 lanes is uniform: all lanes take one pass, no masks — the branch is free.');
+
+    Array.prototype.forEach.call(ui.querySelectorAll('.fork-pbtn'), function(b){
+      styleBtn(b, b.dataset.preset === preset);
+    });
+  }
+
+  function setCell(cell, active, color){
+    if (active){ cell.setAttribute('fill', color); cell.setAttribute('stroke', color); cell.setAttribute('opacity', '1'); }
+    else { cell.setAttribute('fill', 'url(#hatch) var(--coral-soft)'); cell.setAttribute('stroke', 'var(--coral)'); cell.setAttribute('opacity', '0.7'); }
+  }
+
+  /* phase overlay: dims everything except the active beat, moves the warp playhead */
+  var PH = { dim: '0.22', full: '1' };
+  function overlay(focus, prog){
+    /* focus: 'eval' | 'then' | 'else' | 'conv' (or null)  · prog 0..1 within the beat */
+    var c = counts();
+    var p1on = focus === 'then', p2on = focus === 'else' || (!c.diverges && focus === 'then');
+    for (var i = 0; i < N; i++){
+      var then = isThen(data[i]);
+      p1cells[i].setAttribute('opacity', focus === 'eval' ? PH.dim : (p1on ? (then ? PH.full : '0.55') : '0.35'));
+      p2cells[i].setAttribute('opacity', focus === 'eval' ? PH.dim : (p2on ? ((!then) ? PH.full : '0.55') : '0.35'));
+    }
+    els.conv.setAttribute('opacity', focus === 'conv' ? String(0.35 + 0.65 * prog) : (focus === 'eval' ? '0' : '0.15'));
+
+    /* playhead: sweeps pass 1 then pass 2 for a divergent warp; on a uniform warp the
+       single executing pass sits on whichever path the lanes actually take. */
+    var WBX = 180;
+    var thenX = WBX, elseX = WBX + SEG;
+    var execX = c.nt > 0 ? thenX : elseX;           // the path that runs on a uniform warp
+    if (focus === 'then'){
+      var px = (c.diverges ? thenX : execX) + prog * SEG;
+      els.play.setAttribute('x1', px); els.play.setAttribute('x2', px);
+      els.play.setAttribute('opacity', '1');
+    } else if (focus === 'else' && c.diverges){
+      els.play.setAttribute('x1', elseX + prog * SEG); els.play.setAttribute('x2', elseX + prog * SEG);
+      els.play.setAttribute('opacity', '1');
+    } else if (focus === 'conv'){
+      var ex = c.diverges ? WBX + 2 * SEG : execX + SEG;
+      els.play.setAttribute('x1', ex); els.play.setAttribute('x2', ex);
+      els.play.setAttribute('opacity', '0.5');
+    } else {
+      els.play.setAttribute('opacity', '0');
+    }
+  }
+
+  /* --- timeline: 4 beats when lanes split, 3 when they agree --- */
+  var ctrl = null, lastKind = null;
+  function buildTimeline(){
+    var c = counts();
+    var diverges = c.diverges;
+    var kinds = diverges ? ['eval', 'then', 'else', 'conv'] : ['eval', 'then', 'conv'];
+    var labels = diverges
+      ? ['read the data — each lane runs the condition on its own value',
+         'then-pass — then-lanes work; else-lanes masked idle',
+         'else-pass — roles swap; then-lanes masked idle',
+         'reconverge at the join — all 32 lanes back together']
+      : ['read the data — every lane agrees',
+         'one pass — every lane active, no masks',
+         'reconverge — nothing to join'];
+    var steps = kinds.map(function(kind, i){
+      return { label: labels[i], dur: 1.6, at: function(t01){ overlay(kind, t01); } };
+    });
+    if (ctrl){ ctrl.destroy(); }
+    ctrl = GPUScrubber.create(scrub, steps, { loop: true, label: 'Warp divergence playback' });
+    lastKind = diverges;
+  }
+
+  function refresh(rebuild){
+    render();
+    if (rebuild || counts().diverges !== lastKind){ buildTimeline(); }
+    else { overlay('eval', 0); }
+  }
+
+  /* controls */
+  Array.prototype.forEach.call(ui.querySelectorAll('.fork-pbtn'), function(b){
+    b.addEventListener('click', function(){
+      preset = b.dataset.preset;
+      if (preset !== 'ramp'){ t = 15; els.tIn.value = '15'; }
+      refresh(true);
+    });
+  });
+  els.tIn.addEventListener('input', function(){
+    var v = Number(els.tIn.value);
+    if (isFinite(v)){ t = v; refresh(false); }
+  });
+
+  setData();
+  render();
+  buildTimeline();
 })();
 </script>
 </body>
