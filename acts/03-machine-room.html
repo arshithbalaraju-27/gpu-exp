@@ -23,37 +23,29 @@
   </div>
 </section>
 
-<!-- ============ THE TRADE ============ -->
+<!-- ============ THE BRIDGE ============ -->
 <section class="sec-2">
   <div class="wrap">
-    <span class="kicker">The Trade</span>
-    <h2>What the machine promises — and what it charges</h2>
-    <div class="ledger">
-      <div class="ledger-row">
-        <span class="ltag ltag-coral">Constraint</span>
-        <p class="ledger-text">Global loads and other long-latency operations would leave execution
-        units idle if the SM had only one thread stream to issue. Barriers also require every thread
-        in the cooperating group to reside together.</p>
-      </div>
-      <div class="ledger-row">
-        <span class="ltag ltag-blue">Design</span>
-        <p class="ledger-text">The runtime assigns whole blocks to SMs, subject to resource limits.
-        On the book’s G80/GT200, each resident block is partitioned into 32-thread <strong>warps</strong>,
-        the unit of scheduling. SIMT amortizes instruction fetch and processing across those threads.</p>
-      </div>
-      <div class="ledger-row">
-        <span class="ltag ltag-gold">Tax</span>
-        <p class="ledger-text">A partial final warp wastes lane positions: 48 threads occupy two warps.
-        The block barrier also ends at the block boundary; in the book’s model, separate blocks cannot
-        establish a mid-kernel grid-wide synchronization point.</p>
-      </div>
-      <div class="ledger-row">
-        <span class="ltag ltag-teal">Trick</span>
-        <p class="ledger-text">Keep many resident warps available. When one waits, the scheduler
-        selects another ready warp with zero-overhead thread scheduling. Independent blocks can run
-        in any order, so the same grid scales across GPUs — <strong>transparent scalability</strong>.</p>
-      </div>
-    </div>
+    <span class="kicker">From the last act</span>
+    <h2>Why a million threads don't need a million cores</h2>
+    <p>Act 02 let you summon a million workers with one line of code — but you never said where
+    they stand. They stand in a surprisingly small number of machine rooms: the streaming
+    multiprocessors (SMs). Each room holds a crowd of execution units, takes on whole thread
+    blocks as tenants, and its entire design is a bet about waiting.</p>
+    <p>Here is the bet. A thread that asks global memory for data waits hundreds of cycles — if
+    the room had only that one thread to work on, its execution units would sit idle almost all
+    the time. So the room keeps <em>many</em> warps on call instead: groups of 32 threads that
+    live, issue, and are scheduled together as a single unit. The moment a warp starts waiting,
+    the scheduler selects another — and the switch itself costs nothing, because every thread's
+    registers are already allocated and sitting on the SM. The wait never disappears; it gets
+    <em>covered</em>. Watch it happen on the cycle ruler below.</p>
+    <p>The bet has fine print, and the rest of this act reads it closely. Warps come whole —
+    a block of 48 threads occupies two of them and leaves 16 lane positions idle. The barrier
+    you'll meet stops at the block's wall: in the book's model, separate blocks can never
+    synchronize mid-kernel. That restriction is not an accident to work around — it is what
+    makes blocks independent, free to run in any order on any number of rooms, so the same grid
+    scales across GPUs without your touching it. The hardware calls that transparent
+    scalability; you'll call it the reason your block size choices matter so much.</p>
   </div>
 </section>
 
@@ -306,13 +298,13 @@
           <text class="d-lbl-sm" x="345" y="68" text-anchor="middle">no ring — no way in</text>
           <text class="d-lbl-sm" x="345" y="172" text-anchor="middle">blocks never sync</text>
           <text class="d-lbl-sm" x="345" y="189" text-anchor="middle">mid-kernel</text>
-          <!-- attempted cross-block barrier -->
-          <path d="M230 125 H 270" stroke="var(--coral)" stroke-width="2" stroke-dasharray="4 5"/>
-          <path d="M262 117 L 270 125 L 262 133" fill="none" stroke="var(--coral)" stroke-width="2"/>
-          <rect x="238" y="132" width="12" height="12" transform="rotate(45 244 138)" fill="var(--coral)"/>
+          <!-- attempted cross-block barrier: blocked at block 2's wall, never reaching inside -->
+          <path d="M212 73 H240" stroke="var(--coral)" stroke-width="2" stroke-dasharray="4 5"/>
+          <path d="M232 65 L240 73 L232 81" fill="none" stroke="var(--coral)" stroke-width="2"/>
+          <rect x="224" y="67" width="12" height="12" transform="rotate(45 230 73)" fill="var(--coral)"/>
         </svg>
         <div>
-          <pre id="barrierCode"><code>__global__ <span class="tk-kw">void</span> <span class="tk-fn">kernel</span>(<span class="tk-kw">float</span>* g) {
+          <pre id="barrierCode" style="white-space:pre-wrap;overflow-wrap:anywhere"><code>__global__ <span class="tk-kw">void</span> <span class="tk-fn">kernel</span>(<span class="tk-kw">float</span>* g) {
   <span class="tk-cm">// … block-local work …</span>
   <span class="tk-hl" data-bind="syncthreads">__syncthreads()</span>;
   <span class="tk-cm">// safe: every warp in THIS block</span>

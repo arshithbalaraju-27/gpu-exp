@@ -25,37 +25,30 @@
   </div>
 </section>
 
-<!-- ============ THE TRADE ============ -->
+<!-- ============ THE BRIDGE ============ -->
 <section>
   <div class="wrap">
-    <p class="kicker">The Trade</p>
-    <h2>What each machine gave up</h2>
-    <div class="ledger">
-      <div class="ledger-row">
-        <span class="ltag ltag-coral">Constraint</span>
-        <p class="ledger-text">Chip area and power are finite. Control and cache reduce the wait for
-        one instruction stream, but they do not themselves increase peak arithmetic throughput.</p>
-      </div>
-      <div class="ledger-row">
-        <span class="ltag ltag-blue">Design</span>
-        <p class="ledger-text">A CPU uses sophisticated control to extract instruction-level
-        parallelism while preserving sequential semantics. A GPU instead arrays streaming
-        multiprocessors (SMs); within each SM, streaming processors share control logic and an
-        instruction cache, leaving more area for floating-point datapaths.</p>
-      </div>
-      <div class="ledger-row">
-        <span class="ltag ltag-gold">Tax</span>
-        <p class="ledger-text">The GPU accepts longer individual memory waits and spends less on
-        branch prediction and cache per thread. It needs enough independent threads to cover those
-        waits; a serial dependency chain leaves its extra arithmetic idle.</p>
-      </div>
-      <div class="ledger-row">
-        <span class="ltag ltag-teal">Trick</span>
-        <p class="ledger-text">Use heterogeneous execution: sequential and control-heavy phases stay
-        on the host, while data-parallel kernels run on the device. When one thread stalls, the SM
-        schedules another ready warp rather than making the whole chip wait.</p>
-      </div>
-    </div>
+    <p class="kicker">The worldview</p>
+    <h2>Same budget, two bets</h2>
+    <p>The lede above said the two machines spend their silicon differently. Here is what each
+    purchase buys. The CPU's sophisticated control — branch prediction, out-of-order issue,
+    large caches — exists to speed up <em>one</em> instruction stream while preserving the
+    illusion that instructions happen one at a time, in order. It is a machine built to get a
+    single dependency chain to the finish line as early as possible.</p>
+    <p>The GPU makes the opposite bet. Inside each streaming multiprocessor, the streaming
+    processors <em>share</em> one control unit and one instruction cache — control amortized
+    across many threads, which frees the area those circuits would have cost for
+    floating-point datapaths instead. The price is paid twice: each individual thread waits
+    longer for memory, and there is little branch prediction to smooth its path. The bet only
+    pays off when many independent threads are ready at once, so one thread's wait can be
+    covered by another's work. Hand this machine a serial dependency chain and its extra
+    arithmetic sits idle — nothing arrives to fill the gaps.</p>
+    <p>That is the contract CUDA asks you to sign: sequential, control-heavy phases of your
+    program stay on the host, where the control machinery lives; data-parallel kernels move to
+    the device, where the arithmetic lives. Neither machine is "faster" — they are fast at
+    different things, and the craft of GPU programming is keeping each phase of your program
+    on the machine built for it. What the contract does not say yet is how you actually
+    <em>address</em> a million workers. That syntax — one strange line of C — is the next act.</p>
   </div>
 </section>
 
