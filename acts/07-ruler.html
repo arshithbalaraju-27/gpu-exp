@@ -4,6 +4,7 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <script>try{var t=localStorage.getItem('gpux2-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <title>07 · Memory Coalescing — GPU Explorer</title>
+<link rel="icon" href="data:,">
 <meta name="description" content="DRAM moves in bursts: coalescing turns 32 memory reads into one.">
 <link rel="stylesheet" href="../assets/tokens.css">
 <link rel="stylesheet" href="../assets/base.css">
@@ -12,99 +13,162 @@
 <body>
 
 <!-- ============ HOOK ============ -->
-<section class="sec-2">
-  <div class="wrap">
-    <p class="kicker">Act 07 · Memory Coalescing · PMPP Ch. 6, §6.2</p>
-    <h1>Memory Coalescing: 32 consecutive addresses collapse into one DRAM burst</h1>
-    <p class="lede">Same instruction, same 32 lanes — one version costs 32× more.
-    Only the <em>direction</em> differs.</p>
-  </div>
-</section>
-
-<!-- ============ THE TRADE ============ -->
 <section>
   <div class="wrap">
-    <p class="kicker">The Trade</p>
-    <h2>DRAM only sells in bulk</h2>
-    <p>Memory never hands you a single float. A DRAM cell is a <strong>very weak
-    capacitor</strong>: reading a stored 1 means letting it share its trickle of
-    charge with a sensor and waiting out a slow detection process. Because that is
-    so slow, DRAM cheats with parallelism — every time one location is touched,
-    <strong>many consecutive locations are sensed at once</strong>, a rank of
-    sensors working side by side, and the whole run is handed over at high speed.
-    The advertised bandwidth exists only for buyers in bulk. The hardware's apology
-    for this is the <strong>coalescer</strong>: when a warp executes one load, it
-    checks whether the lanes' addresses are <strong>consecutive</strong> — thread 0
-    at <em>N</em>, thread 1 at <em>N</em>+1, thread 2 at <em>N</em>+2 — and folds
-    the whole run into <strong>one DRAM transaction</strong>. The run's base must
-    also sit on a <strong>16-word (64&nbsp;B) boundary</strong>; the book flags that
-    alignment requirement in a footnote and defers the fix to Chapter 9, where
-    padded rows become exactly that fix (Act&nbsp;10 pays the bill).</p>
-    <p>But walk down a <strong>column</strong> of row-major data and consecutive
-    threads sit 512&nbsp;B apart — the coalescer has nothing to merge, and a single
-    instruction pays for <strong>32 separate transactions</strong>, each dragging
-    home a full burst so one lane can keep its 4&nbsp;B (Fig.&nbsp;4). Our habit is
-    to let <code>threadIdx.x</code> run along the <strong>fastest-changing
-    dimension</strong> (the row), and when an algorithm won't allow it, to
-    transpose through <strong>shared memory</strong>: coalesced going in, any order
-    coming out.</p>
-    <p>Why does the row direction line up at all? Because <strong>both sides of
-    the mapping are linearized</strong>. Act 03 showed that threads are
-    <strong>linearized</strong> with <code>threadIdx.x</code> changing fastest,
-    and Act 02's flat index <code>i = blockIdx.x*blockDim.x + threadIdx.x</code>
-    is just that linear order spelled out. Memory is linearized too: the book
-    (Ch.&nbsp;6, §6.2, Fig.&nbsp;6.7, "Placing matrix elements into linear
-    order") stores a 2D array <strong>row-major in one linear address
-    space</strong> — row 0's elements in consecutive locations, then row 1, and
-    so on. Two linearizations that agree: consecutive <code>threadIdx.x</code>
-    lanes land on consecutive linear addresses, which is exactly the run the
-    coalescer folds into one burst. Coalescing isn't a separate trick to
-    remember — it's the <strong>payoff of making the thread order and the
-    address order the same line</strong>.</p>
+    <p class="kicker">Act 07 · Memory Coalescing · PMPP Ch. 6, §6.2</p>
+    <h1>Memory Coalescing: the warp&rsquo;s 32 reads become one DRAM burst — or 32</h1>
+    <p class="lede">Same warp, same instruction, same 32 floats wanted. Walk the row and
+    DRAM bills you 128 bytes. Walk the column and it bills 4,096 — 97% of them for
+    nothing. Only the <em>direction</em> differs.</p>
   </div>
 </section>
 
-<!-- ============ POKE: BURST RULER SCRUBBER ============ -->
+<!-- ============ BRIDGE (the dissolved Trade) ============ -->
 <section class="sec-2">
   <div class="wrap">
+    <p class="kicker">From the last act</p>
+    <h2>Divergence taxed control flow. Coalescing taxes addresses.</h2>
+    <p>Act 06 left the warp executing one instruction across 32 lanes — and paying
+    whenever the lanes disagreed about <em>where to go next</em>: the hardware had to
+    serialize the paths and run them one after another. This act is the same drama
+    moved from the program counter to the load instruction. The lanes disagree about
+    <em>where in memory to go</em> — and memory, it turns out, only sells in bulk.</p>
+    <p>A DRAM cell is a <strong>very weak capacitor</strong>: reading a stored 1 means
+    letting it share its trickle of charge with a sensor and waiting out a slow
+    detection process. Because that is so slow, DRAM cheats with parallelism — every
+    time one location is touched, <strong>many consecutive locations are sensed at
+    once</strong>, a rank of sensors working side by side, and the whole run is handed
+    over at high speed. The advertised bandwidth exists only for buyers in bulk. The
+    hardware&rsquo;s apology for this is the <strong>coalescer</strong>: when a warp
+    executes one load, it checks whether the lanes&rsquo; addresses are
+    <strong>consecutive</strong> — thread 0 at <em>N</em>, thread 1 at <em>N</em>+1,
+    thread 2 at <em>N</em>+2 — and folds the whole run into <strong>one DRAM
+    transaction</strong>. The run&rsquo;s base must also sit on a <strong>16-word
+    (64&nbsp;B) boundary</strong>; the book flags that alignment requirement in a
+    footnote and defers the fix to Chapter 9, where padded rows become exactly that
+    fix (Act&nbsp;10 pays the bill).</p>
+    <p>But walk down a <strong>column</strong> of row-major data and consecutive
+    threads sit 512&nbsp;B apart — the coalescer has nothing to merge, and a single
+    instruction pays for <strong>32 separate transactions</strong>, each dragging home
+    a full burst so one lane can keep its 4&nbsp;B (Fig.&nbsp;1). Why does the row
+    direction line up at all? Because <strong>both sides of the mapping are
+    linearized</strong>. Act 03 showed that threads are linearized with
+    <code>threadIdx.x</code> changing fastest, and Act 02&rsquo;s flat index
+    <code>i = blockIdx.x*blockDim.x + threadIdx.x</code> is just that linear order
+    spelled out. Memory is linearized too: the book (Ch.&nbsp;6, §6.2, Fig.&nbsp;6.7,
+    &ldquo;Placing matrix elements into linear order&rdquo;) stores a 2D array
+    <strong>row-major in one linear address space</strong> — row 0&rsquo;s elements in
+    consecutive locations, then row 1, and so on. Two linearizations that agree:
+    consecutive <code>threadIdx.x</code> lanes land on consecutive linear addresses,
+    which is exactly the run the coalescer folds into one burst. Coalescing isn&rsquo;t
+    a separate trick to remember — it&rsquo;s the <strong>payoff of making the thread
+    order and the address order the same line</strong>. And when an algorithm won&rsquo;t
+    allow the good direction, transpose through <strong>shared memory</strong>:
+    coalesced going in, any order coming out.</p>
+    <p>Divergence and coalescing are the two per-lane taxes of SIMT — one paid in
+    serialized passes, the other in discarded bytes. The next act turns to the last
+    scarce resource that decides how many warps get to play this game at all:
+    registers, and the occupancy cliff they push whole blocks over.</p>
+  </div>
+</section>
+
+<!-- ============ POKE: THE TRANSACTION COUNTER ============ -->
+<section class="sec-3">
+  <div class="wrap">
     <p class="kicker">Poke It</p>
-    <h2>One ruler, two directions</h2>
-    <p>Below is a window of a row-major matrix <code>M</code> with
-    <code>Width = 128</code> floats — the first 8 columns of rows 0–4, at
-    4&nbsp;B per cell; each row you step down starts 512&nbsp;B further in. Press
-    play and watch the same warp cross the same array twice — across row 2, then
-    down column 2.</p>
+    <h2>The transaction counter</h2>
+    <p>Below: one warp of 32 lanes executing <strong>one</strong> load instruction,
+    over and over, on a row-major matrix with <code>Width = 128</code> floats
+    (4&nbsp;B each, one matrix row = 512&nbsp;B). Pick the access pattern and watch
+    the coalescer try to merge the lanes&rsquo; addresses — then watch DRAM&rsquo;s
+    bill. Every wasted byte stays on screen.</p>
 
     <figure class="fig">
-      <div id="rulerScrub"></div>
-      <svg id="rulerSvg" class="diag" viewBox="0 0 760 410" width="100%" style="max-height:none" role="img" aria-label="DRAM burst diagram on a Width 128 row-major matrix: row access coalesces into one 128-byte burst, column access costs 32 bursts 512 bytes apart">
-        <text class="d-lbl" x="90" y="40">Row-major M · Width = 128 · cell r,c = M[r·128 + c] · 4 B each</text>
-        <text class="d-num" id="rulerCountA" x="640" y="40" text-anchor="end"></text>
-        <text class="d-num" id="rulerCountB" x="740" y="40" text-anchor="end"></text>
+      <style>
+        /* Scoped to this figure's counter — no other figure or shared CSS touched. */
+        #fig-counter .ctr-lane-lbl { font-family: var(--font-mono); font-size: 9px; fill: var(--ink-2); pointer-events: none; }
+        #fig-counter .ctr-tag     { font-family: var(--font-mono); font-size: 8.5px; fill: var(--ink-3); }
+        #fig-counter .ctr-badge   { font-family: var(--font-mono); font-size: 10px; font-weight: 700; fill: var(--coral); }
+        #fig-counter .ctr-nums    { font-family: var(--font-mono); font-size: 12.5px; fill: var(--ink); font-variant-numeric: tabular-nums; }
+        #fig-counter .ctr-verdict { font-family: var(--font-body); font-size: 12px; fill: var(--ink); }
+        #fig-counter .ctr-slot { cursor: pointer; }
+        #fig-counter .ctr-slot:focus-visible { outline: none; stroke: var(--pink); stroke-width: 3; }
+        #fig-counter .ctr-lane { cursor: pointer; }
+        #fig-counter .ctr-lane:focus-visible { outline: none; stroke: var(--pink); stroke-width: 3; }
+        .ctr-legend { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 12px 0 0; font-size: 12px; color: var(--ink-2); align-items: center; }
+        .ctr-legend .sw { display: inline-block; width: 18px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 6px; }
+        .ctr-legend .sw-wanted { background: var(--teal); }
+        .ctr-legend .sw-plain  { background: var(--paper-2); border: 1px solid var(--line-2); }
+        .ctr-legend .sw-dot    { width: 8px; height: 8px; border-radius: 50%; background: var(--blue); }
+      </style>
 
-        <!-- memory grid -->
-        <g id="rulerGrid">
-          <!-- cells + row-start byte labels injected by JS -->
-        </g>
+      <div id="ctr-controls" role="group" aria-label="Choose the warp's access pattern"
+           style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 10px">
+        <span style="font-family:var(--font-mono);font-size:12px;color:var(--ink-2)">pattern:</span>
+        <button class="btn-ghost ctr-pbtn" type="button" data-pattern="row" aria-pressed="false"
+                style="padding:6px 13px;font-size:13px">Row read · consecutive</button>
+        <button class="btn-ghost ctr-pbtn" type="button" data-pattern="column" aria-pressed="false"
+                style="padding:6px 13px;font-size:13px">Column stride · 512 B</button>
+        <button class="btn-ghost ctr-pbtn" type="button" data-pattern="tile" aria-pressed="false"
+                style="padding:6px 13px;font-size:13px">2D tile read · 16×2</button>
+      </div>
+      <p id="ctr-readout" aria-live="polite"
+         style="margin:0 0 12px;font-family:var(--font-mono);font-size:12px;line-height:1.5;color:var(--ink-2);font-variant-numeric:tabular-nums;min-height:2.6em">…</p>
 
-        <!-- MODE A: across the row -->
-        <g id="rulerA" opacity="0">
-          <g id="rulerAChips"></g>
-          <rect id="rulerBurst" class="d-shelf" x="90" y="306" width="0" height="18" rx="3"/>
-          <text id="rulerBurstLbl" class="d-lbl" x="90" y="348" fill="var(--coral)"></text>
-        </g>
+      <svg id="fig-counter" class="diag" viewBox="0 0 780 368" width="100%" style="max-height:none"
+           role="img" aria-describedby="ctr-readout">
+        <defs>
+          <!-- id "hatch" is this page's single copy: .d-stall (components.css) fills
+               from url(#hatch) document-wide, and the Fig. 4 burst rects in THIS page
+               rely on this copy. Do not rename or remove. -->
+          <pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect width="7" height="7" fill="var(--coral-soft)"/>
+            <line x1="0" y1="0" x2="0" y2="7" stroke="var(--coral)" stroke-width="2" opacity=".55"/>
+          </pattern>
+        </defs>
 
-        <!-- MODE B: down the column -->
-        <g id="rulerB" opacity="0">
-          <g id="rulerBChips"></g>
-          <g id="rulerBFetch"></g>
-          <text id="rulerBLbl" class="d-lbl" x="620" y="120" fill="var(--coral)"></text>
-        </g>
+        <text class="d-lbl" x="30" y="46">one warp — one load instruction · 32 lanes in lockstep</text>
+        <g id="ctr-lanes"></g>
+        <text id="ctr-head" class="ctr-nums" x="30" y="112"></text>
+        <text id="ctr-sub" class="d-lbl-sm" x="30" y="130"></text>
+        <text class="d-lbl-sm" x="90" y="143">global memory — the linear street · one row per aligned 128 B segment · one slot = one 4 B word</text>
 
-        <text class="d-lbl-sm" x="90" y="382">teal chips = the warp's 32 addresses · row: 8 of 32 lanes drawn · column: 5 of 32</text>
-        <text class="d-lbl-sm" x="90" y="398">coral = DRAM traffic · left labels = starting byte of each row (+512 B per row down)</text>
+        <g id="ctr-street"></g>
+        <g id="ctr-dots"></g>
+        <g id="ctr-bill"></g>
+        <g id="ctr-rings" pointer-events="none"></g>
       </svg>
-      <figcaption>Fig. 1 — The burst ruler, on a <code>Width = 128</code> row-major matrix (first 8 columns of rows 0–4 drawn). Across row 2, the warp's 32 addresses run bytes 1,024–1,151 — one contiguous, 16-word-aligned run, so the coalescer folds them into ONE transaction. Down column 2, the same 32 lanes land 512&nbsp;B apart: nothing to merge, 32 transactions, ~124&nbsp;B of each burst discarded.</figcaption>
+
+      <div id="ctr-bar" style="margin-top:14px"></div>
+
+      <div class="ctr-legend" role="list" aria-label="Legend">
+        <span role="listitem"><i class="sw sw-wanted"></i>wanted — a lane asked for these 4 B</span>
+        <span role="listitem"><svg width="18" height="10" aria-hidden="true" focusable="false"><rect x="0.5" y="0.5" width="17" height="9" rx="2" class="d-stall"/></svg>fetched with the burst — discarded</span>
+        <span role="listitem"><i class="sw sw-plain"></i>never fetched</span>
+        <span role="listitem"><i class="sw sw-dot"></i>request in flight</span>
+      </div>
+      <p style="margin:10px 0 0;font-size:12px;line-height:1.55;color:var(--ink-2)">
+        Schematic G80 model, after PMPP §6.2 and Appendix&nbsp;B: a warp&rsquo;s
+        consecutive, in-sequence accesses — with the run&rsquo;s base 16-word aligned
+        (§6.2, footnote&nbsp;4) — are combined into one consolidated DRAM request. Each
+        transaction is billed as the aligned segment it fetches: 128&nbsp;B for a
+        full-warp run, 64&nbsp;B for an aligned half-warp run of 16 words (App.&nbsp;B:
+        Compute 1.0–1.1 transactions move 64- or 128-byte segments); an isolated access
+        still pays its whole 128-B segment. Real transactions issue concurrently — the
+        left-to-right billing is for display; the byte totals are the point. Later
+        hardware (Compute 1.2+) is more forgiving (smaller segments, out-of-order
+        tolerance — App.&nbsp;B, Fig.&nbsp;B.2), but &ldquo;consecutive and
+        aligned&rdquo; stays the cheap direction on all of it.
+      </p>
+      <figcaption>Fig. 1 — The transaction counter. One warp, one load, three access
+      patterns on the same <code>Width&nbsp;=&nbsp;128</code> row-major matrix:
+      a <strong>row read</strong> puts all 32 addresses inside one aligned segment
+      (1 transaction, nothing discarded); a <strong>column stride</strong> scatters
+      them 512&nbsp;B apart (32 transactions, 96.9% of the fetched bytes discarded);
+      a <strong>2D tile read</strong> — the loading pattern of the book&rsquo;s tiled
+      kernels (Fig.&nbsp;6.11), with <code>threadIdx.x</code> running along the row —
+      costs two 64&nbsp;B half-warp transactions and discards nothing. Hover or tab
+      through lanes and words for each address.</figcaption>
     </figure>
   </div>
 </section>
@@ -114,52 +178,116 @@
   <div class="wrap">
     <p class="kicker">The Escape Hatch</p>
     <h2>Stage through shared memory</h2>
-    <p>When the algorithm forces a bad direction (transposes, tiled matmul's
-    column sweep), don't fight DRAM — pay once, coalesced, then read back in
-    <em>any</em> order from on-chip shared memory. The book's phrasing is exactly
-    this: "a tiled algorithm can be used to enable coalescing." Hover the
+    <p>When the algorithm forces a bad direction (transposes, tiled matmul&rsquo;s
+    column sweep), don&rsquo;t fight DRAM — pay once, coalesced, then read back in
+    <em>any</em> order from on-chip shared memory. The book&rsquo;s phrasing is exactly
+    this: &ldquo;a tiled algorithm can be used to enable coalescing&rdquo; — and once
+    the data are in shared memory they can be accessed &ldquo;on either a row basis or
+    a column basis without any performance penalty&rdquo; (§6.2). The notes call the
+    same move <em>decoupling the fetch pattern from the use pattern</em>. Hover the
     highlighted lines ↔ diagram.</p>
+
+    <style>
+      /* Grid items default to min-width:auto, so long code lines in the
+         two-up grids (this figrow, and the Trap/Fix pair below) force
+         columns wider than narrow viewports — grid blowout. Let the
+         columns shrink to their track; the pres already scroll
+         internally (overflow-x from base.css). */
+      .figrow .fig, .pair .trap, .pair .fix { min-width: 0; }
+      .figrow pre, .pair pre { max-width: 100%; }
+    </style>
 
     <div class="figrow">
       <figure class="fig">
-        <svg id="stageSvg" class="diag" viewBox="0 0 360 250" width="100%" role="img" aria-label="Coalesced global read into shared tile, then any-order shared reads">
-          <rect class="d-shelf d-hover" data-bind="gmem" x="20" y="30" width="150" height="46" rx="4"/>
-          <text class="d-lbl" x="95" y="50" text-anchor="middle">Global (DRAM)</text>
-          <text class="d-num" x="95" y="66" text-anchor="middle">in[ y·W + x ]</text>
+        <svg id="fig-stage" class="diag" viewBox="0 0 420 300" width="100%" role="img"
+             aria-label="Transpose staging: a coalesced read of one DRAM burst into a shared tile, a syncthreads barrier, then a coalesced write out. A struck-through direct path shows the naive strided write costing 32 transactions.">
+          <!-- global in (coral shelf) -->
+          <g class="d-hover" data-bind="gmem">
+            <rect class="d-shelf" x="20" y="30" width="170" height="54" rx="6"/>
+            <text class="d-lbl" x="30" y="49">Global (DRAM)</text>
+            <text class="d-num" x="30" y="64">in[ y·W + x ]</text>
+            <text class="d-lbl-sm" x="30" y="78">read: lanes consecutive → 1 tx</text>
+          </g>
 
-          <rect class="d-box d-hover" data-bind="sync" x="20" y="168" width="150" height="46" rx="4"/>
-          <text class="d-lbl" x="95" y="188" text-anchor="middle">Shared tile</text>
-          <text class="d-num" x="95" y="204" text-anchor="middle">tile[ty][tx]</text>
+          <!-- the trap: skip the tile, write strided -->
+          <path d="M190 57 C 235 57, 235 92, 248 118" fill="none" stroke="var(--coral)"
+                stroke-width="2" stroke-dasharray="4 5" marker-end="url(#stg-no)"/>
+          <text class="d-lbl-sm" x="196" y="99" fill="var(--coral)">skip the tile: write out[x·W+y]</text>
+          <text class="d-lbl-sm" x="196" y="112" fill="var(--coral)">straight from the read — 32 tx</text>
 
-          <rect class="d-shelf d-hover" data-bind="gmem2" x="210" y="98" width="130" height="46" rx="4"/>
-          <text class="d-lbl" x="275" y="118" text-anchor="middle">Global (DRAM)</text>
-          <text class="d-num" x="275" y="134" text-anchor="middle">out[ x·W + y ]</text>
+          <!-- shared tile (gold box) -->
+          <g class="d-hover" data-bind="sync">
+            <rect class="d-box" x="20" y="212" width="170" height="54" rx="6"/>
+            <text class="d-lbl" x="30" y="231">Shared tile</text>
+            <text class="d-num" x="30" y="246">tile[ty][tx]</text>
+            <text class="d-lbl-sm" x="30" y="260">reads in ANY order — free</text>
+          </g>
 
-          <path class="flow" data-dur="1.2" d="M95 76 L95 168" />
-          <text class="d-lbl-sm" x="103" y="128">coalesced row read ✔</text>
-          <path class="flow" data-dur="1.2" d="M170 191 Q260 191 275 144" />
-          <text class="d-lbl-sm" x="182" y="182">write out, lanes aligned</text>
+          <!-- barrier between the two passes -->
+          <g class="d-hover" data-bind="sync">
+            <line x1="20" y1="196" x2="190" y2="196" stroke="var(--pink)" stroke-width="2" stroke-dasharray="5 4"/>
+            <text class="d-lbl-sm" x="26" y="190" fill="var(--pink)">__syncthreads() — the tile is complete</text>
+          </g>
 
-          <rect class="d-note" x="196" y="30" width="150" height="40" rx="4"/>
-          <text class="d-lbl-sm" x="271" y="47" text-anchor="middle">shared reads: ANY order,</text>
-          <text class="d-lbl-sm" x="271" y="61" text-anchor="middle">no DRAM penalty</text>
-          <path class="flow flow-rev" data-dur="1.4" d="M240 98 Q150 110 110 168" stroke="var(--pink)"/>
+          <!-- global out (coral shelf) -->
+          <g class="d-hover" data-bind="gmem2">
+            <rect class="d-shelf" x="230" y="120" width="170" height="54" rx="6"/>
+            <text class="d-lbl" x="240" y="139">Global (DRAM)</text>
+            <text class="d-num" x="240" y="154">out[ yr·W + xr ]</text>
+            <text class="d-lbl-sm" x="240" y="168">write: lanes consecutive → 1 tx</text>
+          </g>
+
+          <!-- coalesced read: in → tile -->
+          <path class="flow" d="M105 84 V 212" data-dur="1.2" stroke="var(--coral)"/>
+          <text class="d-lbl-sm" x="112" y="150">coalesced read —</text>
+          <text class="d-lbl-sm" x="112" y="163" fill="var(--teal)">ONE transaction in</text>
+
+          <!-- coalesced write: tile → out -->
+          <g class="d-hover" data-bind="swap">
+            <path class="flow" d="M190 239 C 228 239, 240 205, 262 174" data-dur="1.2" stroke="var(--coral)"/>
+            <text class="d-lbl-sm" x="150" y="207" text-anchor="end">coalesced write —</text>
+            <text class="d-lbl-sm" x="150" y="220" text-anchor="end" fill="var(--teal)">ONE transaction out</text>
+          </g>
+
+          <!-- why the write works: shared walk is free -->
+          <rect class="d-note" x="230" y="212" width="170" height="54" rx="6"/>
+          <text class="d-lbl-sm" x="240" y="231" fill="var(--ink)">tile[tx][ty] walks DOWN a</text>
+          <text class="d-lbl-sm" x="240" y="245" fill="var(--ink)">column of the tile — shared</text>
+          <text class="d-lbl-sm" x="240" y="259" fill="var(--ink)">needs no coalescing</text>
+
+          <defs>
+            <marker id="stg-no" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M0 0 L10 5 L0 10 Z" fill="var(--coral)"/>
+            </marker>
+          </defs>
         </svg>
-        <figcaption>Fig. 2 — Transpose staging: one coalesced pass in, <code>__syncthreads()</code>, then arbitrary shared reads.</figcaption>
+        <figcaption>Fig. 2 — Transpose staging (the idea of §6.2, Fig.&nbsp;6.10): one
+        coalesced pass in, <code>__syncthreads()</code>, then a coalesced pass out.
+        The scattered direction happens <em>inside</em> the chip, where it&rsquo;s
+        free. The struck-through path is the naive write — 32 transactions.</figcaption>
       </figure>
 
       <figure class="fig">
-<pre id="stageCode"><code><span class="tk-kw">__global__</span> <span class="tk-kw">void</span> <span class="tk-fn">transpose</span>(<span class="tk-kw">float</span>* in, <span class="tk-kw">float</span>* out, <span class="tk-kw">int</span> W) {
-  <span class="tk-kw">__shared__</span> <span class="tk-kw">float</span> tile[<span class="tk-num">32</span>][<span class="tk-num">32</span>];
-  <span class="tk-kw">int</span> x = blockIdx.x*<span class="tk-num">32</span> + threadIdx.x;  <span class="tk-cm">// column</span>
-  <span class="tk-kw">int</span> y = blockIdx.y*<span class="tk-num">32</span> + threadIdx.y;  <span class="tk-cm">// row</span>
+<pre id="fig-stage-code"><code><span class="tk-kw">__global__</span> <span class="tk-kw">void</span> <span class="tk-fn">transpose</span>(<span class="tk-kw">const</span> <span class="tk-kw">float</span>* in, <span class="tk-kw">float</span>* out, <span class="tk-kw">int</span> W) {
+  <span class="tk-kw">__shared__</span> <span class="tk-kw">float</span> tile[<span class="tk-num">16</span>][<span class="tk-num">16</span>];
+  <span class="tk-kw">int</span> x = blockIdx.x*<span class="tk-num">16</span> + threadIdx.x; <span class="tk-cm">// fastest — along the row</span>
+  <span class="tk-kw">int</span> y = blockIdx.y*<span class="tk-num">16</span> + threadIdx.y;
 
-  <span class="tk-hl" data-bind="gmem" tabindex="0">tile[threadIdx.y][threadIdx.x] = in[y*W + x];</span>
+  <span class="tk-hl" data-bind="gmem" tabindex="0">tile[threadIdx.y][threadIdx.x] = in[y*W + x];</span> <span class="tk-cm">// 1 tx in</span>
   <span class="tk-hl" data-bind="sync" tabindex="0">__syncthreads();</span>
 
-  out[x*W + y] = <span class="tk-hl" data-bind="gmem2" tabindex="0">tile[threadIdx.y][threadIdx.x];</span>
+  <span class="tk-hl" data-bind="swap" tabindex="0"><span class="tk-kw">int</span> xr = blockIdx.y*<span class="tk-num">16</span> + threadIdx.x; <span class="tk-cm">// swap the</span></span>
+  <span class="tk-hl" data-bind="swap" tabindex="0"><span class="tk-kw">int</span> yr = blockIdx.x*<span class="tk-num">16</span> + threadIdx.y; <span class="tk-cm">// block roles</span></span>
+  <span class="tk-hl" data-bind="gmem2" tabindex="0">out[yr*W + xr] = tile[threadIdx.x][threadIdx.y];</span> <span class="tk-cm">// 1 tx out</span>
 }</code></pre>
-        <figcaption>Fig. 3 — threadIdx.x runs along the row, so the global read is one burst. The scattered direction happens <em>inside</em> the chip, where it's free.</figcaption>
+        <figcaption>Fig. 3 — Both global passes coalesced. The read runs
+        <code>threadIdx.x</code> along the row. After the barrier, the block
+        <strong>swaps its roles</strong> so the write&rsquo;s fastest term is
+        <code>threadIdx.x</code> too — and the tile is read transposed
+        (<code>tile[tx][ty]</code>, walking a column), which shared memory doesn&rsquo;t
+        charge for. With 16×16 blocks a warp spans two tile rows: each half-warp&rsquo;s
+        16 consecutive writes are one 64&nbsp;B transaction — the tile-read pattern
+        from Fig.&nbsp;1, in reverse.</figcaption>
       </figure>
     </div>
   </div>
@@ -176,22 +304,25 @@
 lane  0  → byte  1,024                    lane  0  → byte      8
 lane  1  → byte  1,028                    lane  1  → byte    520
 lane  2  → byte  1,032                    lane  2  → byte  1,032
-  …                                          …
+   …                                          …
 lane 31  → byte  1,148                    lane 31  → byte 15,880
 
 <span class="tk-hl">32 consecutive floats = 128 B → ONE burst</span>   <span class="tk-num">stride 512 B → 32 separate bursts,
 DRAM transactions per instruction: 1          ~124 B of each burst wasted
-                                               DRAM transactions: 32</span></code></pre>
+                                                DRAM transactions: 32</span></code></pre>
+<pre><code><span class="tk-cm">Fig. 1's three patterns, billed (G80 schematic — see the note under Fig. 1):</span>
+
+                     transactions   DRAM traffic   wanted   discarded
+row read                 1 × 128 B          128 B    128 B       0 B   ( 0.0%)
+2D tile read             2 ×  64 B          128 B    128 B       0 B   ( 0.0%)
+column stride           32 × 128 B        4,096 B    128 B   3,968 B   (96.9%)</code></pre>
 
     <figure class="fig">
-      <svg class="diag" viewBox="0 0 720 250" width="100%" role="img" aria-label="Anatomy of one wasted 128-byte burst: a 4-byte wanted sliver plus 124 bytes of hatched waste, repeated for 32 lanes, totalling 4096 bytes moved for 128 wanted">
-        <defs>
-          <pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <rect width="7" height="7" fill="var(--coral-soft)"/>
-            <line x1="0" y1="0" x2="0" y2="7" stroke="var(--coral)" stroke-width="2" opacity=".55"/>
-          </pattern>
-        </defs>
-        <text class="d-lbl" x="60" y="32">anatomy of ONE stride-512 transaction (Mode B, any lane)</text>
+      <svg id="fig-waste" class="diag" viewBox="0 0 720 250" width="100%" role="img"
+           aria-label="Anatomy of one wasted 128-byte burst: a 4-byte wanted sliver plus 124 bytes of hatched waste, repeated for 32 lanes, totalling 4096 bytes moved for 128 wanted.">
+        <!-- NOTE: no local #hatch here — this figure's .d-stall rects fill from the
+             #hatch pattern defined in #fig-counter earlier in this document. -->
+        <text class="d-lbl" x="60" y="32">anatomy of ONE stride-512 transaction (the column stride, any lane)</text>
 
         <!-- the 128 B burst, to scale: 4 B = 17.5 px -->
         <text class="d-lbl-sm" x="69" y="52" text-anchor="middle" fill="var(--teal)">4 B wanted</text>
@@ -203,13 +334,19 @@ DRAM transactions per instruction: 1          ~124 B of each burst wasted
 
         <!-- the same shape, 32 times over -->
         <text class="d-num" x="60" y="156">× 32 lanes:</text>
-        <g id="burstRow"></g>
+        <g id="fig-waste-row"></g>
         <text class="d-lbl-sm" x="656" y="180">⋯ 32 in all</text>
 
         <text class="d-num" x="60" y="216">32 bursts × 128 B = 4,096 B of DRAM traffic to deliver 32 × 4 B = 128 B — 97% discarded</text>
-        <text class="d-lbl-sm" x="60" y="238" fill="var(--coral)">the G80's global-memory ceiling is 86.4 GB/s (Ch. 5) — every discarded byte is bandwidth no warp ever gets back</text>
+        <text class="d-lbl-sm" x="60" y="238" fill="var(--coral)">the G80&rsquo;s global-memory ceiling is 86.4 GB/s (Ch. 5) — every discarded byte is bandwidth no warp ever gets back</text>
       </svg>
-      <figcaption>Fig. 4 — What the column walk actually buys. Each of the 32 transactions senses and delivers a full 128&nbsp;B burst so one lane can keep its 4&nbsp;B — <strong>97% of the traffic is discarded</strong>. Against the G80's 86.4&nbsp;GB/s global-memory ceiling, the stride-512 pattern spends the budget 32× faster than the data justifies. Coalescing isn't an optimization; it's the difference between spending the bandwidth and burning it.</figcaption>
+      <figcaption>Fig. 4 — What the column walk actually buys. Each of the 32
+      transactions senses and delivers a full 128&nbsp;B burst so one lane can keep
+      its 4&nbsp;B — <strong>97% of the traffic is discarded</strong>. Against the
+      G80&rsquo;s 86.4&nbsp;GB/s global-memory ceiling, the stride-512 pattern spends
+      the budget 32× faster than the data justifies. Coalescing isn&rsquo;t an
+      optimization; it&rsquo;s the difference between spending the bandwidth and
+      burning it.</figcaption>
     </figure>
 
     <p>Same warp, same instruction, same 32 numbers requested — 32× the DRAM
@@ -224,16 +361,30 @@ DRAM transactions per instruction: 1          ~124 B of each burst wasted
     <div class="pair">
       <div class="trap">
         <span class="pair-tag">Trap</span>
-        <p>Letting <code>threadIdx.x</code> be the <strong>row</strong> index because
-        "rows feel horizontal". On row-major data that walks the warp down a
-        column — 32 bursts, every iteration, forever. AoS layouts (arrays of
-        structs) do this to you silently too.</p>
+        <p>The lane-varying term multiplies <code>Width</code>. Thread
+        <code>tid</code> sweeps along a <strong>row</strong> — the warp&rsquo;s 32
+        addresses sit <code>Width</code> floats apart at every single iteration
+        (the book&rsquo;s Fig.&nbsp;6.6A):</p>
+<pre><code><span class="tk-kw">for</span> (<span class="tk-kw">int</span> i = <span class="tk-num">0</span>; i &lt; W; i++)
+  s += M[tid*W + i];  <span class="tk-cm">// tid × W → stride W</span>
+                      <span class="tk-cm">// 32 tx, every iteration</span></code></pre>
+        <p>AoS layouts (<code>struct P {x,y,z;}</code>) do this to you silently:
+        consecutive threads 12&nbsp;B apart, the unused fields dragged home in every
+        burst.</p>
       </div>
       <div class="fix">
         <span class="pair-tag">Fix</span>
-        <p>Map <code>threadIdx.x</code> to the <strong>column</strong> — the dimension
-        that changes fastest in memory. If the math needs the other order, stage
-        through shared memory: one coalesced pass in, any order out.</p>
+        <p>Put <code>threadIdx.x</code> on the <strong>+1 side</strong> — make the
+        lane-varying term the one that adds one word (the book&rsquo;s
+        Fig.&nbsp;6.6B):</p>
+<pre><code><span class="tk-kw">for</span> (<span class="tk-kw">int</span> r = <span class="tk-num">0</span>; r &lt; H; r++)
+  s += M[r*W + tid];  <span class="tk-cm">// + tid → consecutive</span>
+                      <span class="tk-cm">// 1 tx, every iteration</span></code></pre>
+        <p>Rule of thumb from the notes: <em>index global arrays so
+        <code>threadIdx.x</code> varies along the fastest-changing (row-major
+        column) dimension.</em> When the algorithm truly needs the other direction,
+        don&rsquo;t fight it — stage through shared memory (the escape hatch above):
+        coalesced in, any order out.</p>
       </div>
     </div>
   </div>
@@ -243,7 +394,7 @@ DRAM transactions per instruction: 1          ~124 B of each burst wasted
 <section class="sec-2">
   <div class="wrap">
     <p class="kicker">Checkpoint</p>
-    <h2>Can you read the ruler?</h2>
+    <h2>Can you read the bill?</h2>
 
     <div class="check">
       <p>A grid-stride loop assigns each thread a <em>linear</em> index
@@ -253,8 +404,23 @@ DRAM transactions per instruction: 1          ~124 B of each burst wasted
       <div class="check-ans">
         <p><strong>Coalesced.</strong> Adjacent threads get adjacent <code>i</code>,
         and the flat index IS the memory order. This is why grid-stride loops are
-        the default idiom for "process N elements" — the mapping to memory is
-        born coalesced, whatever N is.</p>
+        the default idiom for &ldquo;process N elements&rdquo; — the mapping to
+        memory is born coalesced, whatever N is.</p>
+      </div>
+    </div>
+
+    <div class="check">
+      <p>In Fig.&nbsp;1&rsquo;s <strong>2D tile read</strong>, the warp needed
+      <em>two</em> transactions, not one. Why — and why is that fine?</p>
+      <button class="check-btn btn-ghost" type="button">Reveal</button>
+      <div class="check-ans">
+        <p><strong>The warp loads two rows of the tile</strong>, and those rows sit
+        <code>Width</code> floats (512&nbsp;B here) apart in memory — nothing to
+        merge across the gap. Each half-warp&rsquo;s 16 consecutive, aligned words
+        coalesce into their own 64&nbsp;B transaction. It&rsquo;s fine because the
+        score is <em>discarded bytes</em>, not transaction count: 128&nbsp;B moved,
+        128&nbsp;B wanted, zero waste. Fewer transactions is a means; no discarded
+        bytes is the end.</p>
       </div>
     </div>
 
@@ -268,17 +434,6 @@ DRAM transactions per instruction: 1          ~124 B of each burst wasted
         32 lanes hit one burst. In AoS, consecutive threads are 12&nbsp;B apart and
         you drag home the unused <code>x</code> and <code>z</code> in every burst.
         (File this away — it returns in the atlas.)</p>
-      </div>
-    </div>
-
-    <div class="check">
-      <p>In Fig. 3, what breaks if you delete the
-      <code>__syncthreads()</code>?</p>
-      <button class="check-btn btn-ghost" type="button">Reveal</button>
-      <div class="check-ans">
-        <p>A race. Some threads would read shared cells before their neighbours
-        have written them. The sync is the barrier that turns "32 private writes"
-        into "one complete tile everyone can read in any order".</p>
       </div>
     </div>
   </div>
@@ -303,116 +458,577 @@ DRAM transactions per instruction: 1          ~124 B of each burst wasted
         data-prev="acts/06-fork.html|06 · Warp Divergence"
         data-next="acts/08-cliff.html|08 · Registers &amp; Occupancy"></script>
 <script>
-document.querySelectorAll('.check-btn').forEach(function(b){
-  b.addEventListener('click', function(){ b.closest('.check').classList.toggle('open'); });
+/* ---------- checkpoints (act-03 pattern: aria-controls + aria-expanded) ---------- */
+document.querySelectorAll('.check').forEach(function(card, i){
+  var b = card.querySelector('.check-btn'), a = card.querySelector('.check-ans');
+  if (!b || !a) { return; }
+  a.id = 'act07-check-' + i;
+  b.setAttribute('aria-controls', a.id);
+  function reveal(open){
+    card.classList.toggle('open', open);
+    b.setAttribute('aria-expanded', String(open));
+    a.setAttribute('aria-hidden', String(!open));
+  }
+  b.addEventListener('click', function(){ reveal(!card.classList.contains('open')); });
+  reveal(false);
 });
 
-/* ---- build the memory grid + lane chips (Width = 128 window) ---- */
+/* ---------- Fig. 1 (fig-counter): the transaction counter ----------
+   One warp, one load instruction, three access patterns over a Width=128
+   row-major matrix. Everything is drawn ABSOLUTELY from the global timeline
+   position g (0..8.9): lanes, request dots, slot states, transaction badges,
+   the bill and the waste bar are all pure functions of g, so seeking
+   backwards is free. Switching patterns rebuilds the street and recreates
+   the scrubber (destroy + create — the established act-06 idiom). */
 (function(){
   var NS = 'http://www.w3.org/2000/svg';
-  var X0 = 90, Y0 = 62, CW = 80, CH = 44, COLS = 8, ROWS = 5, WIDTH = 128;
+  var svg = document.getElementById('fig-counter');
+  var barEl = document.getElementById('ctr-bar');
+  var readout = document.getElementById('ctr-readout');
+  var buttons = document.querySelectorAll('#ctr-controls .ctr-pbtn');
+  if (!svg || !barEl || !readout || !window.GPUScrubber || !buttons.length) { return; }
 
-  function el(tag, attrs, parent, txt){
-    var n = document.createElementNS(NS, tag);
-    for (var k in attrs) n.setAttribute(k, attrs[k]);
-    if (txt != null) n.textContent = txt;
-    parent.appendChild(n);
+  /* ---- constants ---- */
+  var LANES = 32, W = 128, WORD = 4;          // matrix Width (floats), bytes/float
+  var LX0 = 30, LPITCH = 22, LW = 20, LH = 22, LY = 64;   // lane strip
+  var SX = 90, SPITCH = 17.5, SW = 17, SH = 16;           // slot grid
+  var RPITCH = 22, RH = 18, STY = 150;                    // street rows
+  var BARX = 90, BARW = 560, BARMAX = 4096;               // the money bar
+  var P1 = 1.2, P2 = 2.8, P3 = 7.3;                       // phase boundaries (g)
+
+  function el(name, attrs, parent, text){
+    var n = document.createElementNS(NS, name);
+    if (attrs) { for (var k in attrs) { n.setAttribute(k, attrs[k]); } }
+    if (text != null) { n.textContent = text; }
+    if (parent) { parent.appendChild(n); }
     return n;
   }
+  function fmt(n){ return n.toLocaleString('en-US'); }
+  function clamp(v, a, b){ return v < a ? a : v > b ? b : v; }
 
-  var grid = document.getElementById('rulerGrid');
-  for (var r = 0; r < ROWS; r++){
-    /* starting byte of this row — shows the +512 B-per-row stride */
-    el('text', { x: X0 - 8, y: Y0 + r*CH + 25, 'text-anchor': 'end', class: 'd-lbl-sm' },
-      grid, (r * WIDTH * 4).toLocaleString('en-US') + ' B');
-    for (var c = 0; c < COLS; c++){
-      var x = X0 + c*CW, y = Y0 + r*CH;
-      el('rect', { x:x, y:y, width:CW-4, height:CH-4, rx:3,
-        fill:'var(--paper-2)', stroke:'var(--line-2)', 'stroke-width':1 }, grid);
-      el('text', { x:x+(CW-4)/2, y:y+CH/2-1, 'text-anchor':'middle',
-        class:'d-num' }, grid, 'M[' + (r*WIDTH + c) + ']');
+  /* ---- the three patterns (Width=128, base byte 0) ----
+     row:    lane k reads M[2][k]     → byte 1024+4k … one aligned 128 B run
+     column: lane k reads M[k][2]     → byte 512k+8 … one word per segment
+     tile:   lanes 0–15 read M[0][0..15], lanes 16–31 read M[1][0..15]
+             (the book's Fig. 6.11 loading pattern, threadIdx.x along the row) */
+  function buildPatterns(){
+    var p = {}, k;
+    var rowTx = { seg: 2*W*WORD, fetch: 128, lanes: [], words: [] };
+    for (k = 0; k < 32; k++) { rowTx.lanes.push(k); rowTx.words.push(k); }
+    p.row = {
+      btn: 'Row read',
+      head: 'addr(k) = M[2·W + k]    →    byte 1,024 + 4k',
+      sub: '32 consecutive floats · run base 16-word aligned',
+      billLabel: 'the coalescer finds ONE 32-word run — one transaction',
+      short: '1 transaction, 128 B moved for 128 B wanted',
+      verdict: ['All 32 addresses consecutive, the run 16-word aligned → ONE 128 B transaction.',
+                'Every fetched byte served a lane — nothing discarded.'],
+      txs: [rowTx], ghosts: [2*W*WORD - 128, 2*W*WORD + 128],
+      rowTag: function(seg){ return seg === 2*W*WORD ? 'M[2][0…31]' : 'street — not fetched'; },
+      aria: 'Row read: 32 lanes read 32 consecutive floats of row 2 of a Width-128 row-major matrix. All 32 addresses fall inside one aligned 128-byte segment, so the coalescer issues ONE transaction: 128 bytes moved for 128 wanted, nothing discarded.'
+    };
+    var ctxs = [];
+    for (k = 0; k < 32; k++) { ctxs.push({ seg: k*W*WORD, fetch: 128, lanes: [k], words: [2] }); }
+    p.column = {
+      btn: 'Column stride',
+      head: 'addr(k) = M[k·W + 2]    →    byte 512k + 8',
+      sub: 'stride 512 B — every lane lands in its own segment',
+      billLabel: 'nothing to merge — DRAM bills 32 segments, one per lane',
+      short: '32 transactions, 4,096 B moved for 128 B wanted',
+      verdict: ['Nothing to merge: each lane pays a whole 128 B segment for its 4 B.',
+                '3,968 of 4,096 B fetched (96.9%) served no lane at all.'],
+      txs: ctxs, ghosts: [],
+      rowTag: function(seg){ return 'M[' + (seg/(W*WORD)) + '][2]'; },
+      aria: 'Column stride: 32 lanes each read one float of column 2, 512 bytes apart. Every lane lands in a different aligned 128-byte segment, so nothing coalesces: 32 transactions, 4,096 bytes moved for 128 wanted, 96.9 percent discarded.'
+    };
+    var t0 = { seg: 0, fetch: 64, lanes: [], words: [] };
+    var t1 = { seg: W*WORD, fetch: 64, lanes: [], words: [] };
+    for (k = 0; k < 16; k++) { t0.lanes.push(k); t0.words.push(k); }
+    for (k = 16; k < 32; k++) { t1.lanes.push(k); t1.words.push(k - 16); }
+    p.tile = {
+      btn: '2D tile read',
+      head: 'addr(k) = M[(k÷16)·W + k%16]    →    rows 0–1, cols 0–15',
+      sub: 'two 16-word runs — one per half-warp, each 16-word aligned',
+      billLabel: 'two aligned 16-word runs — two 64 B transactions, zero waste',
+      short: '2 transactions, 128 B moved for 128 B wanted',
+      verdict: ['Two transactions, not one — the tile rows sit 512 B apart and cannot merge.',
+                'But each 64 B run is fully used: zero discarded. Count waste, not transactions.'],
+      txs: [t0, t1], ghosts: [],
+      rowTag: function(seg){ return 'M[' + (seg/(W*WORD)) + '][0…15]'; },
+      gapNote: '↕ 448 B of street between rows 0 and 1 — never touched',
+      aria: '2D tile read: a 16-by-16 tile loads with threadIdx.x running along the row; this warp takes tile rows 0 and 1, sixteen consecutive words each. Each half-warp run coalesces into its own 64-byte transaction: 2 transactions, 128 bytes moved for 128 wanted, nothing discarded.'
+    };
+    return p;
+  }
+  var PATTERNS = buildPatterns();
+
+  /* ---- element handles ---- */
+  var laneG = document.getElementById('ctr-lanes');
+  var streetG = document.getElementById('ctr-street');
+  var dotsG = document.getElementById('ctr-dots');
+  var billG = document.getElementById('ctr-bill');
+  var ringsG = document.getElementById('ctr-rings');
+  var headTx = document.getElementById('ctr-head');
+  var subTx = document.getElementById('ctr-sub');
+
+  /* ---- the lane strip (static geometry) ---- */
+  var laneEls = [];
+  for (var li = 0; li < LANES; li++) {
+    (function(k){
+      var g = el('g', {}, laneG);
+      var r = el('rect', { x: LX0 + k*LPITCH, y: LY, width: LW, height: LH, rx: 5,
+        tabindex: 0, role: 'img', 'data-lane': k, 'aria-label':
+          'lane ' + k + ' of the warp — hover or focus for its address in the current pattern' }, g);
+      r.setAttribute('class', 'ctr-lane');
+      el('text', { x: LX0 + k*LPITCH + LW/2, y: LY + 14.5, 'text-anchor': 'middle' },
+        g, String(k)).setAttribute('class', 'ctr-lane-lbl');
+      laneEls.push({ r: r, k: k, on: null });
+    })(li);
+  }
+
+  /* ---- hover rings ---- */
+  var ringLane = el('rect', { rx: 7, fill: 'none', stroke: 'var(--pink)',
+    'stroke-width': 2.5, opacity: 0 }, ringsG);
+  var ringSlot = el('rect', { rx: 4, fill: 'none', stroke: 'var(--pink)',
+    'stroke-width': 2.5, opacity: 0 }, ringsG);
+  function clearRings(){
+    ringLane.setAttribute('opacity', 0);
+    ringSlot.setAttribute('opacity', 0);
+  }
+
+  /* ---- slot state painters (presentation attrs sit under CSS class rules,
+         so d-stall's hatch fill wins whenever that class is present) ---- */
+  function slotPending(r){
+    r.setAttribute('fill', 'var(--paper-2)'); r.setAttribute('fill-opacity', '1');
+    r.setAttribute('stroke', 'var(--teal)'); r.setAttribute('stroke-width', '1');
+    r.setAttribute('stroke-dasharray', '2 2');
+  }
+  function slotWanted(r){
+    r.setAttribute('fill', 'var(--teal)'); r.setAttribute('fill-opacity', '.72');
+    r.setAttribute('stroke', 'var(--teal)'); r.setAttribute('stroke-width', '1.5');
+    r.setAttribute('stroke-dasharray', 'none');
+  }
+  function slotWasteOn(r){ r.setAttribute('class', 'ctr-slot d-stall'); }
+  function slotWasteOff(r){
+    /* the class must be reset too — d-stall's CSS hatch would otherwise
+       survive a backward scrub (attrs alone cannot override a class rule) */
+    r.setAttribute('class', 'ctr-slot');
+    r.setAttribute('fill', 'var(--paper-2)'); r.setAttribute('fill-opacity', '1');
+    r.setAttribute('stroke', 'var(--line-2)'); r.setAttribute('stroke-width', '.75');
+    r.setAttribute('stroke-dasharray', 'none');
+  }
+  function slotUntouched(r){
+    r.setAttribute('fill', 'var(--paper-2)');
+    r.setAttribute('stroke', 'var(--line-2)'); r.setAttribute('stroke-width', '.75');
+  }
+
+  /* ---- the bill (built once, repositioned per pattern) ---- */
+  var bill = {};
+  bill.title = el('text', { class: 'd-lbl', x: 60 }, billG, 'the bill — what DRAM actually moved');
+  bill.nums  = el('text', { class: 'ctr-nums', x: 60 }, billG, '');
+  bill.track = el('rect', { x: BARX, width: BARW, height: 16, rx: 3,
+    fill: 'var(--paper-3)', stroke: 'var(--line-2)', 'stroke-width': 1 }, billG);
+  bill.moved = el('rect', { x: BARX, width: 0, height: 16, rx: 3, class: 'd-stall' }, billG);
+  bill.wanted = el('rect', { x: BARX, width: 0, height: 16, rx: 2,
+    fill: 'var(--teal)', 'fill-opacity': '.72', stroke: 'var(--teal)', 'stroke-width': 1 }, billG);
+  bill.tick = el('line', { stroke: 'var(--ink-2)', 'stroke-width': 1, 'stroke-dasharray': '2 2' }, billG);
+  bill.l0 = el('text', { class: 'd-num' }, billG, '0 B');
+  bill.l128 = el('text', { class: 'd-num' }, billG, '128 B wanted');
+  bill.lmax = el('text', { class: 'd-num', 'text-anchor': 'end' }, billG,
+    '4,096 B — the column stride\u2019s bill (scale)');
+  bill.vr = el('rect', { x: 60, width: 660, height: 42, rx: 8, class: 'd-note' }, billG);
+  bill.vt1 = el('text', { x: 72, class: 'ctr-verdict' }, billG, '');
+  bill.vt2 = el('text', { x: 72, class: 'ctr-verdict' }, billG, '');
+  var TICKX = BARX + (128 / BARMAX) * BARW;   // where "128 B wanted" sits on the bar
+
+  /* ---- street state ---- */
+  var street = { rows: [], laneTarget: [], txCount: 0, moved: 0,
+                 wanted: LANES * WORD, disc: 0, h: 0 };
+
+  function buildStreet(pat){
+    streetG.textContent = '';
+    dotsG.textContent = '';
+    street.rows = []; street.laneTarget = [];
+    street.txCount = pat.txs.length; street.moved = 0;
+    pat.txs.forEach(function(tx){ street.moved += tx.fetch; });
+    street.disc = street.moved - street.wanted;
+
+    /* layout list: ghosts + transactions in address order, gap chips where
+       the pattern skips street between adjacent drawn transactions */
+    var rows = [];
+    pat.ghosts.forEach(function(seg){ rows.push({ seg: seg, ghost: true }); });
+    pat.txs.forEach(function(tx, j){ rows.push({ seg: tx.seg, ghost: false, tx: tx, j: j }); });
+    rows.sort(function(a, b){ return a.seg - b.seg; });
+
+    var layout = [], prevEnd = null;
+    rows.forEach(function(row){
+      if (prevEnd != null && !row.ghost && pat.gapNote && row.seg - prevEnd > 0) {
+        layout.push({ gap: true });
+      }
+      layout.push({ row: row });
+      prevEnd = row.ghost ? row.seg + 128 : row.seg + row.tx.fetch;
+    });
+
+    var y = STY;
+    layout.forEach(function(entry){
+      if (entry.gap) {
+        el('line', { x1: SX, x2: SX + 32*SPITCH - 2, y1: y + 8, y2: y + 8,
+          stroke: 'var(--line-2)', 'stroke-width': 1, 'stroke-dasharray': '4 4' }, streetG);
+        el('text', { x: SX + 8, y: y + 4, class: 'ctr-tag' }, streetG, pat.gapNote);
+        y += 18;
+        return;
+      }
+      var row = entry.row;
+      row.y = y; row.slotEls = [];
+      el('text', { x: SX - 8, y: y + 8, 'text-anchor': 'end', class: 'd-num' },
+        streetG, '@ ' + fmt(row.seg) + ' B');
+      el('text', { x: SX - 8, y: y + RH, 'text-anchor': 'end', class: 'ctr-tag' },
+        streetG, pat.rowTag(row.seg));
+      /* the segment outline (the transaction's footprint) */
+      row.outline = el('rect', { x: SX - 3, y: y, width: 32*SPITCH + 1, height: RH,
+        rx: 4, fill: 'none', stroke: 'var(--line-2)', 'stroke-width': 1,
+        'stroke-dasharray': '3 3' }, streetG);
+      var fetched = row.ghost ? 0 : row.tx.fetch / WORD;
+      for (var c = 0; c < 32; c++) {
+        var kind = 'untouched';
+        if (!row.ghost) {
+          var wi = row.tx.words.indexOf(c);
+          if (wi >= 0) { kind = 'wanted'; }
+          else if (c < fetched) { kind = 'waste'; }
+        }
+        var r = el('rect', { x: SX + c*SPITCH, y: y + 1, width: SW, height: SH,
+          rx: 2.5, 'data-row': street.rows.length, 'data-col': c, tabindex: 0,
+          role: 'img' }, streetG);
+        r.setAttribute('class', 'ctr-slot');
+        var wordIdx = row.seg / WORD + c;
+        if (kind === 'wanted') {
+          var lane = row.tx.lanes[row.tx.words.indexOf(c)];
+          r.setAttribute('data-lane', lane);
+          r.setAttribute('aria-label', 'word ' + wordIdx + ' at byte ' + fmt(row.seg + c*WORD) +
+            ' — the 4 bytes lane ' + lane + ' asked for');
+          slotPending(r);
+        } else if (kind === 'waste') {
+          r.setAttribute('aria-label', 'word ' + wordIdx + ' at byte ' + fmt(row.seg + c*WORD) +
+            ' — fetched with the transaction, discarded');
+          slotWasteOff(r);
+        } else {
+          r.setAttribute('aria-label', 'word ' + wordIdx + ' at byte ' + fmt(row.seg + c*WORD) +
+            ' — never fetched');
+          slotUntouched(r);
+          if (row.ghost) { r.setAttribute('opacity', '0.45'); }
+        }
+        row.slotEls.push({ r: r, kind: kind, c: c, d: null, w: null });
+      }
+      if (!row.ghost) {
+        row.badge = el('text', { x: SX + 32*SPITCH + 8, y: y + 13,
+          class: 'ctr-badge', opacity: 0 }, streetG, '');
+      }
+      street.rows.push(row);
+      y += RPITCH;
+    });
+    street.h = y - STY;
+
+    /* lane → target slot map + one request dot per lane */
+    pat.txs.forEach(function(tx, j){
+      var row = null;
+      street.rows.forEach(function(rw){ if (!rw.ghost && rw.j === j) { row = rw; } });
+      tx.lanes.forEach(function(lane, li){
+        var col = tx.words[li];
+        street.laneTarget[lane] = { ri: street.rows.indexOf(row), col: col,
+          cx: SX + col*SPITCH + SW/2, cy: row.y + 1 + SH/2 };
+      });
+    });
+    for (var d = 0; d < LANES; d++) {
+      el('circle', { r: 3, fill: 'var(--blue)', opacity: 0 }, dotsG);
+    }
+    bindSlots();
+  }
+
+  /* ---- live state ---- */
+  var cur = 'row', ctrl = null, pinned = null;
+  var lastNums = '', domRo = '', liveRo = '', hoverActive = false;
+
+  function draw(g){
+    var pat = PATTERNS[cur];
+    var k, i;
+
+    /* lanes light left→right through phase 1 */
+    for (k = 0; k < LANES; k++) {
+      var on = g >= 0.12 + (k * (P1 - 0.35)) / 31;
+      var L = laneEls[k];
+      if (L.on !== on) {
+        L.on = on;
+        L.r.setAttribute('fill', on ? 'var(--blue-soft)' : 'var(--paper-3)');
+        L.r.setAttribute('stroke', on ? 'var(--blue)' : 'var(--line-2)');
+      }
+    }
+
+    /* request dots + wanted slots (phase 2: P1→P2) */
+    var span = P2 - P1, arrivedCount = 0;
+    for (k = 0; k < LANES; k++) {
+      var dep = P1 + (k / LANES) * 0.55 * span, dur = 0.45 * span;
+      var u = (g - dep) / dur;
+      var dot = dotsG.children[k];
+      var tgt = street.laneTarget[k];
+      var arrived = g >= dep + dur;
+      if (arrived) { arrivedCount++; }
+      if (u > 0 && u < 1) {
+        var e = u < .5 ? 2*u*u : 1 - Math.pow(-2*u + 2, 2) / 2;
+        var fx = LX0 + k*LPITCH + LW/2, fy = LY + LH/2;
+        dot.setAttribute('cx', fx + (tgt.cx - fx) * e);
+        dot.setAttribute('cy', fy + (tgt.cy - fy) * e);
+        dot.setAttribute('opacity', u < .15 ? (u / .15).toFixed(2) : 1);
+      } else {
+        dot.setAttribute('opacity', 0);
+      }
+      var sl = street.rows[tgt.ri].slotEls[tgt.col];
+      var want = arrived ? 1 : 0;
+      if (sl.d !== want) { sl.d = want; want ? slotWanted(sl.r) : slotPending(sl.r); }
+    }
+
+    /* billing (phase 3: P2→P3): transactions complete one at a time */
+    var n = street.txCount;
+    var b = clamp((g - P2) / (P3 - P2), 0, 1);
+    var done = Math.min(n, Math.floor(b * n + 1e-9));
+    var active = (b > 0 && b < 1 && done < n) ? done : -1;
+    var s = active >= 0 ? (b * n - done) : 0;
+    var movedSoFar = 0;
+    for (i = 0; i < done; i++) { movedSoFar += pat.txs[i].fetch; }
+    street.rows.forEach(function(row){
+      if (row.ghost) { return; }
+      var billed = row.j < done, billing = row.j === active;
+      row.outline.setAttribute('stroke', (billed || billing) ? 'var(--coral)' : 'var(--line-2)');
+      row.outline.setAttribute('stroke-width', billing ? 2.5 : 1);
+      row.outline.setAttribute('stroke-dasharray', (billed || billing) ? 'none' : '3 3');
+      var fetched = row.tx.fetch / WORD;
+      row.slotEls.forEach(function(sl){
+        if (sl.kind !== 'waste') { return; }
+        var won = billed || (billing && sl.c < s * fetched) ? 1 : 0;
+        if (sl.w !== won) {
+          sl.w = won;
+          won ? slotWasteOn(sl.r) : slotWasteOff(sl.r);
+          if (won) { sl.r.setAttribute('class', 'ctr-slot d-stall'); }
+        }
+      });
+      if (billed) {
+        row.badge.setAttribute('opacity', 1);
+        row.badge.textContent = 'tx ' + (row.j + 1) + ' · ' + row.tx.fetch + ' B';
+      } else {
+        row.badge.setAttribute('opacity', 0);
+      }
+    });
+
+    /* the bill */
+    var wantedSoFar = arrivedCount * WORD;
+    bill.moved.setAttribute('width', (movedSoFar / BARMAX * BARW).toFixed(2));
+    bill.wanted.setAttribute('width', (wantedSoFar / BARMAX * BARW).toFixed(2));
+    var numsTxt;
+    if (g < P3) {
+      numsTxt = 'transactions ' + done + ' / ' + n + ' · moved ' + fmt(movedSoFar) +
+                ' B · wanted ' + fmt(wantedSoFar) + ' B';
+    } else if (street.disc > 0) {
+      numsTxt = 'transactions ' + n + ' · moved ' + fmt(street.moved) + ' B · wanted ' +
+                fmt(street.wanted) + ' B · discarded ' + fmt(street.disc) + ' B — ' +
+                (street.disc / street.moved * 100).toFixed(1) + '% thrown away';
+    } else {
+      numsTxt = 'transactions ' + n + ' · moved ' + fmt(street.moved) + ' B · wanted ' +
+                fmt(street.wanted) + ' B · discarded 0 B — every fetched byte served a lane';
+    }
+    if (numsTxt !== lastNums) { lastNums = numsTxt; bill.nums.textContent = numsTxt; }
+    var vOn = g >= P3 + 0.25 ? 1 : 0;
+    bill.vr.setAttribute('opacity', vOn);
+    bill.vt1.setAttribute('opacity', vOn);
+    bill.vt2.setAttribute('opacity', vOn);
+
+    /* screen-reader mirror (deduped; hover/pin overrides it). liveRo always
+       tracks the timeline's own text, so un-pinning restores it immediately —
+       even when autoplay is paused and no further frame is coming. */
+    var ro;
+    if (g < P1) { ro = pat.btn + ' — the warp issues one load instruction.'; }
+    else if (g < P2) { ro = pat.btn + ' — 32 addresses, one per lane, fly to memory.'; }
+    else if (g < P3) { ro = pat.btn + ' — billing: ' + done + ' of ' + n +
+      (n === 1 ? ' transaction, ' : ' transactions, ') + fmt(movedSoFar) + ' B moved.'; }
+    else { ro = pat.btn + ' — ' + (n === 1 ? '1 transaction' : n + ' transactions') + ' · ' + fmt(street.moved) +
+      ' B moved · ' + fmt(street.wanted) + ' B wanted' +
+      (street.disc ? ' · ' + (street.disc / street.moved * 100).toFixed(1) + '% discarded.' :
+                     ' · nothing discarded.'); }
+    liveRo = ro;
+    if (!pinned && !hoverActive && ro !== domRo) { domRo = ro; readout.textContent = ro; }
+  }
+
+  /* ---- scrubber wiring: 4 phases on one global 0..8.9 timeline ---- */
+  var DURS = [1.2, 1.6, 4.5, 1.6];
+  var BOUNDS = [0];
+  DURS.forEach(function(d){ BOUNDS.push(BOUNDS[BOUNDS.length - 1] + d); });
+  function stepsFor(pat){
+    return [
+      { label: 'the warp issues ONE load instruction — 32 lanes, in lockstep', dur: DURS[0],
+        at: function(t){ draw(BOUNDS[0] + t * DURS[0]); } },
+      { label: 'each lane names its address — 32 requests fly to the street', dur: DURS[1],
+        at: function(t){ draw(BOUNDS[1] + t * DURS[1]); } },
+      { label: pat.billLabel, dur: DURS[2],
+        at: function(t){ draw(BOUNDS[2] + t * DURS[2]); } },
+      { label: 'the bill — ' + pat.short, dur: DURS[3],
+        at: function(t){ draw(BOUNDS[3] + t * DURS[3]); } }
+    ];
+  }
+
+  function setPattern(key){
+    cur = key;
+    var pat = PATTERNS[key];
+    buildStreet(pat);
+    headTx.textContent = pat.head;
+    subTx.textContent = pat.sub;
+    bill.vt1.textContent = pat.verdict[0];
+    bill.vt2.textContent = pat.verdict[1];
+
+    var billY = STY + street.h + 24;
+    bill.title.setAttribute('y', billY);
+    bill.nums.setAttribute('y', billY + 22);
+    bill.track.setAttribute('y', billY + 34);
+    bill.moved.setAttribute('y', billY + 34);
+    bill.wanted.setAttribute('y', billY + 34);
+    bill.tick.setAttribute('x1', TICKX); bill.tick.setAttribute('x2', TICKX);
+    bill.tick.setAttribute('y1', billY + 31); bill.tick.setAttribute('y2', billY + 55);
+    bill.l0.setAttribute('x', BARX); bill.l0.setAttribute('y', billY + 68);
+    bill.l128.setAttribute('x', TICKX + 5); bill.l128.setAttribute('y', billY + 68);
+    bill.lmax.setAttribute('x', BARX + BARW); bill.lmax.setAttribute('y', billY + 68);
+    bill.vr.setAttribute('y', billY + 80);
+    bill.vt1.setAttribute('y', billY + 97);
+    bill.vt2.setAttribute('y', billY + 113);
+    svg.setAttribute('viewBox', '0 0 780 ' + (billY + 134));
+    svg.setAttribute('aria-label', pat.aria);
+
+    Array.prototype.forEach.call(buttons, function(b){
+      var on = b.getAttribute('data-pattern') === key;
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.style.background = on ? 'var(--ink)' : 'transparent';
+      b.style.color = on ? 'var(--paper)' : 'var(--ink)';
+      b.style.borderColor = on ? 'var(--ink)' : 'var(--line-2)';
+    });
+
+    lastNums = ''; domRo = ''; liveRo = ''; hoverActive = false;
+    pinned = null; clearRings();
+    if (ctrl) { ctrl.destroy(); }
+    ctrl = GPUScrubber.create(barEl, stepsFor(pat),
+      { loop: true, autoplay: true, label: 'Transaction counter playback' });
+    draw(0);
+  }
+
+  /* ---- hover / focus / keyboard readouts ---- */
+  function ringLaneAt(k){
+    ringLane.setAttribute('x', LX0 + k*LPITCH - 2.5);
+    ringLane.setAttribute('y', LY - 2.5);
+    ringLane.setAttribute('width', LW + 5); ringLane.setAttribute('height', LH + 5);
+    ringLane.setAttribute('opacity', 1);
+  }
+  function ringSlotAt(ri, c){
+    ringSlot.setAttribute('x', SX + c*SPITCH - 2.5);
+    ringSlot.setAttribute('y', street.rows[ri].y - 1.5);
+    ringSlot.setAttribute('width', SW + 5); ringSlot.setAttribute('height', SH + 5);
+    ringSlot.setAttribute('opacity', 1);
+  }
+  function showLane(k){
+    var tgt = street.laneTarget[k];
+    var row = street.rows[tgt.ri];
+    ringLaneAt(k); ringSlotAt(tgt.ri, tgt.col);
+    hoverActive = true; /* hover text owns the readout until reset */
+    readout.textContent = 'lane ' + k + ' → byte ' + fmt(row.seg + tgt.col*WORD) +
+      ' (word ' + fmt(row.seg/WORD + tgt.col) + ') — segment @ ' + fmt(row.seg) +
+      ' B · served by transaction ' + (row.j + 1) + ' of ' + street.txCount;
+  }
+  function showSlot(ri, c){
+    var row = street.rows[ri], sl = row.slotEls[c];
+    ringSlotAt(ri, c);
+    hoverActive = true; /* hover text owns the readout until reset */
+    var byte = row.seg + c*WORD, word = row.seg/WORD + c;
+    if (row.ghost || sl.kind === 'untouched') {
+      readout.textContent = 'word ' + fmt(word) + ' @ byte ' + fmt(byte) + ' — never fetched';
+    } else if (sl.kind === 'waste') {
+      readout.textContent = 'word ' + fmt(word) + ' @ byte ' + fmt(byte) +
+        ' — fetched with transaction ' + (row.j + 1) + ' (' + row.tx.fetch + ' B), discarded';
+    } else {
+      var lane = Number(sl.r.getAttribute('data-lane'));
+      ringLaneAt(lane);
+      readout.textContent = 'word ' + fmt(word) + ' @ byte ' + fmt(byte) +
+        ' — the 4 B lane ' + lane + ' asked for';
     }
   }
-
-  function chip(px, py, parent){
-    var g = el('g', { opacity: 0 }, parent);
-    g.setAttribute('class', 'd-hover');
-    el('rect', { x:px+8, y:py+4, width:CW-20, height:CH-12, rx:6,
-      fill:'var(--teal-soft)', stroke:'var(--teal)', 'stroke-width':2 }, g);
-    return g;
+  function resetReadout(){
+    pinned = null; clearRings(); hoverActive = false;
+    if (liveRo) { domRo = liveRo; readout.textContent = liveRo; }
   }
 
-  var rowR = 2, colC = 2;
-  var gA = document.getElementById('rulerAChips');
-  var gB = document.getElementById('rulerBChips');
-  var aChips = [], bChips = [];
-  for (var c2 = 0; c2 < COLS; c2++) aChips.push(chip(X0 + c2*CW, Y0 + rowR*CH, gA));
-  for (var r2 = 0; r2 < ROWS; r2++) bChips.push(chip(X0 + colC*CW, Y0 + r2*CH, gB));
+  laneEls.forEach(function(L){
+    var k = L.k;
+    L.r.addEventListener('mouseenter', function(){ if (!pinned) { showLane(k); } });
+    L.r.addEventListener('focus', function(){ if (!pinned) { showLane(k); } });
+    L.r.addEventListener('mouseleave', function(){ if (!pinned) { resetReadout(); } });
+    L.r.addEventListener('blur', function(){ if (!pinned) { resetReadout(); } });
+    L.r.addEventListener('click', function(){ pinned ? resetReadout() : (pinned = { lane: k }, showLane(k)); });
+    L.r.addEventListener('keydown', function(e){
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault(); pinned ? resetReadout() : (pinned = { lane: k }, showLane(k));
+      } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        var nk = clamp(k + (e.key === 'ArrowRight' ? 1 : -1), 0, LANES - 1);
+        laneEls[nk].r.focus();
+      }
+    });
+  });
 
-  var burst = document.getElementById('rulerBurst');
-  var burstLbl = document.getElementById('rulerBurstLbl');
-  var cntA = document.getElementById('rulerCountA');
-  var cntB = document.getElementById('rulerCountB');
-  var gAE = document.getElementById('rulerA');
-  var gBE = document.getElementById('rulerB');
-  var gB2Lbl = document.getElementById('rulerBLbl');
-  gB2Lbl.textContent = 'stride 512 B — every lane drags home a full 128 B burst for its 4 B';
-
-  var rowSpan = COLS*CW, burstFull = rowSpan - 4;
-  var fetchG = document.getElementById('rulerBFetch');
-  var fetches = [];
-  for (var f = 0; f < ROWS; f++){
-    fetches.push(el('rect', { x:X0 + COLS*CW + 14, y:Y0 + f*CH + 6,
-      width:16, height:CH-16, rx:3, fill:'var(--coral-soft)',
-      stroke:'var(--coral)', 'stroke-width':1.5, opacity:0 }, fetchG));
+  function bindSlots(){
+    street.rows.forEach(function(row, ri){
+      row.slotEls.forEach(function(sl, c){
+        var r = sl.r;
+        r.addEventListener('mouseenter', function(){ if (!pinned) { showSlot(ri, c); } });
+        r.addEventListener('focus', function(){ if (!pinned) { showSlot(ri, c); } });
+        r.addEventListener('mouseleave', function(){ if (!pinned) { resetReadout(); } });
+        r.addEventListener('blur', function(){ if (!pinned) { resetReadout(); } });
+        r.addEventListener('click', function(){ pinned ? resetReadout() : (pinned = { ri: ri, c: c }, showSlot(ri, c)); });
+        r.addEventListener('keydown', function(e){
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault(); pinned ? resetReadout() : (pinned = { ri: ri, c: c }, showSlot(ri, c));
+          } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+            e.preventDefault();
+            var nc = clamp(c + (e.key === 'ArrowRight' ? 1 : -1), 0, 31);
+            street.rows[ri].slotEls[nc].r.focus();
+          } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            var nr = clamp(ri + (e.key === 'ArrowDown' ? 1 : -1), 0, street.rows.length - 1);
+            street.rows[nr].slotEls[c].r.focus();
+          }
+        });
+      });
+    });
   }
 
-  /* ---- scrubber: 2 steps, all drawing absolute from t01 ---- */
-  var steps = [
-    { label: 'Mode A · 32 lanes across row 2 → ONE 128 B burst', dur: 3,
-      at: function(t){
-        gAE.setAttribute('opacity', 1);
-        gBE.setAttribute('opacity', 0);
-        for (var i = 0; i < aChips.length; i++)
-          aChips[i].setAttribute('opacity', t*COLS > i ? 1 : 0);
-        var w = t * burstFull;
-        burst.setAttribute('width', w);
-        burstLbl.setAttribute('opacity', t > 0.55 ? 1 : 0);
-        burstLbl.textContent = 'ONE 128 B burst · 32 lanes × 4 B · bytes 1,024–1,151 (8 of 32 cells drawn)';
-        cntA.textContent = 'DRAM transactions: 1';
-        cntB.textContent = '';
-        for (var j = 0; j < fetches.length; j++) fetches[j].setAttribute('opacity', 0);
-      } },
-    { label: 'Mode B · 32 lanes down column 2 → 32 bursts, 512 B apart', dur: 3,
-      at: function(t){
-        gAE.setAttribute('opacity', 0);
-        gBE.setAttribute('opacity', 1);
-        burst.setAttribute('width', 0);
-        burstLbl.setAttribute('opacity', 0);
-        for (var i = 0; i < bChips.length; i++)
-          bChips[i].setAttribute('opacity', t*ROWS > i ? 1 : 0);
-        for (var j = 0; j < fetches.length; j++)
-          fetches[j].setAttribute('opacity', t*ROWS > j ? 1 : 0);
-        var n = Math.min(32, Math.ceil(t * 32));
-        cntB.textContent = 'DRAM transactions: ' + n + ' … of 32';
-        cntA.textContent = '';
-        gB2Lbl.setAttribute('opacity', t > 0.8 ? 1 : 0);
-      } }
-  ];
+  Array.prototype.forEach.call(buttons, function(b){
+    b.addEventListener('click', function(){ setPattern(b.getAttribute('data-pattern')); });
+  });
 
-  GPUScrubber.create(document.getElementById('rulerScrub'), steps, { loop:true, autoplay:true, label:'Burst ruler' });
-  GPUFlow.pulse('#stageSvg');
-  GPUFlow.bindCode(document.getElementById('stageSvg'), document.getElementById('stageCode'));
+  setPattern('row');
 })();
 
-/* ---- Fig. 4: the ×32 row of mini bursts, drawn to scale ---- */
+/* ---------- Fig. 2/3: staging flows + code binding ---------- */
+(function(){
+  var svg = document.getElementById('fig-stage');
+  var code = document.getElementById('fig-stage-code');
+  if (!svg || !code) { return; }
+  if (window.GPUFlow) {
+    GPUFlow.pulse(svg);
+    GPUFlow.bindCode(svg, code);
+  }
+})();
+
+/* ---------- Fig. 4: the ×32 row of mini bursts, drawn to scale ---------- */
 (function(){
   var NS = 'http://www.w3.org/2000/svg';
-  var g = document.getElementById('burstRow');
-  if (!g) return;
+  var g = document.getElementById('fig-waste-row');
+  if (!g) { return; }
   var X = 160, Y = 166, W = 48, H = 18, N = 8, STEP = 60;
-  for (var i = 0; i < N; i++){
-    var x = X + i*STEP;
+  for (var i = 0; i < N; i++) {
+    var x = X + i * STEP;
     var waste = document.createElementNS(NS, 'rect');
     waste.setAttribute('x', x); waste.setAttribute('y', Y);
     waste.setAttribute('width', W); waste.setAttribute('height', H);
@@ -420,7 +1036,7 @@ document.querySelectorAll('.check-btn').forEach(function(b){
     g.appendChild(waste);
     var want = document.createElementNS(NS, 'rect');
     want.setAttribute('x', x); want.setAttribute('y', Y);
-    want.setAttribute('width', W/32); want.setAttribute('height', H);
+    want.setAttribute('width', W / 32); want.setAttribute('height', H);
     want.setAttribute('fill', 'var(--teal)');
     g.appendChild(want);
   }
