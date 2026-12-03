@@ -4,22 +4,71 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <script>try{var t=localStorage.getItem('gpux2-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <title>09 · Floating-Point Precision — GPU Explorer</title>
-<meta name="description" content="IEEE 754: why (2.0 + 0.25) + 0.25 can round to 2.0 while 2.0 + (0.25 + 0.25) is exactly 2.5 — and why parallel sums are often MORE accurate.">
+<meta name="description" content="Click a real float32's bits, inspect its exact value and ULP neighbors, then watch four identical values produce different sequential, tree, and reversed sums.">
 <link rel="stylesheet" href="../assets/tokens.css">
 <link rel="stylesheet" href="../assets/base.css">
 <link rel="stylesheet" href="../assets/components.css">
 <style>
-  /* page-scoped: special bit-pattern cards (Fig 6) */
-  .bit-patterns {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
+  .instrument-bar { display:flex; align-items:end; gap:10px; flex-wrap:wrap; margin:0 0 14px; }
+  .instrument-bar label { display:grid; gap:5px; color:var(--ink-2); font-size:12px; }
+  .instrument-bar input {
+    box-sizing:border-box; min-height:38px; padding:8px 10px; border:1px solid var(--line-2);
+    border-radius:var(--radius-sm); background:var(--card); color:var(--ink);
+    font:12px var(--font-mono); font-variant-numeric:tabular-nums;
   }
-  @media (max-width: 700px) {
-    .bit-patterns { grid-template-columns: 1fr; }
+  .instrument-bar input:focus { outline:2px solid var(--blue); outline-offset:2px; }
+  #bit-value { width:min(310px, 72vw); }
+  .preset-row { display:flex; align-items:center; gap:7px; flex-wrap:wrap; margin:0 0 16px; }
+  .preset-row button { padding:6px 10px; font-size:12px; }
+  .svg-scroll { overflow-x:auto; overscroll-behavior-inline:contain; padding:2px; }
+  .svg-scroll .diag { max-height:none; }
+  .scroll-hint { display:none; margin:6px 0 10px; color:var(--ink-3); font-size:11px; }
+  #fig-bit-machine { min-width:790px; }
+  .bit-cell { cursor:pointer; }
+  .bit-cell:hover rect, .bit-cell:focus-visible rect { stroke:var(--pink); stroke-width:3; }
+  .bit-cell:focus { outline:none; }
+  .decode-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin:16px 0; }
+  .decode-grid div { padding:12px 14px; border:1px solid var(--line); border-radius:var(--radius-sm); background:var(--paper-2); }
+  .decode-grid dt { color:var(--ink-3); font-size:11px; text-transform:uppercase; letter-spacing:.06em; }
+  .decode-grid dd { margin:5px 0 0; color:var(--ink); font:12px/1.55 var(--font-mono); overflow-wrap:anywhere; }
+  .exact-value { font:12px/1.65 var(--font-mono); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+  .neighbor-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:14px; }
+  .neighbor {
+    min-width:0; padding:12px 14px; text-align:left; border:1px solid var(--line-2);
+    border-radius:var(--radius-sm); background:var(--paper-2); color:var(--ink); cursor:pointer;
   }
-  .bit-patterns figure.fig { margin: 0; padding: 18px 20px; }
-  .bit-patterns .ltag { display: inline-block; margin-bottom: 10px; }
+  .neighbor:hover:not(:disabled) { border-color:var(--pink); }
+  .neighbor:disabled { cursor:not-allowed; opacity:.55; }
+  .neighbor strong, .neighbor span { display:block; }
+  .neighbor span { margin-top:5px; font:11px/1.55 var(--font-mono); overflow-wrap:anywhere; }
+  .order-inputs { display:grid; grid-template-columns:repeat(4,minmax(150px,1fr)); gap:10px; flex:1 1 650px; min-width:0; }
+  .order-inputs label, .order-inputs input { min-width:0; width:100%; }
+  .figrow > * { min-width:0; }
+  #fig-order-plot { min-width:720px; }
+  .order-point { cursor:pointer; }
+  .order-point:hover circle, .order-point:focus-visible circle { stroke:var(--pink); stroke-width:4; }
+  .order-point:focus { outline:none; }
+  .table-scroll { overflow-x:auto; }
+  .order-table { width:100%; border-collapse:collapse; font-size:12px; margin-top:16px; }
+  .order-table caption { text-align:left; color:var(--ink-3); margin-bottom:8px; }
+  .order-table th, .order-table td { padding:10px 12px; border-bottom:1px solid var(--line); vertical-align:top; text-align:left; }
+  .order-table th { color:var(--ink-2); font-weight:600; }
+  .order-table td:not(:first-child) { font-family:var(--font-mono); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+  .order-table .rounded { color:var(--coral); }
+  .order-table .exact { color:var(--teal); }
+  .special-table { width:100%; border-collapse:collapse; margin:14px 0 22px; }
+  .special-table th, .special-table td { padding:12px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+  .special-table th { color:var(--ink-2); font:12px var(--font-mono); }
+  .special-table td { line-height:1.55; }
+  .status-line { min-height:1.5em; color:var(--ink-2); font-size:12px; }
+  .error-text { color:var(--coral) !important; }
+  @media (max-width:700px) {
+    .decode-grid { grid-template-columns:1fr 1fr; }
+    .order-inputs { grid-template-columns:repeat(2,minmax(0,1fr)); flex-basis:100%; }
+    .figrow { grid-template-columns:minmax(0,1fr); }
+    .scroll-hint { display:block; }
+    .neighbor-grid { grid-template-columns:1fr; }
+  }
 </style>
 </head>
 <body>
@@ -28,11 +77,11 @@
 <section class="sec-2">
   <div class="wrap">
     <p class="kicker">Act 09 · Floating-Point Precision · PMPP Ch. 7</p>
-    <h1>Floating-Point Precision: IEEE 754, ULPs, and sums that aren't associative</h1>
-    <p class="lede">Add it left to right and the small change vanishes:
-    (2.0 + 0.25) + 0.25 → 2.0. Pair the smalls first and it survives:
-    2.0 + (0.25 + 0.25) → 2.5. Same bits, same machine — only the
-    <em>order</em> differed.</p>
+    <h1>Four float32s. One exact sum. Three answers.</h1>
+    <p class="lede">Add 1, 2⁻²⁴, 2⁻²⁴, 2⁻²⁴ from left to right in float32 and every
+    half-ULP addition ties back to 1. Change only the parentheses and a small term survives:
+    the pairwise tree returns 1.00000011920928955078125. Reverse the list and it returns
+    1.0000002384185791015625.</p>
   </div>
 </section>
 
@@ -40,38 +89,187 @@
 <section>
   <div class="wrap">
     <p class="kicker">The Trade</p>
-    <h2>What the format gives, what it takes back</h2>
-    <p style="max-width: 62ch;">The trade here is old and unfixable: infinitely many reals have to
-    squeeze into <strong>finitely many bits</strong>, so every float is a rounding of the truth.
-    IEEE 754's answer is to pin each value down exactly once — sign bit, exponent in excess
-    (biased) form, and a mantissa held to 1.0₂ ≤ M &lt; 10.0₂ so 0.5 can only ever be 1.0₂×2⁻¹ and
-    nothing else — while the <strong>hidden leading 1</strong> quietly pays rent: n stored mantissa
-    bits buy n+1 effective ones (float 8+23 → 24; double 11+52 → 53).</p>
-    <p style="max-width: 62ch;">The bill arrives the first time you add: addition is
-    <strong>not associative</strong>, and the <strong>unit in the last place (ULP) gaps</strong>
-    between representables widen as magnitudes grow. We spend anyway, but carefully — tree
-    reductions pair small values together before they ever meet a giant, and we reach for
-    <code>__sinf</code> only when ≥2 ULP is a toll we've agreed to pay, <code>sinf</code> when it
-    isn't.</p>
+    <h2>Finite bits buy range by spending exactness</h2>
+    <p style="max-width:66ch">IEEE 754 makes a real number into a tiny place-value machine:
+    a sign chooses the direction, a biased exponent chooses a binade, and stored mantissa bits
+    choose a rung inside it. Normal floats keep their leading 1 implicit, so 23 stored mantissa
+    bits provide a 24-bit significand. That fixed budget buys an enormous range—but most real
+    numbers land between rungs and must be rounded.</p>
+    <p style="max-width:66ch"><strong>Precision</strong> is the format’s bit budget;
+    <strong>accuracy</strong> is the error introduced by operations. Addition aligns exponents
+    before adding significands, and low-order bits can fall beyond the last stored place. Exact
+    real addition is associative; a sequence of rounded additions is not. Parallel programming
+    therefore changes not only how quickly additions happen, but also which rounding errors can
+    occur.</p>
   </div>
 </section>
 
-<!-- ============ POKE: 5-BIT SCRUBBER ============ -->
+<!-- ============ LIVE BIT PLAYGROUND ============ -->
+<section class="sec-3">
+  <div class="wrap">
+    <p class="kicker">The Bit Bench · Live</p>
+    <h2>Thirty-two switches, one exact number</h2>
+    <p>Click a bit, or enter a value to round it to float32. Blue is the sign control, pink
+    annotates the biased exponent, and teal marks stored fraction places. The leading 1 is
+    shown separately because normal numbers do not spend a stored bit on it. Hover or focus a
+    switch to read its place value; Enter or Space toggles it.</p>
+
+    <figure id="fig-bit-lab" class="fig">
+      <form id="bit-value-form" class="instrument-bar">
+        <label for="bit-value">decimal value → nearest float32
+          <input id="bit-value" type="text" value="1" spellcheck="false" autocomplete="off">
+        </label>
+        <button class="btn" type="submit">Round to bits</button>
+      </form>
+      <div class="preset-row" role="group" aria-label="Float32 presets">
+        <span class="d-lbl-sm">Try:</span>
+        <button class="btn-ghost" type="button" data-bit-word="3f800000">1.0</button>
+        <button class="btn-ghost" type="button" data-bit-word="3f800001">next after 1</button>
+        <button class="btn-ghost" type="button" data-bit-word="3dcccccd">the float32 nearest 0.1</button>
+        <button class="btn-ghost" type="button" data-bit-word="00000001">smallest subnormal</button>
+        <button class="btn-ghost" type="button" data-bit-word="7fc00000">quiet NaN</button>
+      </div>
+
+      <div class="svg-scroll">
+        <svg id="fig-bit-machine" class="diag" viewBox="0 0 920 220" width="100%" role="group"
+             aria-label="Interactive float32 bit editor" aria-describedby="fig-bit-place">
+          <rect x="20" y="16" width="22" height="18" rx="4" fill="var(--blue-soft)"/>
+          <text class="d-lbl-sm" x="50" y="29">sign · bit 31</text>
+          <rect x="178" y="16" width="22" height="18" rx="4" fill="var(--pink-soft)"/>
+          <text class="d-lbl-sm" x="208" y="29">biased exponent · bits 30–23 · bias 127</text>
+          <rect x="535" y="16" width="22" height="18" rx="4" fill="var(--teal-soft)"/>
+          <text class="d-lbl-sm" x="565" y="29">stored fraction · bits 22–0</text>
+          <g id="fig-bit-cells"></g>
+          <rect id="fig-bit-hidden-box" class="d-note" x="20" y="160" width="122" height="38" rx="6"/>
+          <text id="fig-bit-hidden" class="d-num" x="81" y="184" text-anchor="middle">hidden 1</text>
+          <text id="fig-bit-sign-formula" class="d-num" x="164" y="183">(−1)^0</text>
+          <text class="d-num" x="254" y="183">×</text>
+          <text id="fig-bit-sig-formula" class="d-num" x="278" y="183">(1 + 0 / 2²³)</text>
+          <text class="d-num" x="500" y="183">×</text>
+          <text id="fig-bit-exp-formula" class="d-num" x="524" y="183">2^(127 − 127) = 1</text>
+          <text id="fig-bit-hex" class="d-lbl-sm" x="896" y="183" text-anchor="end">0x3f800000</text>
+        </svg>
+      </div>
+      <p class="scroll-hint">Wide instrument: scroll the 32-bit strip horizontally.</p>
+      <p id="fig-bit-place" class="status-line" role="status" aria-live="polite" aria-atomic="true">
+        The strip is ordered from bit 31 down to bit 0. Arrow keys move between switches.
+      </p>
+
+      <dl class="decode-grid">
+        <div><dt>Classification</dt><dd id="bit-kind">normal</dd></div>
+        <div><dt>Raw fields</dt><dd id="bit-fields">S=0 · E=127 · M=0</dd></div>
+        <div><dt>Unbiased exponent</dt><dd id="bit-exponent">127 − 127 = 0</dd></div>
+        <div><dt>Current spacing (ULP)</dt><dd id="bit-ulp">2⁻²³</dd></div>
+      </dl>
+      <p class="status-line" id="bit-equation">(−1)⁰ × (1 + 0/2²³) × 2⁰</p>
+      <p class="exact-value"><strong>Exact decoded value:</strong> <output id="bit-exact">1</output></p>
+
+      <div class="neighbor-grid" aria-label="Adjacent representable values">
+        <button id="bit-prev" class="neighbor" type="button">
+          <strong>← previous representable</strong><span id="bit-prev-value"></span>
+        </button>
+        <button id="bit-next" class="neighbor" type="button">
+          <strong>next representable →</strong><span id="bit-next-value"></span>
+        </button>
+      </div>
+      <figcaption>Fig. 1 — The actual binary32 encoding, not a decimal approximation. For normal
+      values, <code>(−1)^S × (1 + M/2²³) × 2^(E−127)</code>. With E=0 the hidden 1 disappears:
+      zero and subnormals use <code>(−1)^S × (M/2²³) × 2⁻¹²⁶</code>. The neighbor buttons move by
+      one representable, and every decimal readout is expanded exactly from the bits.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ============ LIVE ORDER LAB ============ -->
+<section>
+  <div class="wrap">
+    <p class="kicker">Order Is Part of the Answer · Live</p>
+    <h2>Same four inputs. Watch the sums split.</h2>
+    <p>Every input below is rounded to float32 before any addition. Each float32 operation uses
+    <code>Math.fround(a + b)</code>: JavaScript adds in binary64, then rounds the result to
+    binary32. The exact-real column is computed separately with integer arithmetic on the input
+    bits—not by pretending float64 is exact.</p>
+
+    <figure id="fig-order-lab" class="fig">
+      <form id="order-form" class="instrument-bar">
+        <div class="order-inputs">
+          <label for="order-a">a<input id="order-a" class="order-input" value="1" spellcheck="false"></label>
+          <label for="order-b">b<input id="order-b" class="order-input" value="5.9604644775390625e-8" spellcheck="false"></label>
+          <label for="order-c">c<input id="order-c" class="order-input" value="5.9604644775390625e-8" spellcheck="false"></label>
+          <label for="order-d">d<input id="order-d" class="order-input" value="5.9604644775390625e-8" spellcheck="false"></label>
+        </div>
+        <button class="btn" type="submit">Recompute orders</button>
+      </form>
+      <div class="preset-row" role="group" aria-label="Order of addition presets">
+        <span class="d-lbl-sm">Examples:</span>
+        <button id="order-preset-half" class="btn-ghost" type="button">three half-ULPs at 1</button>
+        <button id="order-preset-cancel" class="btn-ghost" type="button">cancellation · [1e20, −1e20, 3, 4]</button>
+        <button id="order-preset-sorted" class="btn-ghost" type="button">same inputs, sorted small-first</button>
+      </div>
+      <p id="order-status" class="status-line" role="status" aria-live="polite" aria-atomic="true"></p>
+
+      <div class="svg-scroll">
+        <svg id="fig-order-plot" class="diag" viewBox="0 0 920 300" width="100%" role="group"
+             aria-label="Three float32 summation orders plotted around their exact real sum"
+             aria-describedby="order-readout">
+          <text class="d-lbl" x="20" y="24">a live linear zoom around these results</text>
+          <text class="d-lbl-sm" x="20" y="42">pink = exact real sum · coral = rounded result differs · teal = exact match</text>
+          <g id="fig-order-axis"></g>
+          <g id="fig-order-points"></g>
+          <text id="fig-order-range" class="d-lbl-sm" x="20" y="288"></text>
+        </svg>
+      </div>
+      <p class="scroll-hint">Wide instrument: scroll the result plot horizontally.</p>
+      <p id="order-readout" class="status-line" role="status" aria-live="polite" aria-atomic="true">
+        Hover, click, or Tab to a result dot for its exact value, bits, and signed error.
+      </p>
+
+      <div class="table-scroll">
+        <table class="order-table">
+          <caption>Binary32 results and <strong>result − exact real sum</strong>. Every non-empty decimal in these columns is exact.</caption>
+          <thead><tr><th scope="col">Order</th><th scope="col">float32 result</th><th scope="col">bits</th><th scope="col">signed difference</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">sequential · (((a+b)+c)+d)</th><td id="order-seq-value"></td><td id="order-seq-bits"></td><td id="order-seq-diff"></td></tr>
+            <tr><th scope="row">pairwise tree · (a+b)+(c+d)</th><td id="order-tree-value"></td><td id="order-tree-bits"></td><td id="order-tree-diff"></td></tr>
+            <tr><th scope="row">reversed · (((d+c)+b)+a)</th><td id="order-rev-value"></td><td id="order-rev-bits"></td><td id="order-rev-diff"></td></tr>
+            <tr><th scope="row">Kahan, original order</th><td id="order-kahan-value"></td><td id="order-kahan-bits"></td><td id="order-kahan-diff"></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="exact-value"><strong>Exact real sum of the four float32 inputs:</strong> <output id="order-exact"></output></p>
+      <p class="exact-value"><strong>JavaScript float64, left to right (17 digits, also a rounded format):</strong> <output id="order-float64"></output></p>
+      <figcaption>Fig. 2 — Non-associativity in the browser’s real numeric semantics. The tree uses
+      adjacent pairs, just like a reduction’s first level; the reversed run changes only operand order.
+      Marker positions are a visual guide; the exact decimal table is the arithmetic authority.</figcaption>
+    </figure>
+
+    <aside class="margin-note">
+      <p><strong>A fixed tree does not randomly change its answer.</strong> For fixed inputs, operation
+      geometry, rounding mode, and hardware, the same reduction tree is reproducible. Run-to-run drift
+      needs an order that actually varies—for example atomic accumulation or dynamic work assignment.
+      A parallel tree can differ from a serial loop even when both are perfectly deterministic.</p>
+      <p style="margin-top:10px">PMPP’s example makes the tree more accurate, but that is not a law of
+      nature. Judge an order against an exact or higher-precision reference and an application’s error
+      tolerance, not against the serial result’s seniority.</p>
+    </aside>
+  </div>
+</section>
+
+<!-- ============ FIVE-BIT GROUND TRUTH ============ -->
 <section class="sec-2">
   <div class="wrap">
-    <p class="kicker">Poke It</p>
-    <h2>A 5-bit computer loses the bit in front of you</h2>
-    <p>Teaching model: <strong>1 sign bit · 2 exponent bits · 2 mantissa bits</strong>,
-    plus the hidden 1 — three mantissa positions the register can hold
-    (1&nbsp;.&nbsp;b&nbsp;b); anything needing a <em>fourth</em> falls off the edge.
-    Same numbers as the hook: 2.0 + 0.25 + 0.25.</p>
+    <p class="kicker">The Book’s Small Machine</p>
+    <h2>Preshifting makes the missing bit visible</h2>
+    <p>PMPP §7.5 shrinks the same phenomenon to <strong>1 sign bit · 2 exponent bits ·
+    2 stored mantissa bits</strong>. The hidden 1 leaves three significand positions
+    (1&nbsp;.&nbsp;b&nbsp;b). Sum <code>1 + 1 + 0.25 + 0.25</code>: a fourth position
+    is enough to change the answer.</p>
 
-    <figure class="fig">
-      <div id="bitScrub"></div>
-      <svg id="bitSvg" class="diag" viewBox="0 0 760 320" width="100%" role="img" aria-label="Five-bit model: sequential addition right-shifts the small value away; tree addition keeps it">
-        <!-- mantissa register -->
-        <text class="d-lbl" x="40" y="44">mantissa register (hidden 1 in gold, 2 stored bits in teal)</text>
-        <rect class="d-box"  x="40" y="58" width="52" height="40" rx="4"/>
+    <figure id="fig-five-bit" class="fig">
+      <div id="fig-five-bit-scrub"></div>
+      <svg id="fig-five-bit-svg" class="diag" viewBox="0 0 760 320" width="100%" role="img" aria-label="Five-bit model: sequential addition right-shifts each small value into a rounding tie; tree addition combines the small values exactly">
+        <text class="d-lbl" x="40" y="44">significand register (hidden 1 in pink, 2 stored bits in teal)</text>
+        <rect class="d-note" x="40" y="58" width="52" height="40" rx="4"/>
         <text class="d-num" x="66" y="84" text-anchor="middle">1</text>
         <rect class="d-reg" x="96" y="58" width="52" height="40" rx="4"/>
         <text class="d-num" id="bitM1" x="122" y="84" text-anchor="middle">0</text>
@@ -79,201 +277,139 @@
         <text class="d-num" id="bitM2" x="178" y="84" text-anchor="middle">0</text>
         <rect x="208" y="58" width="52" height="40" rx="4" fill="none" stroke="var(--coral)" stroke-width="1.5" stroke-dasharray="4 3"/>
         <text class="d-num" id="bitM3" x="234" y="84" text-anchor="middle" fill="var(--coral)"></text>
-        <text class="d-lbl-sm" x="208" y="118" fill="var(--coral)" id="bitCliff">↳ bit falls off here</text>
-
-        <!-- running narrative -->
+        <text class="d-lbl-sm" x="208" y="118" fill="var(--coral)" id="bitCliff">↳ another position the register cannot keep</text>
         <text class="d-lbl" id="bitLine1" x="40" y="168"></text>
         <text class="d-lbl" id="bitLine2" x="40" y="192"></text>
         <text class="d-lbl" id="bitLine3" x="40" y="216"></text>
         <text class="d-lbl" id="bitResult" x="40" y="256" font-weight="bold"></text>
-
-        <text class="d-lbl-sm" x="40" y="300">coral bits are exact arithmetic that the 5-bit register cannot keep</text>
+        <text class="d-lbl-sm" x="40" y="300">coral marks the exact low-order contribution that forces rounding</text>
       </svg>
-      <figcaption>Fig. 1 — Sequential addition aligns everything to the big exponent, so 0.25 right-shifts three positions to 0.001₂ × 2¹ and its one bit lands past the register's edge: the exact sum 2.25 is a dead-even tie between 2.0 and 2.5, and rounding resolves it to 2.0. Tree addition lets the small values meet each other first — 0.25 + 0.25 = 0.5 exactly, then 2.0 + 0.5 = 1.01₂ × 2¹ = 2.5 exactly. No rounding anywhere.</figcaption>
+      <figcaption>Fig. 3 — Sequential addition first makes 1+1=2.0, then rounds 2.0+0.25=2.25
+      back to 2.0 twice. The tree forms 0.25+0.25=0.5 exactly, then 2.0+0.5=2.5 exactly.
+      The order changed; the inputs and five-bit format did not. Playback renders every step
+      absolutely, so scrubbing backward never carries stale bits forward.</figcaption>
     </figure>
 
-    <figure class="fig">
-      <svg class="diag" viewBox="0 0 720 264" width="100%" role="img" aria-label="Number line around 2: representables at 1.75, 2.0, 2.5, 3.0, 3.5; the exact sum 2.25 sits exactly halfway between 2.0 and 2.5 and the tie rounds to even, back to 2.0">
-        <text class="d-lbl-sm" x="90" y="40" fill="var(--coral)">2.25 = 1.001₂ × 2¹ — the exact sum; not representable in 5 bits (needs a third stored bit)</text>
+    <figure id="fig-round-even" class="fig">
+      <svg class="diag" viewBox="0 0 720 264" width="100%" role="img" aria-label="Number line around 2 in the five-bit model: exact 2.25 lies halfway between representable 2.0 and 2.5; round-to-nearest-even chooses 2.0 because its stored last bit is zero">
+        <text class="d-lbl-sm" x="90" y="40" fill="var(--coral)">2.25 = 1.001₂ × 2¹ — exact, but it needs one more stored bit</text>
         <line x1="250" y1="48" x2="250" y2="114" stroke="var(--coral)" stroke-width="1" stroke-dasharray="3 3"/>
-
-        <text class="d-lbl-sm" x="214" y="60" text-anchor="middle" fill="var(--blue)">tie → round to even (mantissa 1.00, last bit 0)</text>
+        <text class="d-lbl-sm" x="230" y="65" text-anchor="end" fill="var(--blue)">exactly halfway → round to even</text>
         <path d="M250 76 Q214 62 182 74" fill="none" stroke="var(--blue)" stroke-width="1.5"/>
         <polygon points="174,74 188,68 188,80" fill="var(--blue)"/>
-
-        <!-- the line -->
         <line x1="80" y1="120" x2="660" y2="120" stroke="var(--ink-3)" stroke-width="1.5"/>
         <g fill="var(--teal)">
-          <circle cx="90"  cy="120" r="6"/><circle cx="170" cy="120" r="6"/>
+          <circle cx="90" cy="120" r="6"/><circle cx="170" cy="120" r="6"/>
           <circle cx="330" cy="120" r="6"/><circle cx="490" cy="120" r="6"/><circle cx="650" cy="120" r="6"/>
         </g>
         <circle cx="250" cy="120" r="7" fill="var(--coral)"/>
-
-        <text class="d-num" x="90"  y="144" text-anchor="middle">1.75</text>
+        <text class="d-num" x="90" y="144" text-anchor="middle">1.75</text>
         <text class="d-num" x="170" y="144" text-anchor="middle">2.0</text>
         <text class="d-num" x="250" y="144" text-anchor="middle" fill="var(--coral)">2.25</text>
         <text class="d-num" x="330" y="144" text-anchor="middle">2.5</text>
         <text class="d-num" x="490" y="144" text-anchor="middle">3.0</text>
         <text class="d-num" x="650" y="144" text-anchor="middle">3.5</text>
-        <text class="d-lbl-sm" x="90"  y="162" text-anchor="middle">1.11₂×2⁰</text>
-        <text class="d-lbl-sm" x="170" y="162" text-anchor="middle">1.00₂×2¹</text>
-        <text class="d-lbl-sm" x="330" y="162" text-anchor="middle">1.01₂×2¹</text>
+        <text class="d-lbl-sm" x="90" y="162" text-anchor="middle">1.11₂×2⁰</text>
+        <text class="d-lbl-sm" x="170" y="162" text-anchor="middle">1.00₂×2¹ · last bit 0</text>
+        <text class="d-lbl-sm" x="330" y="162" text-anchor="middle">1.01₂×2¹ · last bit 1</text>
         <text class="d-lbl-sm" x="490" y="162" text-anchor="middle">1.10₂×2¹</text>
         <text class="d-lbl-sm" x="650" y="162" text-anchor="middle">1.11₂×2¹</text>
-
-        <!-- half-ULP brackets -->
-        <line x1="170" y1="182" x2="250" y2="182" stroke="var(--ink-3)" stroke-width="1"/>
-        <line x1="170" y1="177" x2="170" y2="187" stroke="var(--ink-3)" stroke-width="1"/>
-        <line x1="250" y1="177" x2="250" y2="187" stroke="var(--ink-3)" stroke-width="1"/>
-        <line x1="250" y1="182" x2="330" y2="182" stroke="var(--ink-3)" stroke-width="1"/>
-        <line x1="330" y1="177" x2="330" y2="187" stroke="var(--ink-3)" stroke-width="1"/>
+        <line x1="170" y1="182" x2="250" y2="182" stroke="var(--ink-3)"/>
+        <line x1="170" y1="177" x2="170" y2="187" stroke="var(--ink-3)"/>
+        <line x1="250" y1="177" x2="250" y2="187" stroke="var(--ink-3)"/>
+        <line x1="250" y1="182" x2="330" y2="182" stroke="var(--ink-3)"/>
+        <line x1="330" y1="177" x2="330" y2="187" stroke="var(--ink-3)"/>
         <text class="d-lbl-sm" x="210" y="200" text-anchor="middle">½ ULP</text>
         <text class="d-lbl-sm" x="290" y="200" text-anchor="middle">½ ULP</text>
-        <text class="d-lbl-sm" x="250" y="218" text-anchor="middle">2.0 → 2.5 is one ULP at binade [2, 4)</text>
-
-        <text class="d-lbl-sm" x="80" y="240" fill="var(--pink)">the book's §7.4 works this same tie from the other side — its "closest representable" is 1.01₂ × 2¹ = 2.5, error 0.5 ULP.</text>
-        <text class="d-lbl-sm" x="80" y="256" fill="var(--pink)">Either direction, the damage is half the last place; the tree avoids rounding at all by never forming 2.25.</text>
+        <text class="d-lbl-sm" x="250" y="224" text-anchor="middle">[2, 4): representable spacing = 0.5 = one ULP</text>
+        <text class="d-lbl-sm" x="80" y="250" fill="var(--pink)">PMPP §7.4 names the upper neighbor 2.5; both neighbors are equally near.</text>
       </svg>
-      <figcaption>Fig. 2 — Why the sequential sum rounds at all. 2.0 + 0.25 = 2.25 exactly, but 2.25 needs a third stored mantissa bit — the format keeps two. It lands dead center between 2.0 and 2.5, a perfect tie; round-to-nearest-even picks 2.0 (mantissa 1.00, last bit even). The book shows both resolutions: §7.5's sequential sum has the small operand "simply disappear," while §7.4's addition example picks 2.5 as the closest representable and calls the error 0.5 ULP.</figcaption>
+      <figcaption>Fig. 4 — A tie is not “no nearest number”; it is two equally near numbers.
+      IEEE round-to-nearest-even chooses the significand whose last stored bit is 0, here 1.00₂×2¹=2.0.
+      PMPP §7.4 discusses the same ideal sum using 2.5 as its representable choice; §7.5’s sequential
+      reduction makes the small operands disappear. This page uses IEEE’s explicit tie rule.</figcaption>
     </figure>
   </div>
 </section>
 
-<!-- ============ FIGURE: FIELD STRIPS ============ -->
+<!-- ============ REPRESENTABLE LANDSCAPE ============ -->
 <section>
   <div class="wrap">
-    <p class="kicker">The Real Thing</p>
-    <h2>float and double, field by field</h2>
+    <p class="kicker">The Representable Landscape</p>
+    <h2>The distance between rungs is not constant</h2>
 
-    <figure class="fig">
-      <svg class="diag" viewBox="0 0 720 200" width="100%" role="img" aria-label="Field strips: float 1 sign, 8 exponent, 23 mantissa; double 1 sign, 11 exponent, 52 mantissa; hidden bit noted">
-        <text class="d-lbl" x="20" y="40">float — 32 bits</text>
-        <rect class="d-ctl" x="20"  y="52" width="28" height="34" rx="3"/>
-        <rect class="d-box" x="52"  y="52" width="150" height="34" rx="3"/>
-        <rect class="d-reg" x="206" y="52" width="430" height="34" rx="3"/>
-        <text class="d-num" x="34"  y="74" text-anchor="middle">S</text>
-        <text class="d-num" x="127" y="74" text-anchor="middle">E × 8 (biased)</text>
-        <text class="d-num" x="421" y="74" text-anchor="middle">M × 23 stored</text>
-        <text class="d-num" x="650" y="74" fill="var(--pink)">+ hidden 1 → 24 effective</text>
-
-        <text class="d-lbl" x="20" y="140">double — 64 bits</text>
-        <rect class="d-ctl" x="20"  y="152" width="28" height="34" rx="3"/>
-        <rect class="d-box" x="52"  y="152" width="206" height="34" rx="3"/>
-        <rect class="d-reg" x="262" y="152" width="374" height="34" rx="3"/>
-        <text class="d-num" x="34"  y="174" text-anchor="middle">S</text>
-        <text class="d-num" x="155" y="174" text-anchor="middle">E × 11 (biased)</text>
-        <text class="d-num" x="449" y="174" text-anchor="middle">M × 52 stored</text>
-        <text class="d-num" x="650" y="174" fill="var(--pink)">+ hidden 1 → 53</text>
-      </svg>
-      <figcaption>Fig. 3 — The hidden bit: the leading 1 of a normalized mantissa is never stored, so 23 stored bits behave like 24. Double carries 29 more effective bits (53 vs 24), which is why double's error is 2<sup>29</sup> ≈ 500M× smaller than float's.</figcaption>
-    </figure>
-
-    <figure class="fig" style="max-width: 560px; margin-inline: auto;">
-      <svg class="diag" viewBox="0 0 360 220" width="100%" role="img" aria-label="Number line: dots denser near zero, zero gap, denormals filling the gap evenly">
-        <line x1="20" y1="120" x2="340" y2="120" stroke="var(--ink-3)" stroke-width="1.5"/>
-        <!-- gap at zero -->
-        <rect x="168" y="106" width="24" height="28" fill="var(--coral-soft)" stroke="var(--coral)" stroke-width="1"/>
-        <text class="d-lbl-sm" x="180" y="152" text-anchor="middle" fill="var(--coral)">zero gap</text>
-        <!-- normalized: sparser away from 0 -->
-        <g fill="var(--teal)">
-          <circle cx="60" cy="120" r="2"/><circle cx="84" cy="120" r="2"/><circle cx="108" cy="120" r="2"/><circle cx="132" cy="120" r="2"/><circle cx="152" cy="120" r="2"/>
-          <circle cx="208" cy="120" r="2"/><circle cx="228" cy="120" r="2"/><circle cx="252" cy="120" r="2"/><circle cx="276" cy="120" r="2"/><circle cx="300" cy="120" r="2"/>
-        </g>
-        <!-- denormals: even spacing in the gap -->
-        <g fill="var(--gold)">
-          <circle cx="171" cy="120" r="2"/><circle cx="175" cy="120" r="2"/><circle cx="179" cy="120" r="2"/><circle cx="183" cy="120" r="2"/><circle cx="187" cy="120" r="2"/><circle cx="191" cy="120" r="2"/>
-        </g>
-        <text class="d-lbl-sm" x="60" y="96">exponent intervals (2ⁿ boundaries)</text>
-        <text class="d-lbl-sm" x="180" y="182" text-anchor="middle" fill="var(--gold)">denormals: E=0 → 0.xx₂, even spacing, no cliff at zero</text>
-        <text class="d-lbl-sm" x="60" y="40">same number of mantissa steps per interval —</text>
-        <text class="d-lbl-sm" x="60" y="56">so representables are dense near 0, sparse far away</text>
-      </svg>
-      <figcaption>Fig. 4 — The real line, float edition: dense near zero, ULP gaps growing with magnitude, and denormals filling the old abrupt-underflow cliff.</figcaption>
-    </figure>
-
-    <figure class="fig">
-      <svg class="diag" viewBox="0 0 720 264" width="100%" role="img" aria-label="Three binade rows: same count of representables in each, but dot spacing doubles from row to row as the ULP doubles">
-        <text class="d-lbl" x="20" y="30">the same count in every binade — but the binades keep doubling</text>
-
-        <g id="ulpRow1"></g>
-        <g id="ulpRow2"></g>
-        <g id="ulpRow3"></g>
-
+    <figure id="fig-binades" class="fig">
+      <svg class="diag" viewBox="0 0 720 264" width="100%" role="img" aria-label="Three independently magnified binade strips for float32: each contains 2^23 significand steps, while the ULP doubles from 2^-23 in [1,2), to 2^-22 in [2,4), to 2^-21 in [4,8)">
+        <text class="d-lbl" x="20" y="30">independent magnifications of three adjacent binades</text>
+        <text class="d-lbl-sm" x="20" y="48">sample dots show the grid idea; they are not one dot per float</text>
+        <g id="ulpRow1"></g><g id="ulpRow2"></g><g id="ulpRow3"></g>
         <text class="d-num" x="20" y="68">[1, 2)</text>
         <text class="d-num" x="20" y="128">[2, 4)</text>
         <text class="d-num" x="20" y="188">[4, 8)</text>
-
-        <text class="d-lbl-sm" x="690" y="68"  text-anchor="end">ULP = 2⁻²³</text>
-        <text class="d-lbl-sm" x="690" y="128" text-anchor="end">ULP = 2⁻²² — doubled</text>
-        <text class="d-lbl-sm" x="690" y="188" text-anchor="end">ULP = 2⁻²¹ — doubled again</text>
-
-        <text class="d-num" x="20" y="236">every binade holds the same number of representables — 2²³ for float — but each binade is twice as wide</text>
-        <text class="d-lbl-sm" x="20" y="254" fill="var(--pink)">½ ULP at binade [2, 4) = 0.25 — the hook's small operand is exactly half the last place of its big sum</text>
+        <text class="d-lbl-sm" x="690" y="68" text-anchor="end">ULP = 2⁻²³</text>
+        <text class="d-lbl-sm" x="690" y="128" text-anchor="end">ULP = 2⁻²² · doubled</text>
+        <text class="d-lbl-sm" x="690" y="188" text-anchor="end">ULP = 2⁻²¹ · doubled again</text>
+        <text class="d-num" x="20" y="232">each binade has 2²³ stored-fraction patterns</text>
+        <text class="d-lbl-sm" x="20" y="252" fill="var(--pink)">cross one power of two and both the binade width and its ULP double</text>
       </svg>
-      <figcaption>Fig. 5 — The law behind the ULP: the gap between representables doubles at every power of two, so "one ULP" is a different distance in every binade — the same addition can be exact at one magnitude and lossy at another. In the 5-bit model the same law holds in miniature: four representables per binade (1.00, 1.01, 1.10, 1.11), spacing doubling every binade.</figcaption>
+      <figcaption>Fig. 5 — A binade is an interval between adjacent powers of two. Every normal
+      float32 binade has the same 2²³ stored-fraction patterns, but the interval doubles in width;
+      therefore its representable spacing doubles too. The rows magnify different real widths to
+      make their local grids visible—the dot counts are schematic, while the ULP formulas are exact.</figcaption>
     </figure>
 
-    <div class="bit-patterns" style="margin-top: 24px;">
-      <figure class="fig">
-        <span class="ltag ltag-coral">E = all 1s · M ≠ 0</span>
-        <p class="ledger-text"><strong>NaN</strong> — quiet NaN propagates through arithmetic. GPUs ship <strong>quiet-only</strong>: hardware skips signaling NaNs because accurate signaling is too difficult to support during massively parallel execution. (SNaN clears the top mantissa bit; quiet NaN sets it.)</p>
-        <figcaption>Fig. 6a — Special patterns, i of iv.</figcaption>
-      </figure>
-      <figure class="fig">
-        <span class="ltag ltag-blue">E = all 1s · M = 0</span>
-        <p class="ledger-text"><strong>±∞</strong> — overflow's official answer; 1/0 too.</p>
-        <figcaption>Fig. 6b — Special patterns, ii of iv.</figcaption>
-      </figure>
-      <figure class="fig">
-        <span class="ltag ltag-gold">E = 0 · M ≠ 0</span>
-        <p class="ledger-text"><strong>Denormalized number (denormal)</strong> — the mantissa is read as 0.xx₂ with the exponent value of the <em>previous</em> interval, trading precision for graceful underflow. The G80 skipped denormals entirely; the GT200 added support — accuracy, like arithmetic, improves across generations.</p>
-        <figcaption>Fig. 6c — Special patterns, iii of iv.</figcaption>
-      </figure>
-      <figure class="fig">
-        <span class="ltag ltag-teal">E = 0 · M = 0</span>
-        <p class="ledger-text"><strong>0.0</strong> — the only way to write zero; there is no implicit 1 here.</p>
-        <figcaption>Fig. 6d — Special patterns, iv of iv: the excess (biased) exponent is why an <em>unsigned</em> comparator — smaller and faster than a signed one — can order any two exponents (§7.1).</figcaption>
-      </figure>
-    </div>
+    <figure id="fig-subnormals" class="fig" style="max-width:720px;margin-inline:auto">
+      <svg class="diag" viewBox="0 0 700 250" width="100%" role="img" aria-label="PMPP's five-bit teaching format: abrupt underflow leaves a gap from zero to the smallest normal 1; subnormals fill it with evenly spaced 0, 0.25, 0.5, 0.75 before normals 1, 1.25 and beyond">
+        <text class="d-lbl" x="20" y="28">the book’s five-bit model, with its actual values</text>
+        <text class="d-lbl" x="20" y="74">abrupt underflow</text>
+        <line x1="170" y1="70" x2="650" y2="70" stroke="var(--line-2)"/>
+        <circle cx="170" cy="70" r="6" fill="var(--teal)"/>
+        <line x1="176" y1="70" x2="394" y2="70" stroke="var(--coral)" stroke-width="8" opacity=".35"/>
+        <circle cx="400" cy="70" r="6" fill="var(--teal)"/><circle cx="457.5" cy="70" r="6" fill="var(--teal)"/><circle cx="515" cy="70" r="6" fill="var(--teal)"/><circle cx="572.5" cy="70" r="6" fill="var(--teal)"/><circle cx="630" cy="70" r="6" fill="var(--teal)"/>
+        <text class="d-num" x="170" y="96" text-anchor="middle">0</text><text class="d-num" x="400" y="96" text-anchor="middle">1</text><text class="d-num" x="457.5" y="96" text-anchor="middle">1.25</text><text class="d-num" x="515" y="96" text-anchor="middle">1.5</text><text class="d-num" x="572.5" y="96" text-anchor="middle">1.75</text><text class="d-num" x="630" y="96" text-anchor="middle">2</text>
+        <text class="d-lbl-sm" x="280" y="54" text-anchor="middle" fill="var(--coral)">E=0 flushes every fraction to zero → gap</text>
+        <text class="d-lbl" x="20" y="158">subnormals</text>
+        <line x1="170" y1="154" x2="650" y2="154" stroke="var(--line-2)"/>
+        <g fill="var(--teal)"><circle cx="170" cy="154" r="6"/><circle cx="227.5" cy="154" r="6"/><circle cx="285" cy="154" r="6"/><circle cx="342.5" cy="154" r="6"/><circle cx="400" cy="154" r="6"/><circle cx="457.5" cy="154" r="6"/><circle cx="515" cy="154" r="6"/><circle cx="572.5" cy="154" r="6"/><circle cx="630" cy="154" r="6"/></g>
+        <text class="d-num" x="170" y="180" text-anchor="middle">0</text><text class="d-num" x="227.5" y="180" text-anchor="middle">0.25</text><text class="d-num" x="285" y="180" text-anchor="middle">0.5</text><text class="d-num" x="342.5" y="180" text-anchor="middle">0.75</text><text class="d-num" x="400" y="180" text-anchor="middle">1</text><text class="d-num" x="457.5" y="180" text-anchor="middle">1.25</text><text class="d-num" x="515" y="180" text-anchor="middle">1.5</text><text class="d-num" x="572.5" y="180" text-anchor="middle">1.75</text><text class="d-num" x="630" y="180" text-anchor="middle">2</text>
+        <text class="d-lbl-sm" x="170" y="214">E=0, M≠0 → 0.M₂ × 2⁰ · no hidden 1</text>
+        <text class="d-lbl-sm" x="170" y="234" fill="var(--pink)">precision is spent as a smooth, even approach to zero instead of a sudden cliff</text>
+      </svg>
+      <figcaption>Fig. 6 — Subnormal numbers remove the normalization rule exactly where it would
+      otherwise open a gap around zero. In real float32, the smallest normal is 2⁻¹²⁶ and subnormals
+      continue downward in even 2⁻¹⁴⁹ steps. PMPP’s first-edition hardware history: G80 did not support
+      subnormals; GT200 added support.</figcaption>
+    </figure>
 
-    <p>The book teaches the exponent encoding with a 3-bit exponent and
-    <strong>excess-3</strong> code (bias = 2<sup>n−1</sup> − 1 = 3): take the
-    two's-complement exponent, add 011. Here is the entire code space, sorted
-    the way the hardware sees it — as unsigned numbers:</p>
+    <h3>The two reserved exponent codes finish the map</h3>
+    <table class="special-table">
+      <thead><tr><th scope="col">float32 fields</th><th scope="col">meaning</th><th scope="col">why the exception exists</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">E=255 · M≠0</th><td><strong>NaN</strong></td><td>Invalid operations such as 0/0 produce Not a Number; quiet NaNs propagate. In PMPP’s G80-era account, signaling NaNs are unsupported because precise exceptions are difficult amid massively parallel execution.</td></tr>
+        <tr><th scope="row">E=255 · M=0</th><td><strong>±∞</strong></td><td>The sign bit chooses the infinity. Overflow and division of a nonzero finite value by signed zero can produce it; infinity is not merely “the largest float.”</td></tr>
+        <tr><th scope="row">E=0 · M≠0</th><td><strong>subnormal</strong></td><td>The significand begins with 0 rather than the hidden 1, while the effective exponent stays at −126. This joins the smallest normal binade to zero with even 2⁻¹⁴⁹ spacing.</td></tr>
+        <tr><th scope="row">E=0 · M=0</th><td><strong>±0</strong></td><td>Zero needs an explicit pattern because a normal significand can never be zero. The sign bit still exists; Fig. 1’s neighbors step from either zero to the smallest signed subnormal.</td></tr>
+      </tbody>
+    </table>
 
-    <figure class="fig">
-      <svg class="diag" viewBox="0 0 720 170" width="100%" role="img" aria-label="Excess-3 encoding strip: codes 000 through 110 map monotonically to minus 3 through 3 when read as unsigned; 111 is a reserved pattern">
-        <text class="d-lbl" x="20" y="32">3-bit exponent, excess-3 — sorted by unsigned code value</text>
-        <g class="d-reg">
-          <rect x="20"  y="52" width="76" height="64" rx="4"/>
-          <rect x="104" y="52" width="76" height="64" rx="4"/>
-          <rect x="188" y="52" width="76" height="64" rx="4"/>
-          <rect x="272" y="52" width="76" height="64" rx="4"/>
-          <rect x="356" y="52" width="76" height="64" rx="4"/>
-          <rect x="440" y="52" width="76" height="64" rx="4"/>
-          <rect x="524" y="52" width="76" height="64" rx="4"/>
+    <p>The book explains biased exponents with a separate three-bit, excess-3 teaching code:
+    add 3 to the signed exponent, then read the resulting code as unsigned. Ordinary unsigned
+    comparison now preserves exponent order.</p>
+    <figure id="fig-bias" class="fig">
+      <svg class="diag" viewBox="0 0 720 170" width="100%" role="img" aria-label="PMPP's three-bit excess-3 teaching code: unsigned codes 000 through 110 map monotonically to exponents minus 3 through 3; 111 is reserved in the teaching table">
+        <text class="d-lbl" x="20" y="32">PMPP’s three-bit teaching exponent · unsigned order →</text>
+        <g class="d-ctl">
+          <rect x="20" y="52" width="76" height="64" rx="4"/><rect x="104" y="52" width="76" height="64" rx="4"/><rect x="188" y="52" width="76" height="64" rx="4"/><rect x="272" y="52" width="76" height="64" rx="4"/><rect x="356" y="52" width="76" height="64" rx="4"/><rect x="440" y="52" width="76" height="64" rx="4"/><rect x="524" y="52" width="76" height="64" rx="4"/>
         </g>
         <rect x="608" y="52" width="76" height="64" rx="4" fill="none" stroke="var(--coral)" stroke-width="1.5" stroke-dasharray="4 3"/>
-        <text class="d-num" x="58"  y="78" text-anchor="middle">000</text>
-        <text class="d-num" x="142" y="78" text-anchor="middle">001</text>
-        <text class="d-num" x="226" y="78" text-anchor="middle">010</text>
-        <text class="d-num" x="310" y="78" text-anchor="middle">011</text>
-        <text class="d-num" x="394" y="78" text-anchor="middle">100</text>
-        <text class="d-num" x="478" y="78" text-anchor="middle">101</text>
-        <text class="d-num" x="562" y="78" text-anchor="middle">110</text>
-        <text class="d-num" x="646" y="78" text-anchor="middle" fill="var(--coral)">111</text>
-        <text class="d-num" x="58"  y="102" text-anchor="middle">−3</text>
-        <text class="d-num" x="142" y="102" text-anchor="middle">−2</text>
-        <text class="d-num" x="226" y="102" text-anchor="middle">−1</text>
-        <text class="d-num" x="310" y="102" text-anchor="middle">0</text>
-        <text class="d-num" x="394" y="102" text-anchor="middle">1</text>
-        <text class="d-num" x="478" y="102" text-anchor="middle">2</text>
-        <text class="d-num" x="562" y="102" text-anchor="middle">3</text>
-        <text class="d-lbl-sm" x="646" y="102" text-anchor="middle" fill="var(--coral)">reserved</text>
-        <text class="d-lbl-sm" x="20" y="140">top: 3-bit excess-3 code, read as unsigned · bottom: decimal exponent value</text>
-        <text class="d-lbl-sm" x="20" y="158" fill="var(--coral)">111 is the reserved pattern — the all-1s exponent that becomes NaN / ±∞ in the real formats</text>
+        <text class="d-num" x="58" y="78" text-anchor="middle">000</text><text class="d-num" x="142" y="78" text-anchor="middle">001</text><text class="d-num" x="226" y="78" text-anchor="middle">010</text><text class="d-num" x="310" y="78" text-anchor="middle">011</text><text class="d-num" x="394" y="78" text-anchor="middle">100</text><text class="d-num" x="478" y="78" text-anchor="middle">101</text><text class="d-num" x="562" y="78" text-anchor="middle">110</text><text class="d-num" x="646" y="78" text-anchor="middle" fill="var(--coral)">111</text>
+        <text class="d-num" x="58" y="102" text-anchor="middle">−3</text><text class="d-num" x="142" y="102" text-anchor="middle">−2</text><text class="d-num" x="226" y="102" text-anchor="middle">−1</text><text class="d-num" x="310" y="102" text-anchor="middle">0</text><text class="d-num" x="394" y="102" text-anchor="middle">1</text><text class="d-num" x="478" y="102" text-anchor="middle">2</text><text class="d-num" x="562" y="102" text-anchor="middle">3</text><text class="d-lbl-sm" x="646" y="102" text-anchor="middle" fill="var(--coral)">reserved</text>
+        <text class="d-lbl-sm" x="20" y="140">top: biased code · bottom: decoded exponent = unsigned code − 3</text>
+        <text class="d-lbl-sm" x="20" y="158" fill="var(--pink)">float32 uses bias 127: normal E=1…254 → exponents −126…127; E=0 and 255 are special</text>
       </svg>
-      <figcaption>Fig. 7 — Why the exponent is biased. Read as unsigned numbers, the excess-3 code rises monotonically from −3 to 3, so a plain <em>unsigned</em> comparator — smaller and faster than a signed one — compares any two exponents correctly. Compare 001 with 100 and it answers "smaller than", exactly the relation −2 &lt; 1.</figcaption>
+      <figcaption>Fig. 7 — Bias turns signed exponents into monotonically ordered unsigned codes,
+      allowing the book’s smaller unsigned comparator. The reserved 111 belongs to PMPP’s teaching
+      table; real float32 reserves both endpoint exponent codes for the classifications above.</figcaption>
     </figure>
   </div>
 </section>
@@ -281,26 +417,33 @@
 <!-- ============ NUMBERS ============ -->
 <section class="sec-2">
   <div class="wrap">
-    <p class="kicker">Numbers</p>
-    <h2>ULP, intrinsics, and the 500M×</h2>
-<pre><code><span class="tk-cm">// the hook's trap, replayed in real float32 — the smalls must be HALF A ULP</span>
-<span class="tk-cm">// (2.25 is exactly representable in float32, so the literal 5-bit numbers don't trap here)</span>
-sequential:  ((1.0f + 2⁻²⁴f) + 2⁻²⁴f)   <span class="tk-cm">// 2⁻²⁴ = ½ ULP of 1.0 → dead tie → round-to-even → 1.0f</span>
-tree:        (1.0f + (2⁻²⁴f + 2⁻²⁴f))   <span class="tk-cm">// smalls pair to 2⁻²³ = a full ULP → lands exactly → 1.00000012f</span>
+    <p class="kicker">Numbers to Keep</p>
+    <h2>Precision is storage. Accuracy is the operation.</h2>
+    <div class="figrow">
+      <div>
+        <pre><code><span class="tk-cm">// normal binary32</span>
+value       = (-1)^S × (1 + M/2^23) × 2^(E−127)
+significand = 24 bits = 1 implicit + 23 stored
+ULP         = 2^(unbiasedExponent − 23)  <span class="tk-cm">// in this binade</span>
 
-<span class="tk-cm">// error budget — the book's measurements</span>
-ideal rounding error:  ≤ 0.5 ULP          <span class="tk-cm">// any perfectly-rounded op</span>
-G80/GT200 add &amp; sub:   0.5 ULP            <span class="tk-cm">// fully rounded on these parts</span>
-G80/GT200 inversion:   2 ULP              <span class="tk-cm">// iterative approximation, not enough iterations</span>
-__sinf(x):             ≥ 2 ULP             <span class="tk-cm">// fast intrinsic — special function units trade accuracy for speed</span>
-float vs double:       error × 2^29 ≈ <span class="tk-num">500,000,000</span>  <span class="tk-cm">// 24 vs 53 effective bits</span></code></pre>
-    <p><strong>ULP</strong> — unit in the last place — is the gap between adjacent
-    representables. It doubles every time you cross a power of two (Fig.&nbsp;5),
-    so "one ULP" is a different distance in every binade — the same addition can
-    be exact at one magnitude and lossy at another. More complex units like
-    division and transcendental functions are built from iterative
-    approximation, so stopping the iterations early is exactly how the fast
-    intrinsics get fast.</p>
+<span class="tk-cm">// one correctly rounded arithmetic operation with a finite result</span>
+error ≤ 0.5 ULP  <span class="tk-cm">// measured in the result's binade</span>
+
+<span class="tk-cm">// PMPP's book-era measurements</span>
+G80 / GT200 add, subtract:  0.5 ULP
+G80 / GT200 inversion:     up to 2 ULP</code></pre>
+      </div>
+      <div>
+        <p>Binary64 stores 52 fraction bits rather than 23: its normal significand has 53 bits
+        rather than 24. In comparable binades that is a factor of <strong>2²⁹ = 536,870,912</strong>
+        in spacing and maximum number-representation error. The wider exponent separately expands
+        range.</p>
+        <p>Fast division and transcendental hardware may use iterative approximation. Fewer
+        iterations can buy throughput with a larger error budget; use an intrinsic such as
+        <code>__sinf</code> only when its documented bound for the relevant range and architecture
+        fits the application. There is no universal “all fast intrinsics are exactly N ULP” rule.</p>
+      </div>
+    </div>
   </div>
 </section>
 
@@ -308,19 +451,33 @@ float vs double:       error × 2^29 ≈ <span class="tk-num">500,000,000</span>
 <section>
   <div class="wrap">
     <p class="kicker">Trap &amp; Fix</p>
+    <h2>Choose the order; carry what would have fallen off</h2>
     <div class="pair">
       <div class="trap">
         <span class="pair-tag">Trap</span>
-        <p><strong>Trusting associativity.</strong> A sequential accumulation of a
-        huge running total silently eats every small term that arrives after the
-        total gets big — millions of measurements can sum to the first one.</p>
+        <p><strong>Expecting parallel to reproduce serial bit for bit.</strong> A tree reduction
+        has different parentheses. Atomic updates or dynamic scheduling can also vary the order
+        between runs. Neither phenomenon requires a race on the stored result, and neither tells
+        you which answer is closer to the exact sum.</p>
+        <p>A compensation variable is not immunity either: Kahan summation adds work, finite
+        precision still rounds, and cancellation or overflow can still defeat the algorithm.</p>
       </div>
       <div class="fix">
         <span class="pair-tag">Fix</span>
-        <p><strong>Tree reductions</strong> — pair smalls with smalls at every level.
-        Parallelism isn't just faster here; it's often <strong>more accurate</strong>
-        than the serial version. For serial fallbacks, presort ascending so small
-        values accumulate before the total dwarfs them.</p>
+        <p><strong>Group similar magnitudes, and compensate a long serial accumulator.</strong>
+        PMPP recommends presorting ascending before a reduction when its cost is justified.
+        For sequential accumulation, Kahan stores an estimate of the low-order part lost by the
+        previous addition and subtracts it from the next input:</p>
+        <pre><code><span class="tk-kw">float</span> sum = 0.0f, lost = 0.0f;
+<span class="tk-kw">for</span> (<span class="tk-kw">int</span> i = 0; i &lt; n; ++i) {
+  <span class="tk-kw">float</span> y = x[i] - lost;
+  <span class="tk-kw">float</span> t = sum + y;
+  lost = (t - sum) - y;
+  sum = t;
+}</code></pre>
+        <p>The Kahan row in Fig. 2 executes this algorithm with a float32 rounding after every
+        operation. On a GPU, use compensated partial sums together with an explicit reduction
+        tree when the accuracy is worth the extra instructions; verify rather than assume.</p>
       </div>
     </div>
   </div>
@@ -330,55 +487,50 @@ float vs double:       error × 2^29 ≈ <span class="tk-num">500,000,000</span>
 <section class="sec-2">
   <div class="wrap">
     <p class="kicker">Checkpoint</p>
-    <h2>Read the bits</h2>
-
+    <h2>Predict the bits before the precision disappears</h2>
     <div class="check">
-      <p>In the 5-bit model, why does <code>0.25 + 0.25</code> survive when
-      <code>2.0 + 0.25</code> doesn't?</p>
-      <button class="check-btn btn-ghost" type="button">Reveal</button>
-      <div class="check-ans">
-        <p>Equal exponents. 0.25 + 0.25 aligns two identical scales — 1.00₂ × 2⁻¹,
-        no shift, no loss. 2.0 + 0.25 right-shifts 0.25 three positions to
-        0.001₂ × 2¹; its 1 lands in the third stored position — one past the
-        register's two — and the dead-even tie rounds the sum back to 2.0.</p>
-      </div>
+      <p><strong>Q1.</strong> The bits change from <code>0x3f800000</code> to
+      <code>0x3f800001</code>. What changed numerically?</p>
+      <button class="check-btn" type="button">Reveal</button>
+      <div class="check-ans"><p>S=0 and E=127 stayed fixed; M changed from 0 to 1. The value moved
+      from 1 to 1+2⁻²³ = <strong>1.00000011920928955078125</strong>, exactly one ULP upward in
+      binade [1,2). Try the bit bench’s “next after 1” preset.</p></div>
     </div>
-
     <div class="check">
-      <p>Your kernel sums 10⁶ sensor readings in one thread, then parallelises it
-      as a tree — and the parallel answer is <em>different</em>. Which do you trust?</p>
-      <button class="check-btn btn-ghost" type="button">Reveal</button>
-      <div class="check-ans">
-        <p>Usually the <strong>tree</strong>. The serial sum's error grows with every
-        add against a swollen total; the tree's total error grows with
-        log₂(10⁶) ≈ 20 levels. Different doesn't mean worse — check which is
-        closer to a double-precision reference.</p>
-      </div>
+      <p><strong>Q2.</strong> A parallel reduction differs from your serial loop, and an atomic
+      version changes between runs. Which result should you trust?</p>
+      <button class="check-btn" type="button">Reveal</button>
+      <div class="check-ans"><p>Not automatically either. Compare against an exact or
+      higher-precision reference and a declared tolerance. The tree often helps by combining
+      similar magnitudes, but that is data-dependent. The atomic version’s changing answers imply
+      changing addition order; they do not by themselves prove an invalid memory access or make
+      every parallel reduction nondeterministic.</p></div>
     </div>
-
     <div class="check">
-      <p>A graphics kernel calls <code>__sinf</code> for a lighting effect; a
-      navigation kernel needs <code>sinf</code>. One line each: why?</p>
-      <button class="check-btn btn-ghost" type="button">Reveal</button>
-      <div class="check-ans">
-        <p>The effect is judged by eyes — <strong>≥2 ULP is invisible</strong>, take the
-        fast intrinsic. A navigation answer feeds position integration, where ULPs
-        <strong>accumulate across iterations</strong> — pay for the correctly-rounded
-        version.</p>
-      </div>
+      <p><strong>Q3.</strong> In the five-bit book example, why does
+      <code>0.25 + 0.25</code> survive while <code>2.0 + 0.25</code> rounds?</p>
+      <button class="check-btn" type="button">Reveal</button>
+      <div class="check-ans"><p>The two 0.25 operands already share an exponent: no preshift is
+      needed, and 0.5 is representable. Against 2.0, 0.25 aligns as 0.001₂×2¹. The ideal sum
+      1.001₂×2¹ needs another stored fraction position and lands halfway between 2.0 and 2.5;
+      round-to-nearest-even chooses 2.0.</p></div>
     </div>
   </div>
 </section>
 
-<!-- ============ RUN IT ============ -->
+<!-- ============ RUN IT / NEXT ============ -->
 <section>
   <div class="wrap">
     <div class="runcard">
-      <p class="kicker">Run It</p>
-      <h2>Break associativity yourself</h2>
-      <p>The lab's float notebook reproduces the vanishing-smalls trap at full
-      float32 precision and times <code>__sinf</code> against <code>sinf</code>.</p>
-      <a class="btn" href="../lab.html">Open the Lab →</a>
+      <p class="kicker">Run It · Toward Act 10</p>
+      <h2>Keep the arithmetic honest while the GFLOPS climb</h2>
+      <p>Direct Coulomb Summation accumulates many <code>charge / distance</code> terms at every
+      grid point. Act 10’s private per-thread accumulator avoids atomic races and gives each point
+      an explicit addition order; the next optimizations then reuse work and change instruction
+      mixtures. The throughput numbers matter only alongside numerical validation.</p>
+      <p><a class="btn" href="10-capstone.html">Continue to Act 10 · The DCS Case Study →</a></p>
+      <p style="margin-bottom:0"><a href="../lab.html">Open the Lab</a> to reproduce the float32
+      reduction-order experiment and compare it with a higher-precision reference.</p>
     </div>
   </div>
 </section>
@@ -389,122 +541,453 @@ float vs double:       error × 2^29 ≈ <span class="tk-num">500,000,000</span>
         data-prev="acts/08-cliff.html|08 · Registers &amp; Occupancy"
         data-next="acts/10-capstone.html|10 · The DCS Case Study"></script>
 <script>
-document.querySelectorAll('.check-btn').forEach(function(b){
-  b.addEventListener('click', function(){ b.closest('.check').classList.toggle('open'); });
-});
-
-/* ---- 5-bit addition scrubber: all drawing absolute from t01 ---- */
+/* ---------- shared exact binary32 arithmetic ---------- */
 (function(){
-  var m1 = document.getElementById('bitM1');
-  var m2 = document.getElementById('bitM2');
-  var m3 = document.getElementById('bitM3');
-  var l1 = document.getElementById('bitLine1');
-  var l2 = document.getElementById('bitLine2');
-  var l3 = document.getElementById('bitLine3');
-  var res = document.getElementById('bitResult');
-  var cliff = document.getElementById('bitCliff');
+  'use strict';
+  var buffer=new ArrayBuffer(4);
+  var f32View=new Float32Array(buffer);
+  var u32View=new Uint32Array(buffer);
+  var POW5_149=5n**149n;
 
-  function reset(){ m1.textContent='0'; m2.textContent='0'; m3.textContent='';
-    l1.textContent=''; l2.textContent=''; l3.textContent=''; res.textContent='';
-    cliff.setAttribute('opacity', 0); }
-
-  var steps = [
-    { label: 'Sequential · 2.0 + 0.25 — align to the big exponent', dur: 3,
-      at: function(t){
-        if (t <= 0) { reset(); return; }
-        cliff.setAttribute('opacity', 1);
-        l1.textContent = '2.0   = 1.00₂ × 2¹   (register: 1 | 0 | 0)';
-        m1.textContent = '0'; m2.textContent = '0';
-        l2.textContent = t > 0.3 ? '0.25  = 0.001₂ × 2¹   (right-shifted three positions)' : '';
-        m3.textContent = t > 0.5 ? '1' : '';
-        l3.textContent = t > 0.6 ? 'exact sum = 1.001₂ × 2¹ — the register ends at the dashed edge' : '';
-        if (t > 0.8){
-          res.textContent = 'dead-even tie → round-to-even → 1.00₂ × 2¹ = 2.0 — the small operand disappears';
-          m3.textContent = '';
-        } else res.textContent = '';
-      } },
-    { label: 'Sequential · + 0.25 again — same fate', dur: 2,
-      at: function(t){
-        cliff.setAttribute('opacity', 1);
-        l1.textContent = '2.0 + 0.25 → 2.0 (previous step)';
-        l2.textContent = '2.0 + 0.25 → the bit right-shifts away, again';
-        l3.textContent = '';
-        m3.textContent = t > 0.4 && t < 0.75 ? '1' : '';
-        res.textContent = t >= 0.75 ? 'sequential sum = 2.0 — both additions erased' : '';
-      } },
-    { label: 'Tree · smalls first: 0.25 + 0.25 = 0.5, exactly', dur: 2.5,
-      at: function(t){
-        cliff.setAttribute('opacity', 0);
-        l1.textContent = '0.25 = 1.00₂ × 2⁻²   and   0.25 = 1.00₂ × 2⁻²';
-        l2.textContent = t > 0.4 ? 'equal exponents → no shift → 1.00₂ × 2⁻¹ = 0.5, bit-exact' : '';
-        l3.textContent = '';
-        res.textContent = t > 0.7 ? 'the small value survives by meeting its own kind first' : '';
-      } },
-    { label: 'Tree · 2.0 + 0.5 → every kept bit lands', dur: 3,
-      at: function(t){
-        cliff.setAttribute('opacity', 1);
-        l1.textContent = '2.0 = 1.00₂ × 2¹   ·   0.5 = 0.01₂ × 2¹ (aligned)';
-        l2.textContent = t > 0.35 ? '1.00₂ + 0.01₂ = 1.01₂ × 2¹' : '';
-        m1.textContent = t > 0.35 ? '1' : '0';
-        m2.textContent = '0';
-        m3.textContent = '';
-        l3.textContent = t > 0.6 ? '1.01₂ fits — three positions, three bits, nothing lost' : '';
-        res.textContent = t >= 0.8 ? 'tree sum = 2.5 — the exact answer, on a 5-bit machine' : '';
-      } }
-  ];
-
-  GPUScrubber.create(document.getElementById('bitScrub'), steps, { loop:true, autoplay:true, label:'Five-bit adder' });
-})();
-
-/* ---- Fig. 5: ULP-per-binade dot rows (spacing doubles per row) ---- */
-(function(){
-  var NS = 'http://www.w3.org/2000/svg';
-  var rows = [
-    { id: 'ulpRow1', y: 64,  spacing: 24, n: 18 },
-    { id: 'ulpRow2', y: 124, spacing: 48, n: 10 },
-    { id: 'ulpRow3', y: 184, spacing: 96, n: 5 }
-  ];
-  rows.forEach(function(row){
-    var g = document.getElementById(row.id);
-    if (!g) return;
-    var line = document.createElementNS(NS, 'line');
-    line.setAttribute('x1', 90); line.setAttribute('x2', 560);
-    line.setAttribute('y1', row.y); line.setAttribute('y2', row.y);
-    line.setAttribute('stroke', 'var(--ink-3)'); line.setAttribute('stroke-width', 1.5);
-    g.appendChild(line);
-    var lastX = 0;
-    for (var i = 0; i < row.n; i++){
-      var x = 90 + i * row.spacing;
-      lastX = x;
-      var c = document.createElementNS(NS, 'circle');
-      c.setAttribute('cx', x); c.setAttribute('cy', row.y); c.setAttribute('r', 4);
-      c.setAttribute('fill', 'var(--teal)');
-      g.appendChild(c);
+  function wordOf(value){ f32View[0]=value; return u32View[0]>>>0; }
+  function valueOf(word){ u32View[0]=word>>>0; return f32View[0]; }
+  function hex(word){ return '0x'+(word>>>0).toString(16).padStart(8,'0'); }
+  function fields(word){
+    word>>>=0;
+    return {sign:word>>>31, exponent:(word>>>23)&255, fraction:word&0x7fffff};
+  }
+  function kind(word){
+    var f=fields(word);
+    if(f.exponent===255){ return f.fraction===0?'infinity':'NaN'; }
+    if(f.exponent===0){ return f.fraction===0?'zero':'subnormal'; }
+    return 'normal';
+  }
+  /* Every finite float32 is an integer multiple of 2^-149. Keeping that integer
+     as a BigInt makes sums and signed differences exact, including across binades. */
+  function scaledWord(word){
+    var f=fields(word), mantissa;
+    if(f.exponent===255){ return null; }
+    if(f.exponent===0){ return (f.sign?-1n:1n)*BigInt(f.fraction); }
+    mantissa=BigInt(0x800000+f.fraction);
+    return (f.sign?-1n:1n)*(mantissa<<BigInt(f.exponent-1));
+  }
+  function exactScaled(integer){
+    if(integer===0n){ return '0'; }
+    var negative=integer<0n;
+    var digits=((negative?-integer:integer)*POW5_149).toString().padStart(150,'0');
+    var cut=digits.length-149;
+    var whole=digits.slice(0,cut);
+    var fraction=digits.slice(cut).replace(/0+$/,'');
+    return (negative?'-':'')+whole+(fraction?'.'+fraction:'');
+  }
+  function exactWord(word){
+    var k=kind(word);
+    if(k==='NaN'){ return 'NaN'; }
+    if(k==='infinity'){ return fields(word).sign?'-Infinity':'Infinity'; }
+    if(k==='zero'){ return fields(word).sign?'-0':'0'; }
+    return exactScaled(scaledWord(word));
+  }
+  function exactPow2(exponent){
+    if(exponent<-149){ throw new RangeError('float32 power below exact scale'); }
+    return exactScaled(1n<<BigInt(exponent+149));
+  }
+  function neighborWord(word,direction){
+    var f=fields(word), k=kind(word);
+    if(k==='NaN'){ return null; }
+    if(k==='infinity'){
+      if(!f.sign&&direction>0){ return null; }
+      if(f.sign&&direction<0){ return null; }
+      return (word-1)>>>0;
     }
-    var dots = document.createElementNS(NS, 'text');
-    dots.setAttribute('x', lastX + row.spacing * 0.6); dots.setAttribute('y', row.y + 4);
-    dots.setAttribute('class', 'd-num');
-    dots.textContent = '⋯';
-    g.appendChild(dots);
-    /* ULP bracket under the first gap */
-    var x2 = 90 + row.spacing;
-    var br = document.createElementNS(NS, 'line');
-    br.setAttribute('x1', 90); br.setAttribute('x2', x2);
-    br.setAttribute('y1', row.y + 16); br.setAttribute('y2', row.y + 16);
-    br.setAttribute('stroke', 'var(--ink-3)');
-    g.appendChild(br);
-    [90, x2].forEach(function(bx){
-      var t = document.createElementNS(NS, 'line');
-      t.setAttribute('x1', bx); t.setAttribute('x2', bx);
-      t.setAttribute('y1', row.y + 11); t.setAttribute('y2', row.y + 21);
-      t.setAttribute('stroke', 'var(--ink-3)');
-      g.appendChild(t);
+    if(k==='zero'){ return direction>0?1:0x80000001; }
+    if(f.sign){ return (word-direction)>>>0; }
+    return (word+direction)>>>0;
+  }
+  function ulpExponent(word){
+    var f=fields(word), k=kind(word);
+    if(k==='infinity'||k==='NaN'){ return null; }
+    if(k==='zero'||k==='subnormal'){ return -149; }
+    return f.exponent-150; /* (E−127)−23 */
+  }
+  function shortValue(value){
+    if(Number.isNaN(value)){ return 'NaN'; }
+    if(value===Infinity){ return 'Infinity'; }
+    if(value===-Infinity){ return '−Infinity'; }
+    if(Object.is(value,-0)){ return '−0'; }
+    if(value===0){ return '0'; }
+    var text=Number(value).toPrecision(10).replace(/\.0+(?=e|$)/,'').replace(/(\.\d*?[1-9])0+(?=e|$)/,'$1');
+    return text.replace(/e([+-])(\d+)$/,function(_,sign,digits){ return 'e'+sign+digits.replace(/^0+/,''); });
+  }
+  function parseFinite(raw){
+    if(raw.trim()===''){ return null; }
+    var value=Number(raw);
+    if(!Number.isFinite(value)){ return null; }
+    value=Math.fround(value);
+    return Number.isFinite(value)?value:null;
+  }
+
+  /* Deliberately exposed for this act's arithmetic self-checks; no shared engine changes. */
+  window.Act09Float=Object.freeze({
+    wordOf:wordOf, valueOf:valueOf, hex:hex, fields:fields, kind:kind,
+    scaledWord:scaledWord, exactScaled:exactScaled, exactWord:exactWord,
+    exactPow2:exactPow2, neighborWord:neighborWord, ulpExponent:ulpExponent
+  });
+
+  /* ---------- Fig. 1: live bit bench ---------- */
+  (function(){
+    var NS='http://www.w3.org/2000/svg';
+    var svg=document.getElementById('fig-bit-machine');
+    var cellsRoot=document.getElementById('fig-bit-cells');
+    if(!svg||!cellsRoot){ return; }
+    var input=document.getElementById('bit-value');
+    var currentWord=0x3f800000;
+    var cells=[];
+
+    function el(name,attrs,text){
+      var node=document.createElementNS(NS,name);
+      Object.keys(attrs||{}).forEach(function(key){ node.setAttribute(key,attrs[key]); });
+      if(text!==undefined){ node.textContent=text; }
+      return node;
+    }
+    function xFor(index){ return 20+index*26+(index>=1?14:0)+(index>=9?14:0); }
+    function styleFor(index){
+      if(index===0){ return {fill:'var(--blue-soft)',stroke:'var(--blue)'}; }
+      if(index<9){ return {fill:'var(--pink-soft)',stroke:'var(--pink)'}; }
+      return {fill:'var(--teal-soft)',stroke:'var(--teal)'};
+    }
+    function placeDescription(index){
+      var position=31-index, on=(currentWord>>>position)&1;
+      if(index===0){
+        return 'bit 31 = '+on+' · sign S='+on+' · multiplier (−1)^'+on+' = '+(on?'−1':'1')+'. Enter or Space toggles it.';
+      }
+      if(index<9){
+        return 'bit '+position+' = '+on+' · exponent-code place 2^'+(position-23)+' = '+(1<<(position-23))+'; contribution '+(on?(1<<(position-23)):0)+' to raw E. Enter or Space toggles it.';
+      }
+      return 'bit '+position+' = '+on+' · fraction place 2^'+(position-23)+'; contribution '+(on?'2^'+(position-23):'0')+' to M/2²³. Enter or Space toggles it.';
+    }
+    function setPlaceMessage(text,isError){
+      var readout=document.getElementById('fig-bit-place');
+      readout.classList.toggle('error-text',Boolean(isError));readout.textContent=text;
+    }
+    function announcePlace(index){ setPlaceMessage(placeDescription(index)); }
+    function toggle(index){
+      currentWord=(currentWord^(0x80000000>>>index))>>>0;
+      render();
+      announcePlace(index);
+    }
+    for(var i=0;i<32;i++){
+      (function(index){
+        var group=el('g',{tabindex:'0',role:'button','class':'bit-cell','data-bit':31-index,'aria-controls':'fig-bit-place'});
+        var style=styleFor(index);
+        group.appendChild(el('rect',{x:xFor(index),y:54,width:22,height:48,rx:4,fill:style.fill,stroke:style.stroke,'stroke-width':1.5}));
+        group.appendChild(el('text',{x:xFor(index)+11,y:74,'text-anchor':'middle','class':'d-lbl-sm','pointer-events':'none'},String(31-index)));
+        group.appendChild(el('text',{x:xFor(index)+11,y:94,'text-anchor':'middle','class':'d-num','pointer-events':'none'},'0'));
+        if(index===0||index===8){
+          var endX=xFor(index)+32;
+          group.appendChild(el('path',{d:'M'+xFor(index)+' 42 V46 H'+endX+' V42',fill:'none',stroke:style.stroke,'stroke-width':1}));
+        }
+        group.addEventListener('mouseenter',function(){announcePlace(index);});
+        group.addEventListener('focus',function(){announcePlace(index);});
+        group.addEventListener('click',function(){toggle(index);});
+        group.addEventListener('keydown',function(event){
+          if(event.key==='Enter'||event.key===' '){ event.preventDefault();toggle(index); }
+          else if(event.key==='ArrowRight'||event.key==='ArrowLeft'||event.key==='Home'||event.key==='End'){
+            event.preventDefault();
+            var next=event.key==='Home'?0:event.key==='End'?31:index+(event.key==='ArrowRight'?1:-1);
+            next=Math.max(0,Math.min(31,next));
+            cells[next].focus();
+          }
+        });
+        cellsRoot.appendChild(group); cells.push(group);
+      })(i);
+    }
+
+    function setNeighbor(id,valueId,word){
+      var button=document.getElementById(id), label=document.getElementById(valueId);
+      button.disabled=word===null;
+      button.removeAttribute('data-word');
+      if(word===null){ label.textContent='no numeric neighbor in this direction'; return; }
+      button.setAttribute('data-word',hex(word).slice(2));
+      label.textContent=exactWord(word)+' · '+hex(word);
+    }
+    function render(){
+      var f=fields(currentWord), k=kind(currentWord);
+      cells.forEach(function(group,index){
+        var position=31-index, on=(currentWord>>>position)&1;
+        group.querySelector('.d-num').textContent=String(on);
+        group.setAttribute('aria-pressed',on?'true':'false');
+        group.setAttribute('aria-label',placeDescription(index));
+      });
+      document.getElementById('bit-kind').textContent=k+(k==='NaN'||k==='infinity'?' (reserved exponent code)':'');
+      document.getElementById('bit-fields').textContent='S='+f.sign+' · E='+f.exponent+' · M='+f.fraction;
+      document.getElementById('fig-bit-hex').textContent=hex(currentWord);
+      var hidden=f.exponent===0?'0':'1';
+      if(f.exponent===255){ hidden='—'; }
+      document.getElementById('fig-bit-hidden').textContent=f.exponent===0?'no hidden 1':f.exponent===255?'reserved fields':'hidden '+hidden;
+      document.getElementById('fig-bit-sign-formula').textContent='(−1)^'+f.sign;
+      document.getElementById('fig-bit-sig-formula').textContent=f.exponent===255?'E=255 → '+(f.fraction?'NaN':'±∞'):'('+hidden+' + '+f.fraction+' / 2²³)';
+      document.getElementById('fig-bit-exp-formula').textContent=f.exponent===0?'2^(−126)':f.exponent===255?'special code':'2^('+f.exponent+' − 127)';
+      document.getElementById('bit-exponent').textContent=f.exponent===0?'E=0 → effective −126':f.exponent===255?'reserved (not a binade)':f.exponent+' − 127 = '+(f.exponent-127);
+      var ulp=ulpExponent(currentWord);
+      document.getElementById('bit-ulp').textContent=ulp===null?'not numeric':(ulp===-149&&(k==='zero'||k==='subnormal')?'2⁻¹⁴⁹ = '+exactPow2(-149):'2^'+ulp+' = '+exactPow2(ulp));
+      document.getElementById('bit-equation').textContent=f.exponent===255?(f.fraction?'Nonzero M makes this a NaN payload; NaN has no exact real value.':'E=255 and M=0 encode signed infinity.'):
+        (f.exponent===0?'(−1)^'+f.sign+' × (0 + '+f.fraction+'/2²³) × 2⁻¹²⁶':'(−1)^'+f.sign+' × (1 + '+f.fraction+'/2²³) × 2^'+(f.exponent-127));
+      document.getElementById('bit-exact').textContent=exactWord(currentWord);
+      if(k==='NaN'){ input.value='NaN'; }
+      else if(k==='infinity'){ input.value=f.sign?'-Infinity':'Infinity'; }
+      else if(k==='zero'&&f.sign){ input.value='-0'; }
+      else { input.value=String(valueOf(currentWord)); }
+      setNeighbor('bit-prev','bit-prev-value',neighborWord(currentWord,-1));
+      setNeighbor('bit-next','bit-next-value',neighborWord(currentWord,1));
+      svg.setAttribute('aria-label','Interactive float32 '+hex(currentWord)+'; '+k+'; exact value '+exactWord(currentWord)+'. Thirty-two bit switches; described below.');
+    }
+
+    document.getElementById('bit-value-form').addEventListener('submit',function(event){
+      event.preventDefault();
+      var raw=input.value.trim(), value;
+      if(raw==='NaN'){ currentWord=0x7fc00000;render();setPlaceMessage('Loaded a quiet NaN payload. NaN has no numeric neighbors.');return; }
+      if(raw==='Infinity'||raw==='+Infinity'||raw==='-Infinity'){
+        currentWord=raw==='-Infinity'?0xff800000:0x7f800000;render();setPlaceMessage('Loaded signed infinity; only its finite-ward neighbor is available.');return;
+      }
+      value=Number(raw);
+      if(raw===''||Number.isNaN(value)){
+        setPlaceMessage('Enter a JavaScript decimal number, Infinity, -Infinity, or NaN.',true);return;
+      }
+      currentWord=wordOf(Math.fround(value));render();setPlaceMessage('Rounded the input to '+hex(currentWord)+'; the exact decoded value is shown below.');
     });
-    var lbl = document.createElementNS(NS, 'text');
-    lbl.setAttribute('x', (90 + x2) / 2); lbl.setAttribute('y', row.y + 30);
-    lbl.setAttribute('text-anchor', 'middle'); lbl.setAttribute('class', 'd-lbl-sm');
-    lbl.textContent = '1 ULP';
-    g.appendChild(lbl);
+    input.addEventListener('input',function(){setPlaceMessage('Press “Round to bits” to quantize this input to float32.');});
+    document.querySelectorAll('[data-bit-word]').forEach(function(button){
+      button.addEventListener('click',function(){
+        currentWord=parseInt(button.getAttribute('data-bit-word'),16)>>>0;render();
+        setPlaceMessage('Loaded '+hex(currentWord)+'. Click or use the keyboard to inspect any of the 32 places.');
+      });
+    });
+    ['bit-prev','bit-next'].forEach(function(id){
+      document.getElementById(id).addEventListener('click',function(){
+        var raw=document.getElementById(id).getAttribute('data-word');
+        if(raw!==null){ currentWord=parseInt(raw,16)>>>0;render();setPlaceMessage('Moved one representable to '+hex(currentWord)+'.'); }
+      });
+    });
+    render();
+  })();
+
+  /* ---------- Fig. 2: four inputs → sequential / tree / reverse / Kahan ---------- */
+  (function(){
+    var NS='http://www.w3.org/2000/svg';
+    var plot=document.getElementById('fig-order-plot');
+    var pointsRoot=document.getElementById('fig-order-points');
+    if(!plot||!pointsRoot){ return; }
+    var axis=document.getElementById('fig-order-axis');
+    var status=document.getElementById('order-status');
+    var readout=document.getElementById('order-readout');
+    var ids=['a','b','c','d'];
+    var defaultMessage='Hover, click, or Tab to a result dot for its exact value, bits, and signed error.';
+    var current=null, pinned=null;
+
+    function fadd(a,b){ return Math.fround(a+b); }
+    function sequential(values){ var sum=values[0]; for(var i=1;i<values.length;i++){ sum=fadd(sum,values[i]); } return sum; }
+    function tree(values){
+      var level=values.slice(), next, i;
+      while(level.length>1){
+        next=[];
+        for(i=0;i<level.length;i+=2){ next.push(i+1<level.length?fadd(level[i],level[i+1]):level[i]); }
+        level=next;
+      }
+      return level[0];
+    }
+    function kahan(values){
+      var sum=Math.fround(0), lost=Math.fround(0);
+      values.forEach(function(value){
+        var y=fadd(value,-lost), t=fadd(sum,y);
+        lost=fadd(fadd(t,-sum),-y); sum=t;
+      });
+      return sum;
+    }
+    function scaledNumber(integer){ return Number(integer)*Math.pow(2,-149); }
+    function el(name,attrs,text){
+      var node=document.createElementNS(NS,name);
+      Object.keys(attrs||{}).forEach(function(key){node.setAttribute(key,attrs[key]);});
+      if(text!==undefined){ node.textContent=text; }
+      return node;
+    }
+    function resultDescription(result){
+      return result.label+' = '+exactWord(result.word)+' ('+hex(result.word)+'). Result minus exact real sum = '+(result.diff===0n?'0':exactScaled(result.diff))+'.';
+    }
+    function updateReadout(result){ readout.textContent=resultDescription(result); }
+    function restoreReadout(){
+      if(pinned){ updateReadout(pinned); }
+      else { readout.textContent=defaultMessage; }
+    }
+    function markerX(value,lo,hi){ return 260+(value-lo)/(hi-lo)*620; }
+    function drawPlot(results,exactNumber){
+      pointsRoot.textContent=''; axis.textContent=''; pinned=null; restoreReadout();
+      var values=results.map(function(result){return valueOf(result.word);}).concat([exactNumber]);
+      var lo=Math.min.apply(null,values), hi=Math.max.apply(null,values);
+      if(lo===hi){
+        var padding=Math.max(Math.abs(lo)*1e-7,1e-30);
+        lo-=padding; hi+=padding;
+      }
+      var exactX=markerX(exactNumber,lo,hi);
+      axis.appendChild(el('line',{x1:250,y1:52,x2:890,y2:52,stroke:'var(--line-2)'}));
+      [250,390,530,670,810,890].forEach(function(x){
+        axis.appendChild(el('line',{x1:x,y1:48,x2:x,y2:52,stroke:'var(--line-2)'}));
+      });
+      axis.appendChild(el('line',{x1:exactX,y1:52,x2:exactX,y2:260,stroke:'var(--pink)','stroke-width':2,'stroke-dasharray':'5 4'}));
+      axis.appendChild(el('text',{x:Math.max(300,Math.min(850,exactX)),y:270,'text-anchor':'middle','class':'d-lbl-sm',fill:'var(--pink)'},'exact real · '+shortValue(exactNumber)));
+      var labels=['sequential','pairwise tree','reversed'];
+      var expressions=['(((a+b)+c)+d)','(a+b)+(c+d)','(((d+c)+b)+a)'];
+      results.forEach(function(result,index){
+        var y=88+index*70, value=valueOf(result.word), x=markerX(value,lo,hi);
+        pointsRoot.appendChild(el('text',{x:20,y:y-7,'class':'d-lbl'},labels[index]));
+        pointsRoot.appendChild(el('text',{x:20,y:y+10,'class':'d-num'},expressions[index]));
+        pointsRoot.appendChild(el('line',{x1:250,y1:y,x2:890,y2:y,stroke:'var(--line)'}));
+        var group=el('g',{tabindex:'0',role:'button','class':'order-point','aria-pressed':'false','aria-label':resultDescription(result)});
+        group.appendChild(el('circle',{cx:x,cy:y,r:9,fill:result.diff===0n?'var(--teal)':'var(--coral)',stroke:'var(--card)','stroke-width':2}));
+        group.appendChild(el('text',{x:Math.max(270,Math.min(855,x)),y:y-16,'text-anchor':'middle','class':'d-num','pointer-events':'none'},shortValue(value)));
+        group.addEventListener('mouseenter',function(){if(!pinned){updateReadout(result);}});
+        group.addEventListener('mouseleave',restoreReadout);
+        group.addEventListener('focus',function(){if(!pinned){updateReadout(result);}});
+        group.addEventListener('blur',restoreReadout);
+        function pin(){ pinned=pinned===result?null:result;
+          Array.prototype.forEach.call(pointsRoot.querySelectorAll('.order-point'),function(node){node.setAttribute('aria-pressed','false');});
+          if(pinned){group.setAttribute('aria-pressed','true');}
+          restoreReadout();
+        }
+        group.addEventListener('click',pin);
+        group.addEventListener('keydown',function(event){
+          if(event.key==='Enter'||event.key===' '){event.preventDefault();pin();}
+          else if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+            event.preventDefault();
+            var next=Math.max(0,Math.min(results.length-1,index+(event.key==='ArrowDown'?1:-1)));
+            pointsRoot.querySelectorAll('.order-point')[next].focus();
+          }
+        });
+        pointsRoot.appendChild(group);
+      });
+      document.getElementById('fig-order-range').textContent='displayed zoom: '+shortValue(lo)+' … '+shortValue(hi)+' · marker positions approximate; table decimals exact';
+      plot.setAttribute('aria-label','Sequential, pairwise tree, and reversed float32 sums. Exact real sum '+exactNumber+'. Interactive result dots; full exact values below.');
+    }
+    function fillRow(name,result){
+      var valueNode=document.getElementById('order-'+name+'-value');
+      var diffNode=document.getElementById('order-'+name+'-diff');
+      valueNode.textContent=exactWord(result.word);
+      document.getElementById('order-'+name+'-bits').textContent=hex(result.word);
+      diffNode.textContent=result.diff===0n?'0 · exact real sum':exactScaled(result.diff);
+      valueNode.classList.toggle('exact',result.diff===0n); valueNode.classList.toggle('rounded',result.diff!==0n);
+      diffNode.classList.toggle('exact',result.diff===0n); diffNode.classList.toggle('rounded',result.diff!==0n);
+    }
+    function compute(values){
+      var exact=values.reduce(function(total,value){return total+scaledWord(wordOf(value));},0n);
+      var seq=sequential(values), pair=tree(values), rev=sequential(values.slice().reverse()), compensated=kahan(values);
+      var results=[
+        {key:'seq',label:'Sequential',word:wordOf(seq),diff:scaledWord(wordOf(seq))-exact},
+        {key:'tree',label:'Pairwise tree',word:wordOf(pair),diff:scaledWord(wordOf(pair))-exact},
+        {key:'rev',label:'Reversed',word:wordOf(rev),diff:scaledWord(wordOf(rev))-exact}
+      ];
+      var kahanResult={key:'kahan',label:'Kahan, original order',word:wordOf(compensated),diff:scaledWord(wordOf(compensated))-exact};
+      results.forEach(function(result){fillRow(result.key,result);});
+      fillRow('kahan',kahanResult);
+      document.getElementById('order-exact').textContent=exactScaled(exact);
+      var sum64=values[0]; for(var i=1;i<values.length;i++){ sum64+=values[i]; }
+      document.getElementById('order-float64').textContent=Number.isFinite(sum64)?sum64.toPrecision(17):String(sum64);
+      current={values:values.slice(),results:results,kahan:kahanResult,exact:exact};
+      drawPlot(results,scaledNumber(exact));
+      status.classList.remove('error-text');
+      status.textContent='Inputs after float32 quantization: '+values.map(function(value,index){return String.fromCharCode(97+index)+'='+exactWord(wordOf(value));}).join(' · ');
+    }
+    function readInputs(){
+      var values=[];
+      for(var i=0;i<ids.length;i++){
+        var raw=document.getElementById('order-'+ids[i]).value;
+        var value=parseFinite(raw);
+        if(value===null){ status.textContent='Use finite numbers that remain finite after float32 rounding; check '+ids[i]+'.';status.classList.add('error-text');return null; }
+        values.push(value);
+      }
+      return values;
+    }
+    function setInputs(values){
+      ids.forEach(function(id,index){document.getElementById('order-'+id).value=String(values[index]);});
+    }
+    document.getElementById('order-form').addEventListener('submit',function(event){
+      event.preventDefault();var values=readInputs();if(values){compute(values);}
+    });
+    document.getElementById('order-preset-half').addEventListener('click',function(){setInputs([1,Math.pow(2,-24),Math.pow(2,-24),Math.pow(2,-24)]);compute(readInputs());});
+    document.getElementById('order-preset-cancel').addEventListener('click',function(){setInputs([1e20,-1e20,3,4]);compute(readInputs());});
+    document.getElementById('order-preset-sorted').addEventListener('click',function(){setInputs([Math.pow(2,-24),Math.pow(2,-24),Math.pow(2,-24),1]);compute(readInputs());});
+    compute(readInputs());
+  })();
+
+  /* ---------- Fig. 3: five-bit PMPP replay, absolute at every seek ---------- */
+  (function(){
+    if(!window.GPUScrubber){ return; }
+    var m1=document.getElementById('bitM1'),m2=document.getElementById('bitM2'),m3=document.getElementById('bitM3');
+    var l1=document.getElementById('bitLine1'),l2=document.getElementById('bitLine2'),l3=document.getElementById('bitLine3');
+    var res=document.getElementById('bitResult'),cliff=document.getElementById('bitCliff');
+    function reset(){
+      m1.textContent='0';m2.textContent='0';m3.textContent='';
+      l1.textContent='';l2.textContent='';l3.textContent='';res.textContent='';cliff.setAttribute('opacity',0);
+    }
+    var steps=[
+      {label:'Sequential · 2.0 + 0.25 — align to the big exponent',dur:3,at:function(t){
+        reset();if(t<=0){return;}cliff.setAttribute('opacity',1);
+        l1.textContent='2.0   = 1.00₂ × 2¹   (register: 1 | 0 | 0)';
+        l2.textContent=t>0.3?'0.25  = 0.001₂ × 2¹   (right-shifted three positions)':'';
+        m3.textContent=t>0.5?'1':'';
+        l3.textContent=t>0.6?'exact sum = 1.001₂ × 2¹ — one position beyond storage':'';
+        if(t>0.8){res.textContent='half-ULP tie → round-to-even → 1.00₂ × 2¹ = 2.0';m3.textContent='';}
+      }},
+      {label:'Sequential · + 0.25 again — same tie',dur:2,at:function(t){
+        reset();cliff.setAttribute('opacity',1);
+        l1.textContent='2.0 + 0.25 → 2.0 (previous step)';
+        l2.textContent='the second 0.25 meets the same large exponent';
+        m3.textContent=t>0.4&&t<0.75?'1':'';
+        res.textContent=t>=0.75?'sequential sum = 2.0 — both small additions were rounded away':'';
+      }},
+      {label:'Tree · smalls first: 0.25 + 0.25 = 0.5, exactly',dur:2.5,at:function(t){
+        reset();
+        l1.textContent='0.25 = 1.00₂ × 2⁻²   and   0.25 = 1.00₂ × 2⁻²';
+        l2.textContent=t>0.4?'equal exponents → no preshift → 1.00₂ × 2⁻¹ = 0.5 exactly':'';
+        res.textContent=t>0.7?'the small values meet before either meets 2.0':'';
+      }},
+      {label:'Tree · 2.0 + 0.5 → every bit fits',dur:3,at:function(t){
+        reset();cliff.setAttribute('opacity',1);
+        l1.textContent='2.0 = 1.00₂ × 2¹   ·   0.5 = 0.01₂ × 2¹ (aligned)';
+        l2.textContent=t>0.35?'1.00₂ + 0.01₂ = 1.01₂ × 2¹':'';
+        m1.textContent=t>0.35?'1':'0';m2.textContent='0';
+        l3.textContent=t>0.6?'1.01₂ fits: hidden 1 plus two stored bits':'';
+        res.textContent=t>=0.8?'tree sum = 2.5 — exact in this five-bit format':'';
+      }}
+    ];
+    GPUScrubber.create(document.getElementById('fig-five-bit-scrub'),steps,{loop:true,autoplay:true,label:'Five-bit adder'});
+  })();
+
+  /* ---------- Fig. 5: sample ULP grids; dots are illustrative, formulas exact ---------- */
+  (function(){
+    var NS='http://www.w3.org/2000/svg';
+    [{id:'ulpRow1',y:64,spacing:24,n:18},{id:'ulpRow2',y:124,spacing:48,n:10},{id:'ulpRow3',y:184,spacing:96,n:5}].forEach(function(row){
+      var group=document.getElementById(row.id);if(!group){return;}
+      function add(name,attrs,text){var node=document.createElementNS(NS,name);Object.keys(attrs).forEach(function(key){node.setAttribute(key,attrs[key]);});if(text!==undefined){node.textContent=text;}group.appendChild(node);return node;}
+      add('line',{x1:90,x2:560,y1:row.y,y2:row.y,stroke:'var(--ink-3)','stroke-width':1.5});
+      var lastX=0;
+      for(var i=0;i<row.n;i++){var x=90+i*row.spacing;lastX=x;add('circle',{cx:x,cy:row.y,r:4,fill:'var(--teal)'});}
+      add('text',{x:lastX+row.spacing*.6,y:row.y+4,'class':'d-num'},'⋯');
+      var x2=90+row.spacing;
+      add('line',{x1:90,x2:x2,y1:row.y+16,y2:row.y+16,stroke:'var(--ink-3)'});
+      [90,x2].forEach(function(x){add('line',{x1:x,x2:x,y1:row.y+11,y2:row.y+21,stroke:'var(--ink-3)'});});
+      add('text',{x:(90+x2)/2,y:row.y+30,'text-anchor':'middle','class':'d-lbl-sm'},'1 ULP');
+    });
+  })();
+
+  /* ---------- checkpoints ---------- */
+  document.querySelectorAll('.check').forEach(function(card,index){
+    var button=card.querySelector('.check-btn'),answer=card.querySelector('.check-ans');
+    if(!button||!answer){return;}
+    answer.id='act09-check-'+index;button.setAttribute('aria-controls',answer.id);
+    button.classList.add('btn-ghost');button.type='button';
+    function reveal(open){
+      card.classList.toggle('open',open);button.setAttribute('aria-expanded',String(open));answer.setAttribute('aria-hidden',String(!open));
+    }
+    button.addEventListener('click',function(){reveal(!card.classList.contains('open'));});reveal(false);
   });
 })();
 </script>
