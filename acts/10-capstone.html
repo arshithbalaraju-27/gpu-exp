@@ -5,6 +5,7 @@
   <script>try{var t=localStorage.getItem('gpux2-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <title>10 · The DCS Case Study — GPU Explorer</title>
 <meta name="description" content="Capstone: one electrostatics kernel climbs from 186 to 863 GFLOPS using every trick from the nine acts.">
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="../assets/tokens.css">
 <link rel="stylesheet" href="../assets/base.css">
 <link rel="stylesheet" href="../assets/components.css">
@@ -12,158 +13,256 @@
 <body>
 
 <!-- ============ HOOK ============ -->
-<section class="sec-2">
+<section>
   <div class="wrap">
     <p class="kicker">Act 10 · The DCS Case Study · PMPP Ch. 9</p>
-    <h1>The DCS Case Study: one kernel climbing 186 → 863 GFLOPS</h1>
-    <p class="lede">Nine lenses, one kernel. Watch the same problem climb from
-    <strong>186 to 863 GFLOPS</strong>.</p>
-    <p class="margin-note" id="replayProgress" hidden></p>
+    <h1>One kernel, nine acts: 186 → 863 GFLOPS</h1>
+    <p class="lede">This is the case study the whole book has been building toward.
+    The problem is real — place ions into a protein before a molecular-dynamics run —
+    and the book optimizes the same kernel, version after version, from a naive loop
+    to a three-GPU pipeline. You already own every move on the ladder. Time to watch
+    them cash in.</p>
+    <p class="margin-note" id="capProgress" hidden></p>
   </div>
 </section>
 
-<!-- ============ THE TRADE ============ -->
-<section>
-  <div class="wrap">
-    <p class="kicker">The Trade</p>
-    <h2>The problem, and the shape of the answer</h2>
-    <p style="max-width: 62ch;">Our problem comes straight out of VMD — <strong>Visual Molecular
-    Dynamics</strong>: place ions into a protein structure in preparation for molecular dynamics
-    simulation. That means computing <code>Potential<sub>j</sub> = Σ<sub>i</sub> Charge<sub>i</sub> /
-    r<sub>ij</sub></code> over M atoms × N grid points — O(M·N), <strong>hundreds of billions of
-    FLOPs</strong> for one realistic biomolecule, historically a batch job that we want fast enough
-    for interactive use.</p>
-    <p style="max-width: 62ch;">Every version on the ladder asks the gather question — "what does
-    this thread need?" instead of "where does this value go?" — backed by <strong>constant
-    memory</strong>, <strong>coalescing</strong>, and eventually <strong>multi-GPU</strong>. Each
-    answer adds its own <strong>index gymnastics</strong> (padding arithmetic, tile bookkeeping,
-    slice partitions), which is exactly why the naive version is worth writing first:
-    optimization is a <strong>ladder, not a leap</strong>, and the replay below names the act that
-    taught each rung.</p>
-  </div>
-</section>
-
-<!-- ============ THE REPLAY (SCRUBBER) ============ -->
+<!-- ============ THE SETUP (dissolved Trade) ============ -->
 <section class="sec-2">
   <div class="wrap">
-    <p class="kicker">Version by Version</p>
-    <h2>Direct Coulomb Summation (DCS) — four rungs</h2>
-    <p>The same DCS kernel, rewritten four times. Bars are
-    GFLOPS. Under each bar: the act that unlocked the rung.</p>
-
-    <figure class="fig">
-      <div id="replayScrub"></div>
-      <svg id="replaySvg" class="diag" viewBox="0 0 760 380" width="100%" role="img" aria-label="GFLOPS ladder: V1 186, V2 259, V3 291, multi-GPU 863">
-        <line x1="60" y1="310" x2="740" y2="310" stroke="var(--ink-3)" stroke-width="1.5"/>
-        <text class="d-lbl-sm" x="60" y="332">0</text>
-        <text class="d-lbl-sm" x="60" y="60" fill="var(--ink-3)">863 GFLOPS</text>
-        <line x1="60" y1="52" x2="740" y2="52" stroke="var(--line-2)" stroke-dasharray="4 4"/>
-
-        <g id="replayBars"></g>
-
-        <text class="d-num" id="replayCaption" x="60" y="366"></text>
-      </svg>
-      <figcaption>Fig. 1 — 186 → 259 → 291 on one GPU, then 863 across three. Every rung is an act you've already read.</figcaption>
-    </figure>
+    <p class="kicker">The Problem, and the Shape of the Answer</p>
+    <h2>Nine lenses, one kernel</h2>
+    <p style="max-width: 64ch;">Our job comes straight out of VMD — <strong>Visual Molecular
+    Dynamics</strong>: computing an <strong>electrostatic potential map</strong>,
+    <code>Potential<sub>j</sub> = Σ<sub>i</sub> Charge<sub>i</sub> / r<sub>ij</sub></code>, over
+    M atoms × N grid points, so we know where ions can dock (PMPP §9.1). It is
+    <em>hundreds of billions of FLOPs</em> for one realistic molecule — historically a batch job
+    that we want fast enough to be interactive (L6692–6695). This is a
+    <strong>throughput</strong> workload of the exact shape Act 01 described: massively parallel,
+    the same tiny arithmetic repeated on different data.</p>
+    <p style="max-width: 64ch;">The book's first decision sets the whole ladder: when a thread
+    finishes, does it <em>scatter</em> its atom's contribution out to every grid point (atomics,
+    conflicts, write storms), or does each thread <strong>gather</strong> all atoms into one
+    output it privately owns (no atomics) (PMPP §9.2, L6774–6783)? It gathers — and from there
+    the ladder is a tour of every lens you've already read. Act 02's grid decides who computes
+    what. Act 03's warps are what the scheduler hides latency with. Act 04's hierarchy says which
+    memory a fast kernel may touch and how often. Act 05's reuse instinct says a loaded value
+    should be worked many times before it's discarded. Act 06's divergence tax says a branch is
+    not free. Act 07's coalescing rule says the fastest-changing index must run along the
+    row. Act 08's register count decides how many blocks stay resident. Act 09's floating-point
+    order decides whether the sum is even the one you meant. Every rung below names the act it
+    came from — and the bill it charged.</p>
   </div>
 </section>
 
-<!-- ============ RUNG NOTES ============ -->
-<section>
+<!-- ============ THE LADDER (CENTERPIECE) ============ -->
+<section class="sec-3">
   <div class="wrap">
-    <p class="kicker">What Changed</p>
-    <h2>Each rung, in one breath</h2>
-    <div class="ledger">
-      <div class="ledger-row"><span class="ltag ltag-teal">V1 · 186</span>
-        <p class="ledger-text"><strong>Grid-centric gather</strong>: 1 thread = 1 grid point, accumulating in a <strong>private register</strong> — no scatter, no atomics. The base C code's three nested loops compile straight down: the outer two become the 2D thread grid, the innermost loop body becomes each thread's code. Atom coordinates &amp; charges live in <code>__constant__</code> memory (64&nbsp;KB chunks): every thread in a warp reads the <em>same</em> atom → broadcast + cache reuse. The arithmetic-intensity audit says it shouldn't work — <strong>9 FP ops per 4 memory elements</strong>, under the 8:1 ratio the machine wants — but all four accesses hit the <em>same</em> atom across the warp, so the constant-cache broadcast pushes the effective ratio <strong>past 10:1</strong> and global bandwidth stops being the limiter. <a href="../acts/05-tile.html">05 · Shared-Memory Tiling</a></p></div>
-      <div class="ledger-row"><span class="ltag ltag-teal">V2 · 259</span>
-        <p class="ledger-text"><strong>Thread granularity</strong>: each thread computes <strong>4 adjacent row points</strong>; the per-thread invariants (dy²+dz², the charge) are hoisted into registers. Instructions per 4 points: <strong>48 → 25</strong>, and constant-memory accesses 16 → 4. The price is more registers per thread — fewer blocks per SM — but the book's verdict is that it's <em>"a good tradeoff providing an excellent performance improvement."</em> <a href="../acts/08-cliff.html">08 · Registers &amp; Occupancy</a></p></div>
-      <div class="ledger-row"><span class="ltag ltag-teal">V3 · 291</span>
-        <p class="ledger-text"><strong>Half-warp coalescing</strong>: 16 consecutive threads cover a row segment, stride 16, and each thread widens to <strong>8 grid points</strong> (the G80's sweet spot); <strong>grid padding</strong> so every row lands on a 16-word boundary (x-dim padded to a multiple of 8×16 = 128 elements); global reads/writes deferred to the end of the kernel — the shorter live range <strong>saves eight registers</strong> → occupancy. The padding bill: a 100×100 slice pads to 128×112 — <strong>43% more elements</strong> (a fully padded 3D grid would cost 60%, which is exactly why the design walks 2D slices). <a href="../acts/07-ruler.html">07 · Memory Coalescing</a> + <a href="../acts/08-cliff.html">08 · Registers &amp; Occupancy</a></p></div>
-      <div class="ledger-row"><span class="ltag ltag-blue">Multi · 863</span>
-        <p class="ledger-text"><strong>Pipeline across GPUs</strong>: CPU p-threads — one per GPU, which the CUDA runtime requires — run a task pool of 2D grid slices over 3 GPUs. <strong>131×</strong> a single core; experiments that took a month on a PC box now take a <strong>few hours</strong>. (The book points at the WorkForce framework for the tedious, error-prone mechanics.)</p></div>
-    </div>
+    <p class="kicker">The Ladder · PMPP §9.2–§9.6</p>
+    <h2>Direct Coulomb Summation, rung by rung</h2>
+    <p>The same kernel, rewritten four times. Each rung adds one idea you now own; the
+    bars are the book's measured GFLOPS, and the card names the act behind each move —
+    and what that move cost. Scrub it forward and watch the bill for every fix.</p>
+
+    <style>
+      /* ---- Fig. 1 only (scoped) ---- */
+      #ladderFig .ladder-card { background: var(--card); border: 1px solid var(--line);
+        border-left: 4px solid var(--blue); border-radius: var(--radius);
+        padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+      #ladderFig .lc-act { align-self: flex-start; font-family: var(--font-mono);
+        font-size: 11px; text-transform: uppercase; letter-spacing: .05em;
+        padding: 3px 9px; border-radius: 999px; background: var(--blue-soft); color: var(--ink); }
+      #ladderFig .lc-title { margin: 0; font-size: 1.2rem; }
+      #ladderFig .lc-tag { display: block; font-family: var(--font-mono); font-size: 10px;
+        text-transform: uppercase; letter-spacing: .12em; color: var(--ink-3); margin-bottom: 3px; }
+      #ladderFig .lc-idea p, #ladderFig .lc-bill p { margin: 0; }
+      #ladderFig .lc-idea { border-left: 3px solid var(--teal); padding-left: 10px; font-size: 14.5px; line-height: 1.5; }
+      #ladderFig .lc-bill  { border-left: 3px solid var(--coral); padding-left: 10px; font-size: 14px; line-height: 1.5; color: var(--ink-2); }
+      #ladderFig .lc-gain { margin: 0; font-family: var(--font-mono); font-size: 12px;
+        font-weight: 600; color: var(--teal); }
+      #ladderFig .lc-code { margin: 0; padding: 12px 14px; font-size: 12px; line-height: 1.55; overflow-x: auto; }
+      #ladderFig .ladder-val { font-family: var(--font-mono); font-size: 15px; font-weight: 700; fill: var(--ink); }
+      @media (max-width: 860px) {
+        #ladderFig .lc-code { font-size: 11px; }
+        /* base.css uses 1fr at mobile, whose auto min-content is stretched by the
+           nowrap code block; minmax(0,1fr) lets the <pre> scroll instead of the page */
+        #ladderFig .figrow { grid-template-columns: minmax(0, 1fr); }
+      }
+    </style>
+
+    <figure class="fig" id="ladderFig">
+      <div class="figrow">
+        <div>
+          <svg id="fig-ladder" class="diag" viewBox="0 0 720 430" width="100%" role="img"
+               aria-labelledby="ladderTitle" aria-describedby="ladderFigcap"
+               aria-label="GFLOPS by kernel version: V1 186, V2 259, V3 291 on one GPU, then 863 across three GPUs.">
+            <text id="ladderTitle" class="d-lbl-sm" x="60" y="20" style="fill:var(--ink-2)">measured GFLOPS — PMPP Figs. 9.5, 9.7, 9.9, §9.6</text>
+
+            <!-- GPU-count brackets -->
+            <path d="M70 34 V40 M494 34 V40 M70 37 H494" fill="none" stroke="var(--line-2)" stroke-width="1"/>
+            <text class="d-lbl-sm" x="282" y="31" text-anchor="middle">single GPU</text>
+            <path d="M556 34 V40 M656 34 V40 M556 37 H656" fill="none" stroke="var(--blue)" stroke-width="1"/>
+            <text class="d-lbl-sm" x="606" y="31" text-anchor="middle" style="fill:var(--blue)">3 GPUs</text>
+
+            <!-- y axis + gridlines -->
+            <g stroke="var(--line-2)" stroke-dasharray="3 5">
+              <line x1="60" y1="293.3" x2="700" y2="293.3"/>
+              <line x1="60" y1="226.7" x2="700" y2="226.7"/>
+              <line x1="60" y1="160" x2="700" y2="160"/>
+              <line x1="60" y1="93.3" x2="700" y2="93.3"/>
+            </g>
+            <text class="d-num" x="54" y="297" text-anchor="end">200</text>
+            <text class="d-num" x="54" y="230" text-anchor="end">400</text>
+            <text class="d-num" x="54" y="164" text-anchor="end">600</text>
+            <text class="d-num" x="54" y="97" text-anchor="end">800</text>
+            <text class="d-lbl-sm" x="60" y="60" fill="var(--ink-3)">GFLOPS</text>
+
+            <!-- ideal 3x291 line -->
+            <line x1="60" y1="69" x2="700" y2="69" stroke="var(--coral)" stroke-width="1" stroke-dasharray="5 4"/>
+            <line x1="62" y1="69" x2="62" y2="78" stroke="var(--coral)" stroke-width="1"/>
+            <text class="d-num" x="66" y="88" style="fill:var(--coral)">3 × 291 = 873 ideal — 863 measured ≈ 10 GFLOPS of coordination</text>
+
+            <!-- baseline -->
+            <line x1="60" y1="360" x2="700" y2="360" stroke="var(--ink-3)" stroke-width="1.5"/>
+            <g id="ladderBars"></g>
+          </svg>
+          <div id="ladderScrub" style="margin-top:14px"></div>
+        </div>
+
+        <aside id="ladderCard" class="ladder-card" aria-describedby="ladderFigcap">
+          <span class="lc-act" id="lcAct"></span>
+          <h3 class="lc-title" id="lcTitle"></h3>
+          <div class="lc-idea"><span class="lc-tag">what changed</span><p id="lcIdea"></p></div>
+          <div class="lc-bill"><span class="lc-tag">the bill</span><p id="lcBill"></p></div>
+          <p class="lc-gain" id="lcGain"></p>
+          <pre class="lc-code"><code id="lcCode"></code></pre>
+        </aside>
+      </div>
+      <figcaption id="ladderFigcap">Fig. 1 — The DCS ladder (PMPP §9.2–§9.6). The book measured
+      186 (Fig. 9.5) → 259 (Fig. 9.7) → 291 (Fig. 9.9) GFLOPS on one GeForce 8800 GTX, then
+      863 across three cards (§9.6, L7258). Every bar is a lens you've read; every pink tag is
+      the act that taught it. The dashed coral line is the naive 3 × 291 = 873 — 863 measured is
+      the honest price of coordination. Book-published arithmetic is quoted as printed; see the
+      Numbers note on the V2 tally.</figcaption>
+    </figure>
   </div>
 </section>
 
 <!-- ============ THE MECHANISM ============ -->
 <section>
   <div class="wrap">
-    <p class="kicker">The Mechanism · Ch. 9, §9.4–§9.6</p>
-    <h2>The two hard parts of V3 — and the rung above it</h2>
-    <p>V2's profiling surprise was its <em>writes</em>. Four adjacent points per
-    thread sounds friendly, but it means that in any one store statement, thread
-    <em>t</em> writes cell 4<em>t</em>+j while thread <em>t</em>+1 writes cell
-    4<em>t</em>+4+j — the half-warp's 16 addresses march in steps of four, three
-    empty elements between every pair. Nothing to merge. V3 re-assigns the grid:
-    give the 16 <em>consecutive</em> points to the 16 threads of a half-warp,
-    then the NEXT 16 to the same threads, and repeat — with some experimentation,
-    <strong>eight points per thread</strong> turned out best on the G80. Now
-    every store statement touches 16 consecutive words (Fig.&nbsp;2).</p>
+    <p class="kicker">The Mechanism · §9.2 and §9.4</p>
+    <h2>Two moves worth reading closely</h2>
+    <p>The ladder's two hardest rungs are not the arithmetic — V2 and V3 barely change the
+    math. They are the two places where the <em>layout</em> does the winning: V1's reason to
+    exist at all, and V3's reassignment of memory to threads.</p>
 
-    <figure class="fig">
-      <svg id="v3Svg" class="diag" viewBox="0 0 760 320" width="100%" role="img" aria-label="V3 layout: a 128-element padded row split into eight 16-word round bands, thread 5's points 16 apart, padding hatched; below, one V3 write instruction covers 16 consecutive words while V2's covers every fourth word">
+    <!-- Fig 2: V1 constant broadcast -->
+    <figure class="fig" id="broadcastFig" style="margin-bottom:24px">
+      <svg id="fig-broadcast" class="diag" viewBox="0 0 760 300" width="100%" role="img"
+           aria-describedby="broadcastReadout broadcastNote"
+           aria-label="A warp of output threads all read the same atom element from constant memory, so the constant cache broadcasts one address to the whole warp instead of issuing many separate reads. Hover a thread to see that it reads the same address as the rest of the warp.">
+        <text class="d-lbl" x="24" y="26">V1 · why the naive gather already works (PMPP §9.2, L6918–6928)</text>
+
+        <g id="bcThreads"></g>
+
+        <!-- constant-memory broadcast bus -->
+        <line id="bcBus" x1="95" y1="170" x2="655" y2="170" stroke="var(--gold)" stroke-width="3"/>
+        <path id="bcDown" d="M375 170 V 214" fill="none" stroke="var(--gold)" stroke-width="3"/>
+        <rect id="bcAtom" class="d-box" x="255" y="216" width="240" height="46" rx="8"/>
+        <text class="d-lbl" x="375" y="236" text-anchor="middle">atominfo[atomid]</text>
+        <text class="d-lbl-sm" x="375" y="253" text-anchor="middle">constant memory — one cache line, broadcast</text>
+
+        <text class="d-lbl-sm" x="24" y="280" style="fill:var(--coral)">gather beats scatter: every thread privately owns its output → no atomics, no write conflicts</text>
+        <text class="d-lbl-sm" x="24" y="296" style="fill:var(--gold)">one address per warp instruction → up to 32 threads served by one read</text>
+      </svg>
+      <p id="broadcastReadout" aria-live="polite" style="margin:10px 0 0;font-family:var(--font-mono);font-size:12px;color:var(--ink-2)">hover a thread — each reads the same atom element as the whole warp.</p>
+      <p id="broadcastNote" style="margin:8px 0 0;font-size:12px;line-height:1.55;color:var(--ink-2)">The audit looks bad — nine FLOPs for four memory elements, under the 8:1 bar a machine wants. But all four reads are the <em>same</em> <code>atominfo[]</code> element across the warp, cached and broadcast, so the effective ratio clears 10:1 and global bandwidth never binds. This is Act 04's hierarchy (cheap cached reads) doing the work of Act 05's reuse.</p>
+      <figcaption>Fig. 2 — V1's constant-cache broadcast (PMPP §9.2). One atom element, read by a whole warp at once: the constant cache issues one broadcast instead of many DRAM trips. The gather formulation is what makes each thread's output private — no atomics.</figcaption>
+    </figure>
+
+    <!-- Fig 3: V3 coalescing + padding -->
+    <figure class="fig" id="coalesceFig">
+      <svg id="fig-coalesce" class="diag" viewBox="0 0 760 356" width="100%" role="img"
+           aria-describedby="coalesceReadout coalesceFigcap"
+           aria-label="V3 layout: a 128-element padded row split into eight 16-word round bands, thread 5's points 16 apart, padding hatched. Below, one V3 write instruction covers 16 consecutive words while V2's covers every fourth word. Hover a round to see its half-warp.">
         <defs>
           <pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <rect width="7" height="7" fill="var(--coral-soft)"/>
             <line x1="0" y1="0" x2="0" y2="7" stroke="var(--coral)" stroke-width="2" opacity=".55"/>
           </pattern>
         </defs>
-        <text class="d-lbl" x="60" y="30">V3 · one padded row of the energy grid — 100 real elements + 28 padding = 128</text>
+        <text class="d-lbl" x="60" y="26">V3 · one padded row of the energy grid — 100 real elements + 28 padding = 128 (PMPP §9.4)</text>
 
-        <g id="v3Row"></g>
+        <g id="coalesceRow"></g>
+        <text class="d-lbl-sm" x="60" y="150" style="fill:var(--gold)">gold — thread 5's eight points, 16 apart (5, 21, …, 117); the last two land in padding: computed, written, ignored</text>
 
-        <text class="d-lbl-sm" x="60" y="150" fill="var(--gold)">gold — thread 5's eight points, 16 apart (cells 5, 21, 37, …, 117); the last two land in padding: computed, written, ignored</text>
+        <text class="d-num" x="60" y="166">ONE write instruction · V3 round 3 — the half-warp's 16 addresses:</text>
+        <rect x="60" y="172" width="320" height="20" rx="2" fill="var(--paper-2)" stroke="var(--line-2)"/>
+        <rect x="220" y="172" width="78" height="20" rx="2" fill="var(--teal)"/>
+        <text class="d-lbl-sm" x="395" y="186" style="fill:var(--teal)">16 consecutive words → ONE transaction ✔</text>
 
-        <!-- V3 write instruction -->
-        <text class="d-num" x="60" y="164">ONE write instruction · V3 round 3 — the half-warp's 16 addresses:</text>
-        <rect x="60" y="170" width="320" height="20" rx="2" fill="var(--paper-2)" stroke="var(--line-2)"/>
-        <rect x="220" y="170" width="78" height="20" rx="2" fill="var(--teal)"/>
-        <text class="d-lbl-sm" x="395" y="184" fill="var(--teal)">16 consecutive words → ONE transaction ✔</text>
-
-        <!-- V2 write statement -->
-        <text class="d-num" x="60" y="219">ONE write statement · V2 — adjacent points, thread t writes cell 4t+j:</text>
-        <rect x="60" y="225" width="320" height="20" rx="2" fill="var(--paper-2)" stroke="var(--line-2)"/>
+        <text class="d-num" x="60" y="221">ONE write statement · V2 — adjacent points, thread <tspan style="font-style:italic">t</tspan> writes cell 4<tspan style="font-style:italic">t</tspan>+j:</text>
+        <rect x="60" y="227" width="320" height="20" rx="2" fill="var(--paper-2)" stroke="var(--line-2)"/>
         <g id="v2Slivers" fill="var(--teal)"></g>
-        <line x1="60" y1="252" x2="380" y2="252" stroke="var(--coral)" stroke-dasharray="3 3"/>
-        <text class="d-lbl-sm" x="60" y="266" fill="var(--coral)">stride 4 — three empty elements between every pair of lanes → 16 scattered addresses</text>
-        <text class="d-lbl-sm" x="395" y="239" fill="var(--coral)">lanes 4 apart — nothing to merge ✘</text>
+        <line x1="60" y1="254" x2="380" y2="254" stroke="var(--coral)" stroke-dasharray="3 3"/>
+        <text class="d-lbl-sm" x="60" y="268" style="fill:var(--coral)">stride 4 — three empty elements between every pair of lanes → 16 scattered addresses</text>
+        <text class="d-lbl-sm" x="395" y="241" style="fill:var(--coral)">lanes 4 apart — nothing to merge ✘</text>
 
-        <text class="d-num" x="60" y="292">V3 assigns 16 consecutive points to the half-warp's 16 threads, then the next 16 to the same threads — 8 rounds × 8 points</text>
-        <text class="d-lbl-sm" x="60" y="310" fill="var(--pink)">rows must start on 16-word boundaries → pad x to a multiple of 8 × 16 = 128 (up to 1,016 B/row); up to 15 spare rows keep the last block-row out of the next slice</text>
+        <text class="d-num" x="60" y="292">V3 assigns 16 consecutive points to the half-warp's 16 threads, then the next 16</text>
+        <text class="d-num" x="60" y="308">to the same threads — 8 rounds × 8 points; padding aims the addresses, no bounds tests</text>
+        <text class="d-lbl-sm" x="60" y="326" style="fill:var(--pink)">rows must start on 16-word boundaries → pad x to a multiple of 8 × 16 = 128 (up to 1,016 B/row);</text>
+        <text class="d-lbl-sm" x="60" y="342" style="fill:var(--pink)">up to 15 spare rows keep the last block-row out of the next slice</text>
       </svg>
-      <figcaption>Fig. 2 — V3's index gymnastics, one padded row. Eight teal rounds; in each, the half-warp's 16 threads write 16 consecutive words — one coalesced segment. Gold: thread 5's eight points, 16 apart (its x-coordinates offset by gridspacing × BLOCKSIZEX = 16). Coral hatch: padding — up to 127 elements (1,016&nbsp;B) per row — so every row starts on a 16-word boundary; up to 15 spare rows stop the last block-row spilling into the next slice of the 3D array. Bottom strips: why V2 had to change — its four adjacent points per thread put one write statement's 16 addresses at 0, 4, 8, …</figcaption>
+      <p id="coalesceReadout" aria-live="polite" style="margin:10px 0 0;font-family:var(--font-mono);font-size:12px;color:var(--ink-2)">hover a round — the half-warp's 16 threads write 16 consecutive words.</p>
+      <figcaption id="coalesceFigcap">Fig. 3 — V3's index gymnastics, one padded row (PMPP §9.4, Fig. 9.8/9.9). Eight teal rounds; in each, a half-warp's 16 threads write 16 consecutive words — one coalesced segment. Gold: thread 5's eight points, 16 apart. Coral hatch: padding — up to 127 elements (1,016 B) per row — so every row starts on a 16-word boundary; up to 15 spare rows stop the last block-row spilling into the next slice. Bottom strips: why V2 had to change — its four adjacent points put one write's 16 addresses at 0, 4, 8, ….</figcaption>
     </figure>
 
-    <p>The layout half of the fix is the padding. A half-warp coalesces only if
-    its 16-word run starts on a <strong>16-word boundary</strong> — so every row
-    of the 3D energy grid must begin aligned, which means padding the
-    x-dimension to a multiple of 8×16 = 128 elements. The last row of thread
-    blocks gets up to 15 spare rows so it can't spill into the next slice — a
-    bounds test would have worked too, but tests are overhead instructions, and
-    overhead is what V2 just finished eliminating. The bill: 100×100 becomes
-    128×112, <strong>43% more elements</strong>; padding the whole 3D grid
-    would cost 60% (100³ → 128×112×112), which is exactly why the design walks
-    the grid as 2D slices and pads only the working slice. And one more
-    register win: moving the <code>energygrid[]</code> read from the top of the
-    kernel to the end — after the atom loop — shortens the value's live range
-    and <strong>saves eight registers</strong>, so more blocks fit per SM.</p>
+    <div class="figrow" style="margin-top:24px">
+      <div>
+        <p>The layout half of the fix is the padding. A half-warp coalesces only if its 16-word
+        run starts on a <strong>16-word boundary</strong> — so every row of the 3D energy grid
+        must begin aligned, which means padding the x-dimension to a multiple of 8×16 = 128
+        elements (L7084–7087). The last row of thread blocks gets up to 15 spare rows so it can't
+        spill into the next slice (L7125–7128) — a bounds test would have worked too, but tests are
+        overhead instructions, and overhead is what V2 just finished eliminating (so is the
+        control divergence a test would introduce — Act 06). The bill: 100×100 becomes 128×112,
+        <strong>43% more elements</strong>; padding the whole 3D grid would cost 60%, which is
+        exactly why the design walks the grid as 2D slices (L7129–7137). And one more register
+        win: moving the <code>energygrid[]</code> read from the top of the kernel to the end
+        shortens the value's live range and <strong>saves eight registers</strong> (L7142–7152),
+        so more blocks fit per SM — Act 08 again.</p>
+      </div>
+      <aside class="margin-note">
+        <p><strong>Why gather is not just tidier.</strong> Scatter means many threads update one
+        grid point: memory hardware needs atomic operations to keep the updates from colliding and
+        to make the order deterministic. Gather gives each output exactly one owner, so an ordinary
+        register accumulates the whole sum and one store writes it out (PMPP §9.2, L6774–6783).</p>
+        <p style="margin-top:10px">The atom sum inside that register is still a sequential,
+        order-dependent floating-point reduction (Act 09) — fast <code>rsqrtf</code> approximations
+        and all.</p>
+      </aside>
+    </div>
+  </div>
+</section>
 
-    <p>The last rung isn't in the kernel at all. The slice-at-a-time design was
-    built for this: the CUDA runtime requires each GPU to have its own CPU
-    p-thread; the CPU forms a <strong>task pool</strong> where each task is one
-    2D slice; whenever a GPU comes free, its p-thread grabs the next slice,
-    transfers it, and streams the atom chunks through that GPU's constant
-    memory (Fig.&nbsp;3).</p>
+<!-- ============ THE LAST RUNG: MULTI-GPU ============ -->
+<section class="sec-2">
+  <div class="wrap">
+    <p class="kicker">The Last Rung · §9.6</p>
+    <h2>The rung above the kernel</h2>
+    <p>The final step isn't in the kernel at all. The slice-at-a-time design was built for this:
+    the CUDA runtime requires each GPU to have its own CPU p-thread, so the CPU forms a
+    <strong>task pool</strong> where each task is one 2D slice; whenever a GPU comes free, its
+    p-thread grabs the next slice, transfers it, and streams the atom chunks through that GPU's
+    constant memory.</p>
 
     <figure class="fig">
-      <svg id="poolSvg" class="diag" viewBox="0 0 760 300" width="100%" role="img" aria-label="Multi-GPU task pool: a host CPU with one p-thread per GPU, a stack of 2D slice tasks, and three GPU lanes pulling slices; 863 of an ideal 873 GFLOPS, 131 times a single core, 700 watts">
-        <!-- CPU -->
+      <svg id="fig-pool" class="diag" viewBox="0 0 760 312" width="100%" role="img"
+           aria-label="Multi-GPU task pool: a host CPU with one p-thread per GPU, a stack of 2D slice tasks, and three GPU lanes pulling slices; 863 of an ideal 873 GFLOPS, 131 times a single core, 700 watts">
         <rect x="280" y="26" width="200" height="56" rx="6" class="d-ctl"/>
         <text class="d-lbl" x="380" y="48" text-anchor="middle">host CPU</text>
         <text class="d-lbl-sm" x="380" y="66" text-anchor="middle">one p-thread per GPU</text>
 
-        <!-- task pool stack -->
         <g id="poolStack">
           <rect x="88"  y="94"  width="170" height="20" rx="3" class="d-box" opacity="0.45"/>
           <rect x="81"  y="102" width="170" height="20" rx="3" class="d-box" opacity="0.6"/>
@@ -172,14 +271,12 @@
           <rect x="60"  y="126" width="170" height="20" rx="3" class="d-box"/>
         </g>
         <text class="d-lbl-sm" x="145" y="140" text-anchor="middle">task pool — one 2D slice per task</text>
-        <text class="d-lbl-sm" x="60" y="170" fill="var(--pink)">each p-thread grabs the next slice whenever its GPU comes free</text>
+        <text class="d-lbl-sm" x="60" y="170" style="fill:var(--pink)">each p-thread grabs the next slice whenever its GPU comes free</text>
 
-        <!-- flows -->
-        <path class="flow" data-dur="1.2" d="M340 82 C300 140 180 160 150 210"/>
-        <path class="flow" data-dur="1.5" d="M380 82 C380 140 380 160 380 210"/>
-        <path class="flow" data-dur="1.8" d="M420 82 C460 140 580 160 610 210"/>
+        <path class="flow" data-dur="1.2" stroke="var(--blue)" d="M340 82 C300 140 180 160 150 210"/>
+        <path class="flow" data-dur="1.5" stroke="var(--blue)" d="M380 82 C380 140 380 160 380 210"/>
+        <path class="flow" data-dur="1.8" stroke="var(--blue)" d="M420 82 C460 140 580 160 610 210"/>
 
-        <!-- GPUs -->
         <rect x="60"  y="210" width="180" height="48" rx="6" class="d-reg"/>
         <text class="d-lbl" x="150" y="230" text-anchor="middle">GPU 0 · 8800 GTX</text>
         <text class="d-lbl-sm" x="150" y="248" text-anchor="middle">atoms stream via __constant__</text>
@@ -190,48 +287,16 @@
         <text class="d-lbl" x="610" y="230" text-anchor="middle">GPU 2 · 8800 GTX</text>
         <text class="d-lbl-sm" x="610" y="248" text-anchor="middle">atoms stream via __constant__</text>
 
-        <!-- verdicts -->
-        <text class="d-num" x="60" y="286">3 × 291 = 873 ideal · 863 measured — coordination eats ~10 GFLOPS</text>
-        <text class="d-num" x="700" y="286" text-anchor="end">131× a single CPU core · 700 W for the whole PC</text>
+        <text class="d-num" x="60" y="284">3 × 291 = 873 ideal · 863 measured — coordination eats ~10 GFLOPS</text>
+        <text class="d-num" x="60" y="302">131× a single CPU core · 700 W for the whole PC</text>
       </svg>
-      <figcaption>Fig. 3 — The task-pool pipeline (§9.6). The CUDA runtime requires each GPU to be driven by its own p-thread; the CPU forms a task pool where each task is one 2D energy-grid slice. Whenever a GPU comes free, its p-thread picks up the next slice, transfers it, and streams the atom chunks through that GPU's constant memory. Three GeForce 8800 GTX cards measured <strong>863 GFLOPS</strong> — 117 billion atom evaluations per second, <strong>131×</strong> a single CPU core, on 700&nbsp;W of whole-system power. Experiments that took a month on a PC box now take a few hours.</figcaption>
-    </figure>
-  </div>
-</section>
-
-<!-- ============ THE KERNEL, UNREDACTED ============ -->
-<section class="sec-2">
-  <div class="wrap">
-    <p class="kicker">The Kernel, Unredacted</p>
-    <h2>Tiled matmul — every rung on display</h2>
-    <p>The kernel you've been dismantling all course long, whole. Hover the
-    highlighted lines: each annotation is a door back to the act that earned it.</p>
-
-    <figure class="fig">
-<pre id="capKernel"><code><span class="tk-kw">#define</span> TILE <span class="tk-num">16</span>
-
-<span class="tk-kw">__global__</span> <span class="tk-kw">void</span> <span class="tk-fn">matMulTiled</span>(<span class="tk-kw">float</span>* Md, <span class="tk-kw">float</span>* Nd, <span class="tk-kw">float</span>* Pd, <span class="tk-kw">int</span> W) {
-  <span class="tk-kw">__shared__</span> <span class="tk-kw">float</span> Mds[TILE][TILE];          <span class="tk-cm"><a href="../acts/05-tile.html">// ← 05 · Shared-Memory Tiling: stage through shared</a></span>
-  <span class="tk-kw">__shared__</span> <span class="tk-kw">float</span> Nds[TILE][TILE];
-
-  <span class="tk-kw">int</span> row = blockIdx.y*TILE + threadIdx.y;
-  <span class="tk-kw">int</span> col = blockIdx.x*TILE + threadIdx.x;
-  <span class="tk-kw">float</span> p = <span class="tk-num">0.0f</span>;                            <span class="tk-cm"><a href="../acts/10-capstone.html">// ← 10 · gather: private accumulator, no scatter</a></span>
-
-  <span class="tk-kw">for</span> (<span class="tk-kw">int</span> ph = <span class="tk-num">0</span>; ph &lt; W/TILE; ++ph) {
-    <span class="tk-hl" data-bind="ldm" tabindex="0">Mds[threadIdx.y][threadIdx.x] = Md[row*W + ph*TILE + threadIdx.x];</span>  <span class="tk-cm"><a href="../acts/07-ruler.html">// ← 07 · threadIdx.x along the row: coalesced</a></span>
-    <span class="tk-hl" data-bind="ldn" tabindex="0">Nds[threadIdx.y][threadIdx.x] = Nd[(ph*TILE + threadIdx.y)*W + col];</span>
-    <span class="tk-hl" data-bind="sync1" tabindex="0">__syncthreads();</span>                       <span class="tk-cm"><a href="../acts/05-tile.html">// ← 05 · tile complete before anyone reads it</a></span>
-
-    <span class="tk-kw">for</span> (<span class="tk-kw">int</span> k = <span class="tk-kw">0</span>; k &lt; TILE; ++k)
-      <span class="tk-hl" data-bind="fma" tabindex="0">p += Mds[threadIdx.y][k] * Nds[k][threadIdx.x];</span>  <span class="tk-cm"><a href="../acts/05-tile.html">// ← 05 · 2TILE× reuse per loaded element</a></span>
-
-    <span class="tk-hl" data-bind="sync2" tabindex="0">__syncthreads();</span>                       <span class="tk-cm">// ← 05 · nobody overwrites the tile mid-read</span>
-  }
-
-  <span class="tk-hl" data-bind="st" tabindex="0">Pd[row*W + col] = p;</span>                     <span class="tk-cm"><a href="../acts/08-cliff.html">// ← 08 · deferred store: register relief → occupancy</a></span>
-}</code></pre>
-      <figcaption>Fig. 4 — Every load is coalesced (07), every value is reused TILE times from shared (05), the accumulator never leaves a register (10), and the store waits until the end (08). This is the ladder, in 20 lines.</figcaption>
+      <figcaption>Fig. 4 — The task-pool pipeline (§9.6, L7244–7263). The CUDA runtime requires each
+      GPU to be driven by its own p-thread; the CPU forms a task pool where each task is one 2D
+      energy-grid slice. Whenever a GPU comes free, its p-thread picks up the next slice, transfers
+      it, and streams the atom chunks through that GPU's constant memory. Three GeForce 8800 GTX
+      cards measured <strong>863 GFLOPS</strong> — 117 billion atom evaluations per second,
+      <strong>131×</strong> a single CPU core, on 700&nbsp;W of whole-system power. Experiments that
+      took a month on a PC box now take a few hours.</figcaption>
     </figure>
   </div>
 </section>
@@ -241,40 +306,61 @@
   <div class="wrap">
     <p class="kicker">Numbers</p>
     <h2>The ladder, end to end</h2>
-<pre><code>single-core CPU (SSE3)  ·  baseline        →  V1 is already <span class="tk-num">~15×</span> ahead; the ladder tops out at <span class="tk-num">44×</span>
-V1  gather + __constant__   <span class="tk-num">186</span> GFLOPS    <span class="tk-cm">// 1 thread = 1 grid point · 18.6 B atom evals/s</span>
-V2  + 4 points/thread       <span class="tk-num">259</span> GFLOPS    <span class="tk-cm">// 48 → 25 instructions per 4 points · 33.4 B evals/s</span>
-V3  + coalescing + padding  <span class="tk-num">291</span> GFLOPS    <span class="tk-cm">// 8 pts/thread, 16-word rows · 39.5 B evals/s · best once the slice side exceeds ~300</span>
-3× GeForce 8800 GTX         <span class="tk-num">863</span> GFLOPS    <span class="tk-cm">// 131× single-core · 117 B evals/s · month → a few hours</span>
+<pre><code>single-core CPU (SSE3)  ·  baseline        →  V1 is already <span class="tk-num">14.8×</span> ahead; the single-GPU ladder tops out at <span class="tk-num">44×</span> (Fig. 9.10)
+V1  gather + __constant__   <span class="tk-num">186</span> GFLOPS    <span class="tk-cm">// 1 thread = 1 grid point · 18.6 B atom evals/s · L6915–6917</span>
+V2  + 4 points/thread       <span class="tk-num">259</span> GFLOPS    <span class="tk-cm">// 48 → 25 ops per 4 points · 33.4 B evals/s · L7003–7007</span>
+V3  + coalescing + padding  <span class="tk-num">291</span> GFLOPS    <span class="tk-cm">// 8 pts/thread, 128-wide rows · 39.5 B evals/s · best once slices exceed ~300 · L7140, L7157–7159</span>
+3× GeForce 8800 GTX         <span class="tk-num">863</span> GFLOPS    <span class="tk-cm">// 131× single-core · 117 B evals/s · month → a few hours · L7258–7262</span>
 
-<span class="tk-cm">// the crossover ledger (medium grid, book Fig. 9.11)</span>
+<span class="tk-cm">// the crossover ledger (medium grid, book Fig. 9.11) — L7234–7243</span>
 GPU launch floor            <span class="tk-num">~110 ms</span>      <span class="tk-cm">// paid before any speedup, whatever the atom count</span>
 ≤ 400 atoms                 CPU wins      <span class="tk-cm">// the launch floor never amortizes</span>
 100–1,000 atoms             flat          <span class="tk-cm">// GPU underutilized — waiting for work</span>
 ≥ 10,000 atoms              <span class="tk-num">44×</span>          <span class="tk-cm">// GPU fully utilized — and it stays 44× from there on</span>
 
 <span class="tk-hl">186 → 863 = 4.6× — without changing the physics by one line of math</span></code></pre>
+    <div class="figrow" style="margin-top:8px">
+      <div>
+        <p>Every figure above is printed in the book; the line numbers are its lines. One
+        book-internal quirk is worth keeping rather than tidying: §9.3 prints the V1→V2 operation
+        counts as a drop from 48 to 25 per four points (L7001–7003), but the components it lists
+        for V2 in the same paragraph — four constant accesses, five subtractions, nine additions,
+        five multiplications (L6996–6998) — sum to 23, not 25 (and the paragraph just above lists
+        three subtractions, L6993). We quote the published <strong>48 → 25</strong> and leave the
+        book's own accounting as it stands.</p>
+      </div>
+      <aside class="margin-note">
+        <p><strong>Derived, not printed:</strong> 3 × 291 = 873 and 863/186 = 4.6× are ours; the
+        book itself prints the three-GPU <em>measured</em> 863 and the 131× speedup, and the
+        14.8×/44× single-GPU speedups, without ever multiplying them out.</p>
+      </aside>
+    </div>
   </div>
 </section>
 
 <!-- ============ TRAP / FIX ============ -->
-<section class="sec-2">
+<section class="sec-3">
   <div class="wrap">
     <p class="kicker">Trap &amp; Fix</p>
+    <h2>The one decision that shapes everything</h2>
     <div class="pair">
       <div class="trap">
         <span class="pair-tag">Trap</span>
-        <p><strong>Scatter-first thinking.</strong> "Each atom adds its contribution
-        to every grid point it touches" is the honest, obvious formulation — and
-        it drags in atomics, conflicts, and write storms. The easy-to-write
-        version is the hard-to-run version.</p>
+        <p><strong>Scatter-first thinking.</strong> "Each atom adds its contribution to every
+        grid point it touches" is the honest, obvious formulation — and it drags in atomics,
+        conflicts, and write storms. The easy-to-write version is the hard-to-run version.</p>
+        <p>Later traps ride in the same slipstream: a per-access bounds test (overhead plus
+        divergence), storing a result you computed early (a register held through the whole loop),
+        and widening threads without watching the register file.</p>
       </div>
       <div class="fix">
         <span class="pair-tag">Fix</span>
-        <p><strong>Gather.</strong> Flip the question: one thread per <em>output</em>,
-        pulling from inputs. Fuse per-thread constants into registers, pad arrays
-        for coalescing, and pipeline independent tiles across devices. Four
-        sentences — the whole ladder.</p>
+        <p><strong>Gather, then aim the addresses.</strong> Flip the question: one thread per
+        <em>output</em>, pulling from inputs. Fuse per-thread constants into registers, pad arrays
+        so every row starts on a half-warp boundary, defer the global store to shorten the live
+        range, and pipeline independent slices across devices.</p>
+        <p>Four sentences — the entire ladder. And each sentence is one of the nine lenses you've
+        already read.</p>
       </div>
     </div>
   </div>
@@ -286,7 +372,7 @@ GPU launch floor            <span class="tk-num">~110 ms</span>      <span class
     <p class="kicker">Checkpoint</p>
     <h2>You built the ladder — name the rungs</h2>
 
-    <div class="check">
+    <div class="check" style="margin-bottom:16px">
       <p>V2 computes 4 adjacent points per thread. Which TWO earlier acts is that
       move drawing on, and what does each contribute?</p>
       <button class="check-btn btn-ghost" type="button">Reveal</button>
@@ -299,7 +385,7 @@ GPU launch floor            <span class="tk-num">~110 ms</span>      <span class
       </div>
     </div>
 
-    <div class="check">
+    <div class="check" style="margin-bottom:16px">
       <p>Why does deferring the global store to the end of the kernel (V3) raise
       occupancy, when the store happens after the main loop either way?</p>
       <button class="check-btn btn-ghost" type="button">Reveal</button>
@@ -307,8 +393,8 @@ GPU launch floor            <span class="tk-num">~110 ms</span>      <span class
         <p>It's not about <em>when</em> — it's about <em>how long the value lives</em>.
         Computing the result early keeps it (plus its address arithmetic) in a
         register through the whole loop, inflating regs/thread — remember the
-        cliff. Hoisting the store to the end shortens each live range, freeing
-        registers for more resident blocks.</p>
+        cliff. Hoisting the store to the end shortens each live range and saves
+        eight registers, freeing them for more resident blocks (L7142–7152).</p>
       </div>
     </div>
 
@@ -320,24 +406,87 @@ GPU launch floor            <span class="tk-num">~110 ms</span>      <span class
         <p>Coordination cost: the CPU task pool, slice boundaries, and imperfect
         load balance mean the three GPUs are never simultaneously 100% busy.
         Decomposition is never free — but at 131× single-core, it's the cheapest
-        572 GFLOPS in the whole course.</p>
+        rung in the whole course.</p>
       </div>
     </div>
   </div>
 </section>
 
-<!-- ============ WHERE NEXT ============ -->
+<!-- ============ RUN IT ============ -->
 <section class="sec-2">
   <div class="wrap">
+    <p class="kicker">Run It</p>
+    <h2>Rebuild the ladder yourself</h2>
     <div class="runcard">
-      <p class="kicker">Where Next</p>
-      <h2>Now run it yourself</h2>
-      <p>The Lab holds the notebooks behind every act — including the DCS
-      ladder. The Atlas collects the patterns for the day you meet a new kernel
-      and need the lens, fast.</p>
-      <p><a class="btn" href="../lab.html">The Lab — run the notebooks →</a>
+      <p>The Lab holds the notebooks behind every act. Start from the naive gather, add one rung
+      at a time, and profile after each — then try the coalesced V3 layout and count the padding
+      you paid for.</p>
+      <p style="margin-bottom:0"><a class="btn" href="../lab.html">The Lab — run the notebooks →</a>
       <a class="btn-ghost btn" href="../atlas.html">Browse the Atlas →</a></p>
     </div>
+  </div>
+</section>
+
+<!-- ============ CLOSING / GRADUATION ============ -->
+<section class="sec-3">
+  <div class="wrap">
+    <p class="kicker">The Notebook Continues</p>
+    <h2>863 GFLOPS was never the point</h2>
+    <p style="max-width: 64ch;">Look back at what each rung actually cost: a private register
+    per output, four fused points, a shifted grid, 43% padding, eight registers bought back, and
+    a task pool across three cards. None of it was clever arithmetic — the physics never changed.
+    It was ten small decisions about <em>where data lives and who owns it</em>, and you
+    recognized every one of them before this page named it.</p>
+    <p style="max-width: 64ch;">That is the skill the case study was really teaching, and it
+    outlives DCS. PMPP's Chapter 9 is one study of twelve: the advanced MRI case study
+    (Chapter 8) is the other memory-bound kernel, Chapter 10 steps back to problem decomposition
+    and computational thinking, Chapter 11 crosses to OpenCL, Chapter 12 looks ahead. Your next
+    kernel won't be an electrostatic map — it'll be a stencil, a reduction, a convolution, a
+    prefix sum. You'll know what to do: find the parallelism, choose gather, stage and reuse,
+    align the addresses, watch the registers, respect the floating-point order, and scale across
+    devices when one isn't enough.</p>
+    <p style="max-width: 64ch;">The ladder doesn't end at 863. It hands you the moves. The next
+    rung is something you write.</p>
+
+    <figure class="fig" id="fig-kernel" style="margin-top:28px">
+      <style>
+        /* ---- Fig. 5 only (scoped) ---- */
+        #capKernel .tk-hl { cursor: pointer; }
+        #capKernel .tk-hl:hover, #capKernel .tk-hl:focus { background: var(--blue-soft); }
+        #capKernel a { text-decoration-color: var(--ink-3); }
+      </style>
+      <p style="margin:0 0 14px;font-size:14px;color:var(--ink-2)">One last thing you can now
+      read straight through: the kernel the site has been un-redacting since Act 02. Same moves,
+      different workload — coalesced loads, reuse from shared memory, a register-only accumulator,
+      and a store that waits for the end.</p>
+<pre id="capKernel"><code><span class="tk-kw">#define</span> TILE <span class="tk-num">16</span>
+
+<span class="tk-kw">__global__</span> <span class="tk-kw">void</span> <span class="tk-fn">matMulTiled</span>(<span class="tk-kw">float</span>* Md, <span class="tk-kw">float</span>* Nd, <span class="tk-kw">float</span>* Pd, <span class="tk-kw">int</span> W) {
+  <span class="tk-kw">__shared__</span> <span class="tk-kw">float</span> Mds[TILE][TILE];          <span class="tk-cm"><a href="../acts/05-tile.html">// ← 05 · stage through shared</a></span>
+  <span class="tk-kw">__shared__</span> <span class="tk-kw">float</span> Nds[TILE][TILE];
+
+  <span class="tk-kw">int</span> row = blockIdx.y*TILE + threadIdx.y;
+  <span class="tk-kw">int</span> col = blockIdx.x*TILE + threadIdx.x;      <span class="tk-cm"><a href="../acts/02-launch.html">// ← 02 · one thread per output</a></span>
+  <span class="tk-kw">float</span> p = <span class="tk-num">0.0f</span>;                            <span class="tk-cm"><a href="../acts/10-capstone.html">// ← 10 · gather: private accumulator, no scatter</a></span>
+
+  <span class="tk-kw">for</span> (<span class="tk-kw">int</span> ph = <span class="tk-num">0</span>; ph &lt; W/TILE; ++ph) {
+    <span class="tk-hl" data-bind="ldm" tabindex="0">Mds[threadIdx.y][threadIdx.x] = Md[row*W + ph*TILE + threadIdx.x];</span>  <span class="tk-cm"><a href="../acts/07-ruler.html">// ← 07 · threadIdx.x along the row: coalesced</a></span>
+    <span class="tk-hl" data-bind="ldn" tabindex="0">Nds[threadIdx.y][threadIdx.x] = Nd[(ph*TILE + threadIdx.y)*W + col];</span>
+    <span class="tk-hl" data-bind="sync1" tabindex="0">__syncthreads();</span>                       <span class="tk-cm"><a href="../acts/05-tile.html">// ← 05 · tile complete before anyone reads it</a></span>
+
+    <span class="tk-kw">for</span> (<span class="tk-kw">int</span> k = <span class="tk-kw">0</span>; k &lt; TILE; ++k)
+      <span class="tk-hl" data-bind="fma" tabindex="0">p += Mds[threadIdx.y][k] * Nds[k][threadIdx.x];</span>  <span class="tk-cm"><a href="../acts/05-tile.html">// ← 05 · 2TILE× reuse per loaded element</a></span>
+
+    <span class="tk-hl" data-bind="sync2" tabindex="0">__syncthreads();</span>                       <span class="tk-cm"><a href="../acts/03-machine-room.html">// ← 03 · nobody overwrites the tile mid-read</a></span>
+  }
+
+  <span class="tk-hl" data-bind="st" tabindex="0">Pd[row*W + col] = p;</span>                     <span class="tk-cm"><a href="../acts/08-cliff.html">// ← 08 · deferred store: register relief → occupancy</a></span>
+}</code></pre>
+      <figcaption>Fig. 5 — The tiled matmul kernel, whole. Every load is coalesced (07), every
+      value is reused TILE times from shared memory (05), the accumulator never leaves a register
+      (10's gather discipline), and the store waits until the end (08). Same ladder, different
+      workload. This is the site's redacted kernel, fully legible.</figcaption>
+    </figure>
   </div>
 </section>
 
@@ -347,14 +496,25 @@ GPU launch floor            <span class="tk-num">~110 ms</span>      <span class
         data-prev="acts/09-bit.html|09 · Floating-Point Precision"
         data-next="lab.html|The Lab — run the notebooks"></script>
 <script>
-document.querySelectorAll('.check-btn').forEach(function(b){
-  b.addEventListener('click', function(){ b.closest('.check').classList.toggle('open'); });
+/* ---------- checkpoints (keyboard + ARIA, pattern from Act 03) ---------- */
+document.querySelectorAll('.check').forEach(function(card, i){
+  var b = card.querySelector('.check-btn'), a = card.querySelector('.check-ans');
+  if (!b || !a) { return; }
+  a.id = 'act10-check-' + i;
+  b.setAttribute('aria-controls', a.id);
+  function reveal(open){
+    card.classList.toggle('open', open);
+    b.setAttribute('aria-expanded', String(open));
+    a.setAttribute('aria-hidden', String(!open));
+  }
+  b.addEventListener('click', function(){ reveal(!card.classList.contains('open')); });
+  reveal(false);
 });
 
 /* ---- completed-acts readout (defensive: hides itself if API differs) ---- */
 (function(){
-  var out = document.getElementById('replayProgress');
-  if (!out || typeof GPUProgress === 'undefined') return;
+  var out = document.getElementById('capProgress');
+  if (!out || typeof GPUProgress === 'undefined') { return; }
   function paint(){
     try {
       var all = GPUProgress.all();
@@ -371,142 +531,292 @@ document.querySelectorAll('.check-btn').forEach(function(b){
   if (GPUProgress.onChange) GPUProgress.onChange(paint);
 })();
 
-/* ---- THE REPLAY scrubber: bars grow from absolute t01 ---- */
+/* ============================================================
+   Fig. 1 — THE LADDER: scrubbable GFLOPS replay + what-changed card.
+   Everything is drawn ABSOLUTELY from (step i, t01): bars k<i are full,
+   bar i grows with t01, bars k>i are ghosts. Back-scrub restores exactly.
+   ============================================================ */
 (function(){
+  if (typeof GPUScrubber === 'undefined') { return; }
   var NS = 'http://www.w3.org/2000/svg';
-  var g = document.getElementById('replayBars');
-  var BASE = 310, MAXH = 250, MAXV = 863;
+  var g = document.getElementById('ladderBars');
+  var scrub = document.getElementById('ladderScrub');
+  var svg = document.getElementById('fig-ladder');
+  if (!g || !scrub || !svg) { return; }
+
+  var BASE = 360, MAXH = 300, MAXV = 900;
+  var XS = [70, 232, 394, 556], W = 100, VALS = [186, 259, 291, 863];
+  var VERSION = ['V1', 'V2', 'V3', '×3 GPUs'];
+  var ACTLABEL = ['02 organization', '08 registers', '07 coalescing', '02+03 pipeline'];
   function h(v){ return v / MAXV * MAXH; }
 
-  var defs = [
-    { x: 100, w: 110, v: 186, fill: 'var(--gold-soft)',  stroke: 'var(--gold)',
-      name: 'V1 · gather + __constant__', act: '05 · Shared-Memory Tiling' },
-    { x: 250, w: 110, v: 259, fill: 'var(--gold-soft)',  stroke: 'var(--gold)',
-      name: 'V2 · 4 points/thread',       act: '08 · Registers & Occupancy' },
-    { x: 400, w: 110, v: 291, fill: 'var(--teal-soft)',  stroke: 'var(--teal)',
-      name: 'V3 · coalesced + padded',    act: '07 · Memory Coalescing' },
-    { x: 550, w: 110, v: 863, fill: 'var(--blue-soft)',  stroke: 'var(--blue)',
-      name: '3 GPUs · task pool',         act: 'pipeline' }
+  var STEPS = [
+    {
+      act: 'Act 02 · Grids, Blocks &amp; Threads  ·  Act 04 · The Memory Hierarchy',
+      accent: 'var(--blue)',
+      title: 'V1 — Gather: one output per thread',
+      step: 'V1 · gather, one thread per grid point',
+      idea: 'The base C\u2019s two outer loops become the 2D thread grid; the inner loop body becomes each thread\u2019s code. One thread owns one grid point and accumulates every atom into a private register — no scatter, no atomics (PMPP §9.2). Atom coordinates and charges live in <code>__constant__</code> memory, streamed in 64&nbsp;KB chunks (L6805\u20136808), and <code>rsqrtf</code> — a fast approximation (Act 09) — is the whole denominator.',
+      bill: 'Four constant reads per nine FLOPs, under the machine\u2019s 8:1 bar (L6918\u20136921). V1 clears it only because every thread in a warp reads the <em>same</em> atom element and the constant cache broadcasts it (L6922\u20136928). Still issue-bound — and the per-atom sum is order-dependent (Act 09).',
+      gain: 'baseline · 14.8× a single CPU core (Fig. 9.10)',
+      code: '<span class="tk-kw">float</span> <span class="tk-id">energyval</span> = <span class="tk-num">0.0f</span>;\n' +
+            '<span class="tk-kw">for</span> (<span class="tk-id">atomid</span>=<span class="tk-num">0</span>; <span class="tk-id">atomid</span>&lt;<span class="tk-id">numatoms</span>; <span class="tk-id">atomid</span>++) {\n' +
+            '  <span class="tk-kw">float</span> <span class="tk-id">dx</span> = <span class="tk-id">coorx</span> - <span class="tk-id">atominfo</span>[<span class="tk-id">atomid</span>].<span class="tk-id">x</span>;\n' +
+            '  <span class="tk-kw">float</span> <span class="tk-id">dy</span> = <span class="tk-id">coory</span> - <span class="tk-id">atominfo</span>[<span class="tk-id">atomid</span>].<span class="tk-id">y</span>;\n' +
+            '  <span class="tk-hl">energyval += atominfo[atomid].w * rsqrtf(dx*dx + dy*dy + atominfo[atomid].z);</span>\n' +
+            '}\n' +
+            '<span class="tk-hl">energygrid[outaddr] = curenergy + energyval;</span>'
+    },
+    {
+      act: 'Act 08 · Registers &amp; Occupancy  ·  Act 05 · Shared-Memory Tiling',
+      accent: 'var(--teal)',
+      title: 'V2 — Four points per thread',
+      step: 'V2 · four points per thread',
+      idea: 'Fuse four threads\u2019 work into one. Each thread computes <strong>four adjacent grid points</strong>; the per-atom invariants — <code>dy*y</code>+dz\u00b2 and the charge — are hoisted into registers once and reused four times (PMPP §9.3, Fig. 9.7, L6964\u20136977). Operations for four points drop from the book\u2019s <strong>48 to 25</strong> (L7003). The reuse instinct is Act 05; the thread-granularity trade is Act 08.',
+      bill: 'More registers per thread → fewer resident blocks per SM — Act 08\u2019s cliff. The book still judges it a good tradeoff (L7011\u20137014). And four adjacent outputs quietly break store coalescing: two neighbouring lanes\u2019 addresses sit three elements apart (L7022\u20137028).',
+      gain: '+73 GFLOPS · 1.39× over V1',
+      code: '<span class="tk-kw">for</span> (<span class="tk-id">atomid</span>=<span class="tk-num">0</span>; <span class="tk-id">atomid</span>&lt;<span class="tk-id">numatoms</span>; <span class="tk-id">atomid</span>++) {\n' +
+            '  <span class="tk-hl"><span class="tk-kw">float</span> dy = coory - atominfo[atomid].y;</span>\n' +
+            '  <span class="tk-hl"><span class="tk-kw">float</span> dysqpdzsq = (dy*dy) + atominfo[atomid].z;</span>  <span class="tk-cm">// y,z kept once</span>\n' +
+            '  <span class="tk-hl"><span class="tk-kw">float</span> charge = atominfo[atomid].w;</span>\n' +
+            '  <span class="tk-kw">float</span> dx1 = coorx1 - x;  <span class="tk-cm">// … dx2, dx3, dx4</span>\n' +
+            '  energyvalx1 += charge * rsqrtf(dx1*dx1 + dysqpdzsq);  <span class="tk-cm">// ×4 points</span>\n' +
+            '}'
+    },
+    {
+      act: 'Act 07 · Memory Coalescing  ·  Act 08 · Registers &amp; Occupancy',
+      accent: 'var(--teal)',
+      title: 'V3 — Coalesce the writes, pad the rows',
+      step: 'V3 · coalesce writes, pad rows',
+      idea: 'Give the 16 threads of a half-warp 16 <em>consecutive</em> points, then the next 16 to the same threads, eight points per thread (PMPP §9.4, Fig. 9.9). Pad every row so it starts on a 16-word boundary, and defer the global read and write to the very end. This is Act 07\u2019s coalescing rule, aimed by the index math.',
+      bill: '100×100 pads to 128×112 — <strong>43% more elements</strong>; padding the whole 3D grid would cost 60%, which is why the design walks 2D slices (L7129\u20137137). No bounds tests: padding aims the addresses, and a test would add instructions plus control divergence (L7092\u20137095) — Act 06\u2019s tax.',
+      gain: '+32 GFLOPS · 1.12× · 44× a single CPU core (Fig. 9.10)',
+      code: '<span class="tk-hl"><span class="tk-kw">float</span> gridspacing_coalesce = gridspacing * BLOCKSIZEX;</span>\n' +
+            '<span class="tk-kw">for</span> (<span class="tk-id">atomid</span>=<span class="tk-num">0</span>; …) {\n' +
+            '  <span class="tk-kw">float</span> dy = coory - atominfo[atomid].y;\n' +
+            '  <span class="tk-kw">float</span> dyz2 = (dy*dy) + atominfo[atomid].z;\n' +
+            '  energyvalx1 += atominfo[atomid].w * rsqrtf(dx1*dx1 + dyz2);  <span class="tk-cm">// ×8</span>\n' +
+            '}\n' +
+            '<span class="tk-hl">energygrid[outaddr] += energyvalx1;</span>  <span class="tk-cm">// read + write deferred to the end</span>'
+    },
+    {
+      act: 'Act 02 · Grids, Blocks &amp; Threads  ·  Act 03 · Warps &amp; Latency Hiding',
+      accent: 'var(--blue)',
+      title: '×3 GPUs — a task pool of slices',
+      step: '×3 GPUs · a task pool of slices — 863 GFLOPS',
+      idea: 'The slice-at-a-time design was built for this. The host launches one CPU p-thread per GPU (the runtime requires it), forms a task pool where each task is one 2D slice, and every freed GPU\u2019s p-thread grabs the next slice and streams atoms through its own constant memory (PMPP §9.6). Independent blocks — Act 02\u2019s transparent scalability — are what make the split free.',
+      bill: 'Coordination is real: 3 × 291 = 873 ideal, 863 measured — about 10 GFLOPS lost to task-pool overhead and load imbalance. Three 8800 GTX cards, 700&nbsp;W, 131× a single core; a month on a PC box becomes a few hours (L7258\u20137262).',
+      gain: '+572 GFLOPS · 2.97× over V3 · 131× a single core',
+      code: '<span class="tk-cm">// host: one CPU p-thread per GPU, one task per 2D slice</span>\n' +
+            '<span class="tk-kw">for</span> (;;) {\n' +
+            '  <span class="tk-id">slice</span> = <span class="tk-fn">task_pool_next</span>(&amp;pool, gpu_id);\n' +
+            '  <span class="tk-kw">if</span> (!slice) <span class="tk-kw">break</span>;\n' +
+            '  <span class="tk-fn">cudaMemcpy</span>(…, slice, HostToDevice);\n' +
+            '  <span class="tk-fn">dcsKernel</span>&lt;&lt;&lt;grid, block&gt;&gt;&gt;(…);  <span class="tk-cm">// atoms via __constant__</span>\n' +
+            '}'
+    }
   ];
 
-  var nodes = defs.map(function(d){
-    var bar = document.createElementNS(NS, 'rect');
-    bar.setAttribute('x', d.x); bar.setAttribute('y', BASE);
-    bar.setAttribute('width', d.w); bar.setAttribute('height', 0);
-    bar.setAttribute('rx', 4);
-    bar.setAttribute('fill', d.fill); bar.setAttribute('stroke', d.stroke);
-    bar.setAttribute('stroke-width', 1.5);
-    g.appendChild(bar);
+  function el(tag, attrs, text){
+    var n = document.createElementNS(NS, tag);
+    for (var k in attrs) { n.setAttribute(k, attrs[k]); }
+    if (text != null) { n.textContent = text; }
+    return n;
+  }
 
-    var val = document.createElementNS(NS, 'text');
-    val.setAttribute('x', d.x + d.w/2); val.setAttribute('y', BASE - 8);
-    val.setAttribute('text-anchor', 'middle');
-    val.setAttribute('class', 'd-lbl');
-    g.appendChild(val);
-
-    var lbl = document.createElementNS(NS, 'text');
-    lbl.setAttribute('x', d.x + d.w/2); lbl.setAttribute('y', BASE + 22);
-    lbl.setAttribute('text-anchor', 'middle');
-    lbl.setAttribute('class', 'd-lbl-sm');
-    lbl.textContent = d.name;
-    g.appendChild(lbl);
-
-    var act = document.createElementNS(NS, 'text');
-    act.setAttribute('x', d.x + d.w/2); act.setAttribute('y', BASE + 40);
-    act.setAttribute('text-anchor', 'middle');
-    act.setAttribute('class', 'd-num');
-    act.setAttribute('fill', 'var(--pink)');
-    act.textContent = d.act;
-    g.appendChild(act);
-
-    return { bar: bar, val: val };
+  var nodes = VALS.map(function(v, k){
+    var x = XS[k];
+    g.appendChild(el('rect', { x: x, y: BASE - h(v), width: W, height: h(v), rx: 4,
+      fill: 'none', stroke: 'var(--teal)', 'stroke-width': 1.5, 'stroke-dasharray': '4 5', opacity: 0.28 }));
+    var fill = el('rect', { x: x, y: BASE, width: W, height: 0, rx: 4, 'data-role': 'fill',
+      fill: 'var(--teal-soft)', stroke: 'var(--teal)', 'stroke-width': 1.5 });
+    var cur = el('rect', { x: x - 4, y: BASE - h(v) - 4, width: W + 8, height: h(v) + 8, rx: 6,
+      fill: 'none', stroke: 'var(--pink)', 'stroke-width': 2, opacity: 0 });
+    var val = el('text', { x: x + W / 2, y: BASE - 8, 'text-anchor': 'middle', class: 'ladder-val', 'data-role': 'val' }, '');
+    g.appendChild(fill); g.appendChild(cur); g.appendChild(val);
+    g.appendChild(el('text', { x: x + W / 2, y: BASE + 22, 'text-anchor': 'middle', class: 'd-lbl' }, VERSION[k]));
+    g.appendChild(el('text', { x: x + W / 2, y: BASE + 38, 'text-anchor': 'middle', class: 'd-num', style: 'fill:var(--pink)' }, ACTLABEL[k]));
+    return { fill: fill, cur: cur, val: val };
   });
 
-  var caption = document.getElementById('replayCaption');
-  var stories = [
-    'V1 · 1 thread = 1 grid point · accumulator in a private register · atoms in __constant__ (64 KB) → warp broadcast',
-    'V2 · each thread computes 4 adjacent points · dy²+dz² and charge hoisted to registers · 48 → 25 instructions / 4 pts',
-    'V3 · half-warp coalescing, 16 threads per row segment · grid padded to 16-word rows · deferred reads/writes → occupancy',
-    'MULTI-GPU · CPU p-threads feed a task pool of 2D slices to 3 GPUs · 131× single-core · month on a PC box → a few hours'
-  ];
+  var lcAct = document.getElementById('lcAct');
+  var card = document.getElementById('ladderCard');
+  var lcTitle = document.getElementById('lcTitle');
+  var lcIdea = document.getElementById('lcIdea');
+  var lcBill = document.getElementById('lcBill');
+  var lcGain = document.getElementById('lcGain');
+  var lcCode = document.getElementById('lcCode');
+  var lastIdx = -1;
 
-  var steps = defs.map(function(d, i){
-    return {
-      label: stories[i],
-      dur: i === 3 ? 3.5 : 2.5,
-      at: function(t){
-        for (var k = 0; k < defs.length; k++){
-          var target = (k < i) ? defs[k].v : (k === i ? t * defs[i].v : 0);
-          var bh = h(target);
-          nodes[k].bar.setAttribute('y', BASE - bh);
-          nodes[k].bar.setAttribute('height', bh);
-          nodes[k].val.setAttribute('y', BASE - bh - 8);
-          nodes[k].val.textContent = target > 0 ? Math.round(target) : '';
-        }
-        caption.textContent = (t >= 1 || i > 0) ? 'GFLOPS · rung ' + (i + 1) + ' of 4' : 'GFLOPS';
-      }
-    };
+  function paintCard(i){
+    var s = STEPS[i];
+    if (lcAct) { lcAct.innerHTML = s.act; }
+    if (card) { card.style.borderLeftColor = s.accent; }
+    if (lcTitle) { lcTitle.innerHTML = s.title; }
+    if (lcIdea) { lcIdea.innerHTML = s.idea; }
+    if (lcBill) { lcBill.innerHTML = s.bill; }
+    if (lcGain) { lcGain.textContent = s.gain; }
+    if (lcCode) { lcCode.innerHTML = s.code; }
+  }
+
+  function draw(i, t01){
+    VALS.forEach(function(v, k){
+      var target = k < i ? v : (k === i ? t01 * v : 0);
+      var bh = h(target);
+      var node = nodes[k];
+      node.fill.setAttribute('y', BASE - bh);
+      node.fill.setAttribute('height', bh);
+      node.fill.setAttribute('opacity', k <= i ? 1 : 0.15);
+      node.cur.setAttribute('opacity', k === i ? 1 : 0);
+      node.val.setAttribute('y', BASE - bh - 8);
+      node.val.textContent = target > 0 ? String(Math.round(target)) : '';
+      node.val.style.fill = k === i ? 'var(--teal)' : 'var(--ink-2)';
+    });
+    if (i !== lastIdx){ paintCard(i); lastIdx = i; }
+    svg.setAttribute('aria-label', 'Ladder step ' + (i + 1) + ' of 4 — ' + VERSION[i] +
+      ', ' + VALS[i] + ' GFLOPS. ' + STEPS[i].title);
+  }
+
+  var phases = STEPS.map(function(s, k){
+    return { label: s.step, dur: k === 3 ? 3.2 : 2.4, at: function(t01, i){ draw(i, t01); } };
   });
-
-  GPUScrubber.create(document.getElementById('replayScrub'), steps, { loop:true, autoplay:true, label:'GFLOPS replay' });
+  GPUScrubber.create(scrub, phases, { loop: true, autoplay: true, label: 'DCS optimization ladder — GFLOPS by version' });
+  draw(0, 1);
 })();
 
-/* ---- Fig. 2: V3 padded-row bands + thread-5 dots (static) ---- */
+/* ============================================================
+   Fig. 2 — constant-cache broadcast (V1). Hover/focus a thread:
+   it reads the SAME atom element as the whole warp → one broadcast.
+   ============================================================ */
 (function(){
   var NS = 'http://www.w3.org/2000/svg';
-  var g = document.getElementById('v3Row');
-  if (!g) return;
+  var svg = document.getElementById('fig-broadcast');
+  var g = document.getElementById('bcThreads');
+  var readout = document.getElementById('broadcastReadout');
+  if (!svg || !g) { return; }
+
+  var N = 8, X0 = 60, PITCH = 80, BW = 70, BY = 60, BH = 40, BUS_Y = 170;
+  var threads = [];
+
+  function el(tag, attrs, text){
+    var n = document.createElementNS(NS, tag);
+    for (var k in attrs) { n.setAttribute(k, attrs[k]); }
+    if (text != null) { n.textContent = text; }
+    return n;
+  }
+
+  for (var t = 0; t < N; t++){
+    var cx = X0 + t * PITCH + BW / 2;
+    var link = el('line', { x1: cx, y1: BY + BH, x2: cx, y2: BUS_Y, stroke: 'var(--gold)', 'stroke-width': 2 });
+    g.appendChild(link);
+    var box = el('rect', { x: X0 + t * PITCH, y: BY, width: BW, height: BH, rx: 6,
+      class: 'd-ctl', tabindex: '0', role: 'img',
+      'aria-label': 'output thread ' + t + ' — reads atom element atominfo[atomid], the same address as every thread in the warp' });
+    g.appendChild(box);
+    var lbl = el('text', { x: cx, y: BY + 25, 'text-anchor': 'middle', class: 'd-lbl-sm', 'pointer-events': 'none' }, 'thread ' + t);
+    g.appendChild(lbl);
+    (function(box, link, t){
+      function paint(){
+        box.style.stroke = 'var(--pink)'; box.style.strokeWidth = '3';
+        link.style.stroke = 'var(--pink)'; link.style.strokeWidth = '3';
+        ['bcBus', 'bcDown', 'bcAtom'].forEach(function(id){
+          var n = document.getElementById(id);
+          if (n) { n.style.stroke = 'var(--pink)'; n.style.strokeWidth = '3'; }
+        });
+      }
+      function clear(){
+        box.style.removeProperty('stroke'); box.style.removeProperty('stroke-width');
+        link.style.removeProperty('stroke'); link.style.removeProperty('stroke-width');
+        ['bcBus', 'bcDown', 'bcAtom'].forEach(function(id){
+          var n = document.getElementById(id);
+          if (n) { n.style.removeProperty('stroke'); n.style.removeProperty('stroke-width'); }
+        });
+      }
+      function on(){
+        paint();
+        if (readout) { readout.textContent = 'thread ' + t + ' reads atominfo[atomid].x — the same address every other thread in the warp reads → one constant-cache broadcast.'; }
+      }
+      function off(){
+        clear();
+        if (readout) { readout.textContent = 'hover a thread — each reads the same atom element as the whole warp.'; }
+      }
+      ['mouseenter', 'focus'].forEach(function(ev){ box.addEventListener(ev, on); });
+      ['mouseleave', 'blur'].forEach(function(ev){ box.addEventListener(ev, off); });
+    })(box, link, t);
+  }
+})();
+
+/* ============================================================
+   Fig. 3 — V3 padded-row bands. Hover/focus a round: its half-warp's
+   16 consecutive words are one coalesced transaction. Static data.
+   ============================================================ */
+(function(){
+  var NS = 'http://www.w3.org/2000/svg';
+  var g = document.getElementById('coalesceRow');
+  var readout = document.getElementById('coalesceReadout');
+  if (!g) { return; }
   var X0 = 60, Y0 = 58, CW = 5, CH = 44, BAND = 16, N = 128, REAL = 100;
 
   function el(tag, attrs, txt){
     var n = document.createElementNS(NS, tag);
-    for (var k in attrs) n.setAttribute(k, attrs[k]);
-    if (txt != null) n.textContent = txt;
+    for (var k in attrs) { n.setAttribute(k, attrs[k]); }
+    if (txt != null) { n.textContent = txt; }
     g.appendChild(n);
     return n;
   }
 
-  /* eight 16-word round bands */
+  var bands = [];
   for (var k = 0; k < 8; k++){
-    el('rect', { x: X0 + k*BAND*CW, y: Y0, width: BAND*CW - 2, height: CH, rx: 3,
-      fill: 'var(--teal-soft)', stroke: 'var(--teal)', 'stroke-width': 1 });
-    el('text', { x: X0 + k*BAND*CW + (BAND*CW)/2, y: Y0 - 8, 'text-anchor': 'middle',
-      class: 'd-lbl-sm' }, 'round ' + (k + 1));
-    el('text', { x: X0 + k*BAND*CW, y: Y0 + CH + 16, class: 'd-num' }, '' + (k*BAND));
+    var bx = X0 + k * BAND * CW;
+    var ring = el('rect', { x: bx - 1, y: Y0 - 1, width: BAND * CW - 1, height: CH + 2, rx: 3,
+      fill: 'none', stroke: 'var(--pink)', 'stroke-width': 2.5, opacity: 0 });
+    var band = el('rect', { x: bx, y: Y0, width: BAND * CW - 2, height: CH, rx: 3,
+      fill: 'var(--teal-soft)', stroke: 'var(--teal)', 'stroke-width': 1,
+      tabindex: '0', role: 'img',
+      'aria-label': 'round ' + (k + 1) + ': the half-warp of 16 threads writes cells ' + (k * 16) + ' to ' + (k * 16 + 15) + ' — 16 consecutive words, one coalesced segment' });
+    el('text', { x: bx + (BAND * CW) / 2, y: Y0 - 8, 'text-anchor': 'middle', class: 'd-lbl-sm' }, 'round ' + (k + 1));
+    el('text', { x: bx, y: Y0 + CH + 16, class: 'd-num' }, '' + (k * BAND));
+    (function(band, ring, k){
+      function on(){
+        ring.setAttribute('opacity', '1');
+        if (readout) { readout.textContent = 'round ' + (k + 1) + ' — the half-warp\u2019s 16 threads write cells ' + (k * 16) + '\u2013' + (k * 16 + 15) + ': 16 consecutive words → one coalesced segment.'; }
+      }
+      function off(){
+        ring.setAttribute('opacity', '0');
+        if (readout) { readout.textContent = 'hover a round — the half-warp\u2019s 16 threads write 16 consecutive words.'; }
+      }
+      ['mouseenter', 'focus'].forEach(function(ev){ band.addEventListener(ev, on); });
+      ['mouseleave', 'blur'].forEach(function(ev){ band.addEventListener(ev, off); });
+    })(band, ring, k);
+    bands.push(band);
   }
-  el('text', { x: X0 + N*CW, y: Y0 + CH + 16, 'text-anchor': 'end', class: 'd-num' }, '128');
-  el('text', { x: X0 + REAL*CW + 2, y: Y0 + CH + 32, class: 'd-lbl-sm',
-    fill: 'var(--coral)' }, '↑ 100 real elements end here');
+  el('text', { x: X0 + N * CW, y: Y0 + CH + 16, 'text-anchor': 'end', class: 'd-num' }, '128');
+  el('text', { x: X0 + REAL * CW + 2, y: Y0 + CH + 32, class: 'd-lbl-sm', style: 'fill:var(--coral)' }, '↑ 100 real elements end here');
+  el('rect', { x: X0 + REAL * CW + 1, y: Y0 + 1, width: (N - REAL) * CW - 3, height: CH - 2, class: 'd-stall', style: 'stroke-width:0.75;pointer-events:none' });
 
-  /* padding hatch over cells 100..127 */
-  el('rect', { x: X0 + REAL*CW + 1, y: Y0 + 1, width: (N - REAL)*CW - 3, height: CH - 2,
-    class: 'd-stall', 'stroke-width': 0.75 });
-
-  /* thread 5's eight points: cells 5, 21, …, 117 */
   for (var p = 0; p < 8; p++){
-    var cell = 5 + p*16;
-    el('circle', { cx: X0 + cell*CW + CW/2, cy: Y0 + CH/2, r: 3.5,
-      fill: 'var(--gold)', stroke: 'var(--ink-2)', 'stroke-width': 0.75 });
+    var cell = 5 + p * 16;
+    el('circle', { cx: X0 + cell * CW + CW / 2, cy: Y0 + CH / 2, r: 3.5, fill: 'var(--gold)', stroke: 'var(--ink-2)', 'stroke-width': 0.75 });
   }
 
-  /* V2 contrast slivers: cells 0, 4, 8, …, 60 */
   var sl = document.getElementById('v2Slivers');
   if (sl){
     for (var j = 0; j < 16; j++){
-      var r = document.createElementNS(NS, 'rect');
-      r.setAttribute('x', 60 + j*4*CW);
-      r.setAttribute('y', 225);
+      sl.appendChild(document.createElementNS(NS, 'rect'));
+      var r = sl.lastChild;
+      r.setAttribute('x', 60 + j * 4 * CW);
+      r.setAttribute('y', 227);
       r.setAttribute('width', 4.5);
       r.setAttribute('height', 20);
-      sl.appendChild(r);
     }
   }
 })();
 
-/* ---- Fig. 3: animate the task-pool flows ---- */
+/* ---- Fig. 4: animate the task-pool flows ---- */
 (function(){
-  if (typeof GPUFlow !== 'undefined' && document.getElementById('poolSvg'))
-    GPUFlow.pulse('#poolSvg');
+  if (typeof GPUFlow !== 'undefined' && document.getElementById('fig-pool')) {
+    GPUFlow.pulse('#fig-pool');
+  }
 })();
 </script>
 </body>
