@@ -3,11 +3,11 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <script>try{var t=localStorage.getItem('gpux2-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-<title>08 · Registers &amp; Occupancy — GPU Explorer</title>
-<meta name="description" content="One extra register per thread can drop an SM from 3 resident blocks to 2 — a 33% parallelism cliff.">
-<link rel="stylesheet" href="../assets/tokens.css">
-<link rel="stylesheet" href="../assets/base.css">
-<link rel="stylesheet" href="../assets/components.css">
+  <title>08 · Registers &amp; Occupancy — GPU Explorer</title>
+  <meta name="description" content="One extra register per thread can drop an SM from 3 resident blocks to 2 — a 33% parallelism cliff. Pour registers and watch residency drain.">
+  <link rel="stylesheet" href="../assets/tokens.css">
+  <link rel="stylesheet" href="../assets/base.css">
+  <link rel="stylesheet" href="../assets/components.css">
 </head>
 <body>
 
@@ -21,45 +21,65 @@
   </div>
 </section>
 
-<!-- ============ THE TRADE ============ -->
+<!-- ============ THE BRIDGE (dissolved Trade) ============ -->
 <section>
   <div class="wrap">
-    <p class="kicker">The Trade</p>
-    <h2>The pantry drops in whole blocks</h2>
-    <p>An SM is a shared kitchen with a finite pantry, and the book lists the
-    shelves exactly: <strong>registers</strong>, <strong>shared memory</strong>,
-    <strong>thread-block slots</strong>, and <strong>thread slots</strong> — all
-    of it <strong>partitioned dynamically</strong> among whichever blocks are
-    resident at any given moment. On the G80, an SM owns an 8,192-register file
-    and hosts at most <strong>768 thread slots (24 warps) across at most 8
-    blocks</strong>; the GT200 raises the thread slots to 1,024.
-    <strong>Occupancy</strong> — resident blocks × threads per block — is how
-    much work is standing in that kitchen, ready to keep the machine busy while
-    memory calls come back.</p>
-    <p>The pantry doesn't shrink gradually, though; it drops in whole blocks.
-    One register past the line and a block no longer fits — <strong>3 resident
-    blocks become 2, and parallelism falls 33%</strong> in a single step. The
-    book's name for it is a <strong>performance cliff</strong>: "a slight
-    increase in resource usage can result in a dramatic reduction in
-    parallelism and performance achieved." The way out is to do more with what
-    you already hold: <strong>prefetch</strong> into registers,
-    <code>#pragma unroll</code>, and <strong>thread coarsening</strong> (fewer
-    threads, each computing several outputs — the deep dive is three sections
-    down) buy speed without buying registers.</p>
+    <p class="kicker">From the last act</p>
+    <h2>The fastest rung of the ladder is also the smallest room</h2>
+    <p>From the last act you left the DRAM controllers satisfied: coalesced
+    bursts, one transaction per warp, traffic arranged so the machine is fed
+    with the fewest possible trips off-chip. But every trick since Act 04 has
+    quietly assumed something the ladder only whispered: that a thread has
+    somewhere <em>close</em> to keep its work. Registers — the top rung,
+    private to each thread, on-chip, roughly a cycle away — are that place.
+    They are also the tiniest storage the machine owns.</p>
+    <p>And Act 03 made a bet that stands on them. Latency hiding needs a
+    <em>reserve</em> of resident warps: when one warp stalls on a 200-cycle
+    global load, the scheduler needs about <strong>14 more warps</strong> of
+    useful work to keep the execution units fed. Where do those warps stand
+    while they wait? On the register file. A thread's registers are allocated
+    for its entire residency — that allocation is exactly what makes switching
+    between warps free. So the file is the floor of the machine room: on the
+    G80, <strong>8,192 32-bit registers per SM</strong>, shared by every
+    resident block. Divide by the <strong>768 threads</strong> an SM can host
+    and full residency buys each thread just <strong>10 registers</strong>.
+    The SM's four pantries — registers, thread slots, block slots, shared
+    memory — are partitioned dynamically, <strong>whole blocks at a
+    time</strong> (§6.3). Residency therefore drains in blocks, not threads:
+    one register past the line and a 256-thread block falls away, taking a
+    third of your latency-hiding cover with it. The book's name for that step
+    is a <strong>performance cliff</strong>.</p>
+    <p>This act hands you the pitcher. Below, a scripted replay of the book's
+    own 10-versus-11 register example; then a live vessel where you pour
+    registers per thread into a block and watch residency drain, warp by
+    warp, until the 14-warp bar from Act 03 is uncovered. When you can hold
+    that pitcher steady — when you know which declaration buys speed and
+    which one drowns parallelism — the next act asks what those 32-bit
+    registers can actually hold: floating-point numbers, and the precision
+    they quietly lose.</p>
   </div>
 </section>
 
 <!-- ============ POKE: REGISTER PARTITION SCRUBBER ============ -->
 <section class="sec-2">
   <div class="wrap">
-    <p class="kicker">Poke It</p>
+    <p class="kicker">The Poke</p>
     <h2>The register-file partition</h2>
     <p>An SM with <strong>8,192 registers</strong> runs 16×16 = 256-thread blocks.
     Press play. First with 10 registers per thread. Then add one.</p>
 
     <figure class="fig">
       <div id="cliffScrub"></div>
-      <svg id="cliffSvg" class="diag" viewBox="0 0 760 300" width="100%" role="img" aria-label="Register file bar: 10 registers per thread fits 3 blocks; 11 registers drops to 2 blocks">
+      <svg id="cliffSvg" class="diag" viewBox="0 0 760 300" width="100%" role="img" aria-label="Register file bar: 10 registers per thread fits 3 blocks of 256 threads; 11 registers drops to 2 blocks">
+        <defs>
+          <!-- document-wide contract: .d-stall (components.css) fills from url(#hatch);
+               the pour and spill figures on this page reference this same pattern. -->
+          <pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse"
+                   patternTransform="rotate(45)">
+            <rect width="7" height="7" fill="var(--coral-soft)"/>
+            <line x1="0" y1="0" x2="0" y2="7" stroke="var(--coral)" stroke-width="2" opacity=".55"/>
+          </pattern>
+        </defs>
         <text class="d-lbl" x="60" y="36">SM register file — 8,192 registers</text>
         <text class="d-num" id="cliffCount" x="740" y="36" text-anchor="end"></text>
 
@@ -69,74 +89,249 @@
         <text class="d-num" x="700" y="104" text-anchor="end">8,192</text>
 
         <g id="cliffBlocks"></g>
-        <rect id="cliffOverflow" class="d-stall" x="600" y="56" width="60" height="34" opacity="0"/>
+        <!-- hatches only the registers past the end of the file (3 × 2,816 − 8,192 = 256) -->
+        <rect id="cliffOverflow" class="d-stall" x="700" y="56" width="20" height="34" rx="2" opacity="0"/>
+        <text class="d-lbl-sm" x="720" y="120" text-anchor="end" fill="var(--coral)" opacity="0.9">256 registers that don’t exist</text>
 
         <text id="cliffVerdict" class="d-lbl" x="60" y="160"></text>
         <text id="cliffVerdict2" class="d-lbl" x="60" y="182"></text>
         <text id="cliffLoss" class="d-lbl" x="60" y="216" fill="var(--coral)"></text>
 
-        <text class="d-lbl-sm" x="60" y="280">each slab = one resident block (256 threads) · hatched coral = registers that don't exist</text>
+        <text class="d-lbl-sm" x="60" y="280">each slab = one resident block (256 threads) · hatched coral = registers past the end of the file</text>
       </svg>
-      <figcaption>Fig. 1 — 10 regs/thread → 2,560 per block → 3 fit (7,680 ≤ 8,192). 11 regs/thread → 2,816 per block → 3 would need 8,448. The third block falls off — the book's "performance cliff": slightly more resource usage, dramatically less parallelism.</figcaption>
+      <figcaption>Fig. 1 — The book’s worked cliff (§6.3, Fig. 6.12). 10 regs/thread → 2,560 per block → 3 fit (7,680 ≤ 8,192). 11 regs/thread → 2,816 per block → 3 would need 8,448, so the SM keeps 2 (5,632 regs) — the third block falls off. “A slight increase in resource usage can result in a dramatic reduction in parallelism”: −33% of the resident threads, one declaration later.</figcaption>
     </figure>
   </div>
 </section>
 
-<!-- ============ FIGURES: PREFETCH / UNROLL / GRANULARITY ============ -->
+<!-- ============ THE POUR: OCCUPANCY VESSEL ============ -->
+<section class="sec-3">
+  <div class="wrap">
+    <p class="kicker">Pour It</p>
+    <h2>The occupancy vessel — pour registers, watch residency drain</h2>
+    <p>One G80 SM, book numbers only: an <strong>8,192-entry register
+    file</strong>, <strong>768 thread slots</strong>, <strong>8 block
+    slots</strong>, <strong>16 kB of shared memory</strong>. Choose a block
+    shape, then pour registers per thread. Blocks resident is the smallest of
+    four caps — each one a floor() — and the warps those blocks provide are
+    what latency hiding sees. The hatched block below the file is the one
+    that no longer fits, and the panel on the right names exactly why. Drag
+    the pink marker along the staircase, or pour with the slider, and find
+    every cliff edge on the machine.</p>
+
+    <figure class="fig" id="pour-fig">
+      <style>
+        /* Fig. 2 only — scoped so no other figure or shared CSS is touched. */
+        #pour-fig .pour-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+        @media (max-width: 680px) { #pour-fig .pour-grid { grid-template-columns: 1fr; } }
+        #pour-fig .pour-panel { background: var(--paper-2); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 6px; }
+        #pour-fig .pour-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; }
+        #pour-fig .pour-lbl { font-family: var(--font-mono); font-size: 12px; color: var(--ink-2); }
+        #pour-fig .pour-btn { padding: 6px 13px; font-size: 13px; font-variant-numeric: tabular-nums; }
+        #pour-fig #pour-regs { flex: 1; min-width: 150px; accent-color: var(--teal); }
+        #pour-fig #pour-regs-out { font-family: var(--font-mono); font-size: 22px; font-weight: 700; color: var(--teal); min-width: 2.2em; text-align: right; font-variant-numeric: tabular-nums; }
+        #pour-fig #pour-readout { margin: 12px 0 0; font-family: var(--font-mono); font-size: 12px; line-height: 1.6; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+        #pour-fig #pour-flash { margin: 10px 0 0; padding: 8px 14px; border-radius: var(--radius-sm);
+          font-family: var(--font-mono); font-size: 12.5px; line-height: 1.5; color: var(--coral);
+          background: var(--coral-soft); border: 1.5px solid var(--coral);
+          opacity: 0; transition: opacity .25s ease; }
+        #pour-fig #pour-flash.on { opacity: 1; }
+        #pour-fig #pour-stairs { touch-action: none; cursor: crosshair; }
+        #pour-fig .pour-fall { animation: pourfall .6s ease-in forwards; pointer-events: none; }
+        @keyframes pourfall { to { transform: translateY(64px); opacity: 0; } }
+        @media (prefers-reduced-motion: reduce) { #pour-fig .pour-fall { animation: none; } }
+      </style>
+
+      <div id="pour-controls">
+        <div class="pour-row" role="group" aria-label="Threads per block">
+          <span class="pour-lbl">threads / block</span>
+          <button class="btn-ghost pour-btn" type="button" data-t="64" aria-pressed="false">64</button>
+          <button class="btn-ghost pour-btn" type="button" data-t="128" aria-pressed="false">128</button>
+          <button class="btn-ghost pour-btn" type="button" data-t="256" aria-pressed="true">256</button>
+          <button class="btn-ghost pour-btn" type="button" data-t="512" aria-pressed="false">512</button>
+        </div>
+        <div class="pour-row">
+          <span class="pour-lbl" id="pour-regs-lbl">registers / thread</span>
+          <button class="btn-ghost pour-btn" type="button" id="pour-reg-minus" aria-label="One fewer register per thread">−</button>
+          <input id="pour-regs" type="range" min="4" max="40" step="1" value="10" aria-labelledby="pour-regs-lbl">
+          <button class="btn-ghost pour-btn" type="button" id="pour-reg-plus" aria-label="One more register per thread">+</button>
+          <output id="pour-regs-out" for="pour-regs">10</output>
+        </div>
+        <div class="pour-row" role="group" aria-label="Shared memory per block">
+          <span class="pour-lbl">shared / block</span>
+          <button class="btn-ghost pour-btn" type="button" data-s="0" aria-pressed="false">none</button>
+          <button class="btn-ghost pour-btn" type="button" data-s="2048" aria-pressed="true">2 kB</button>
+          <button class="btn-ghost pour-btn" type="button" data-s="4096" aria-pressed="false">4 kB</button>
+          <button class="btn-ghost pour-btn" type="button" data-s="8192" aria-pressed="false">8 kB</button>
+          <button class="btn-ghost pour-btn" type="button" data-s="16384" aria-pressed="false">16 kB</button>
+        </div>
+      </div>
+
+      <div class="pour-grid">
+        <div class="pour-panel">
+          <svg id="pour-file" class="diag" viewBox="0 0 460 250" width="100%" role="img"
+               aria-label="Register file panel: resident blocks partition the 8,192-entry file; the hatched block below no longer fits.">
+            <text class="d-lbl" x="16" y="22">the register file — 8,192 × 32-bit entries</text>
+            <text class="d-lbl-sm" x="16" y="37">partitioned dynamically, whole blocks at a time (§6.3)</text>
+            <rect x="16" y="46" width="380" height="52" rx="6" fill="var(--paper-3)" stroke="var(--line-2)" stroke-width="1.5"/>
+            <line x1="206" y1="46" x2="206" y2="98" stroke="var(--line)" stroke-width="1"/>
+            <text class="d-num" x="16" y="112" font-size="9">0</text>
+            <text class="d-num" x="396" y="112" text-anchor="end" font-size="9">8,192</text>
+            <g id="pf-slabs"></g>
+            <text id="pf-gtitle" class="d-lbl-sm" x="16" y="146" fill="var(--pink)"></text>
+            <g id="pf-ghost"></g>
+          </svg>
+        </div>
+        <div class="pour-panel">
+          <svg id="pour-math" class="diag" viewBox="0 0 460 250" width="100%" role="img"
+               aria-label="Arithmetic panel: blocks resident is the smallest of the four caps.">
+            <text class="d-lbl" x="16" y="22">the arithmetic — four caps, one floor() each</text>
+            <rect x="16" y="32" width="428" height="206" rx="10" fill="var(--card)" stroke="var(--line)"/>
+            <text id="pm-l1" class="d-num" x="32" y="60"></text>
+            <text id="pm-l2" class="d-num" x="32" y="86"></text>
+            <text id="pm-l3" class="d-num" x="32" y="112"></text>
+            <text id="pm-l4" class="d-num" x="32" y="138"></text>
+            <text id="pm-l5" class="d-num" x="32" y="164"></text>
+            <text id="pm-t2" class="d-num" x="428" y="86" text-anchor="end" fill="var(--coral)" opacity="0">← binds</text>
+            <text id="pm-t3" class="d-num" x="428" y="112" text-anchor="end" fill="var(--coral)" opacity="0">← binds</text>
+            <text id="pm-t4" class="d-num" x="428" y="138" text-anchor="end" fill="var(--coral)" opacity="0">← binds</text>
+            <text id="pm-t5" class="d-num" x="428" y="164" text-anchor="end" fill="var(--coral)" opacity="0">← binds</text>
+            <line x1="32" y1="176" x2="428" y2="176" stroke="var(--line-2)" stroke-width="1"/>
+            <text id="pm-l6" x="32" y="198" style="font-family:var(--font-mono);font-size:13px;fill:var(--ink)"></text>
+            <text id="pm-l7" x="32" y="220" style="font-family:var(--font-mono);font-size:12px"></text>
+          </svg>
+        </div>
+        <div class="pour-panel">
+          <svg id="pour-warps" class="diag" viewBox="0 0 460 310" width="100%" role="img"
+               aria-label="Resident warps thermometer against the fourteen-warp latency-hiding bar.">
+            <text class="d-lbl" x="16" y="22">resident warps — the cover for a 200-cycle stall</text>
+            <g id="pw-chip">
+              <rect id="pw-chipR" x="16" y="34" width="256" height="28" rx="8"/>
+              <text id="pw-chipT" x="30" y="53" style="font-family:var(--font-mono);font-size:12px"></text>
+            </g>
+            <text class="d-lbl-sm" x="288" y="46">G80 ceiling: 24 warps</text>
+            <text class="d-lbl-sm" x="288" y="60">= 768 threads ÷ 32</text>
+            <rect x="70" y="90" width="60" height="190" rx="6" fill="var(--paper-3)" stroke="var(--line-2)" stroke-width="1.5"/>
+            <g id="pw-ticks"></g>
+            <g id="pw-segs"></g>
+            <g id="pw-hatch"></g>
+            <line x1="56" y1="169.2" x2="300" y2="169.2" stroke="var(--blue)" stroke-width="1.5" stroke-dasharray="5 4"/>
+            <text class="d-lbl-sm" x="306" y="165" fill="var(--blue)">≈14 — the bar</text>
+            <text class="d-lbl-sm" x="306" y="178" fill="var(--pink)">200 ÷ 16 = 12.5;</text>
+            <text class="d-lbl-sm" x="306" y="191" fill="var(--pink)">the book prints 14</text>
+            <text class="d-lbl-sm" x="16" y="304">each stacked segment = the warps one resident block contributes</text>
+          </svg>
+        </div>
+        <div class="pour-panel">
+          <svg id="pour-stairs" class="diag" viewBox="0 0 460 310" width="100%" role="img"
+               aria-label="Staircase of resident warps versus registers per thread. Drag or click to set registers per thread.">
+            <text class="d-lbl" x="16" y="22">the staircase — resident warps vs regs/thread</text>
+            <text id="ps-sub" class="d-lbl-sm" x="16" y="38"></text>
+            <g id="ps-plot"></g>
+            <g id="ps-marker"></g>
+          </svg>
+        </div>
+      </div>
+
+      <div id="pour-flash" aria-hidden="true"></div>
+      <p id="pour-readout" aria-live="polite"></p>
+
+      <figcaption>Fig. 2 — The occupancy vessel. Blocks resident is the
+      smallest of four caps, each a floor(): ⌊8,192 ÷ (threads × regs)⌋ from
+      the register file, ⌊768 ÷ threads⌋ from thread slots, the 8-block-slot
+      cap, and ⌊16,384 ÷ shared⌋ from shared memory (§5.4, §6.3 — the G80
+      numbers; the GT200 raises thread slots to 1,024). Warps = blocks ×
+      threads ÷ 32, drawn against the ≈14-warp latency-hiding bar from Act 03:
+      a 200-cycle DRAM stall needs 200 ÷ 16 ≈ 13 warps of 16-cycle slack to
+      stay covered. The default state is the book’s own 16×16 matmul block —
+      256 threads, 10 registers, 2 kB of shared memory — where the threading
+      hardware, not the file, is the limiter (§5.4).</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ============ THREE LEVERS ============ -->
 <section>
   <div class="wrap">
     <p class="kicker">Three Levers</p>
     <h2>Buy speed without buying registers</h2>
+    <p>§6.3’s cliff has an exit that is not “use fewer registers.” The rest of
+    the book’s chapter is three levers that buy speed with the registers you
+    already hold — <strong>prefetch</strong> and <strong>unrolling</strong>
+    below, and <strong>thread granularity</strong> in the deep dive right
+    below them.</p>
 
     <div class="figrow">
       <figure class="fig">
-        <svg id="prefetchSvg" class="diag" viewBox="0 0 360 210" width="100%" role="img" aria-label="Prefetch pipeline: loading next tile overlaps computing current tile">
-          <text class="d-lbl-sm" x="10" y="26">cycle ruler →</text>
-          <text class="d-num" x="10" y="66">compute tile k</text>
-          <rect class="d-reg" x="10" y="74" width="150" height="20" rx="3"/>
-          <rect class="d-reg" x="250" y="74" width="100" height="20" rx="3"/>
-          <text class="d-num" x="10" y="126">load tile k+1</text>
-          <rect class="d-shelf" x="160" y="134" width="80" height="20" rx="3"/>
-          <rect class="d-shelf" x="340" y="134" width="14" height="20" rx="3"/>
-          <text class="d-lbl-sm" x="10" y="182" fill="var(--teal)">the load hides INSIDE the</text>
-          <text class="d-lbl-sm" x="10" y="196" fill="var(--teal)">compute — no exposed stall</text>
+        <svg id="prefetchSvg" class="diag" viewBox="0 0 380 252" width="100%" role="img"
+             aria-label="Prefetch pipeline: while the compute lane works on tile k from shared memory, the register lane is already loading tile k plus one from global DRAM, so the load's latency hides inside the compute.">
+          <text class="d-lbl" x="12" y="20">prefetch — one loop iteration (§6.4)</text>
+          <rect class="d-shelf" x="286" y="32" width="82" height="34" rx="6"/>
+          <text class="d-lbl-sm" x="327" y="46" text-anchor="middle">global</text>
+          <text class="d-lbl-sm" x="327" y="59" text-anchor="middle">DRAM</text>
+
+          <text class="d-lbl-sm" x="12" y="102">registers</text>
+          <rect class="d-box" x="12" y="88" width="58" height="24" rx="5"/>
+          <text class="d-num" x="41" y="104" text-anchor="middle" font-size="9">deposit k</text>
+          <rect x="82" y="88" width="170" height="24" rx="5" fill="var(--coral-soft)" stroke="var(--coral)" stroke-width="1.5"/>
+          <text class="d-num" x="167" y="104" text-anchor="middle" font-size="9">load tile k+1 → registers</text>
+
+          <line x1="76" y1="84" x2="76" y2="182" stroke="var(--blue)" stroke-width="1.5" stroke-dasharray="4 4"/>
+          <text class="d-lbl-sm" x="76" y="196" text-anchor="middle" fill="var(--blue)">sync</text>
+
+          <text class="d-lbl-sm" x="12" y="164">shared</text>
+          <rect class="d-box" x="12" y="150" width="58" height="24" rx="5"/>
+          <text class="d-num" x="41" y="166" text-anchor="middle" font-size="9">tile k</text>
+          <rect class="d-reg" x="82" y="150" width="170" height="24" rx="5"/>
+          <text class="d-num" x="167" y="166" text-anchor="middle" font-size="9">compute tile k — many FMAs</text>
+          <rect class="d-box" x="258" y="150" width="58" height="24" rx="5" opacity=".55"/>
+          <text class="d-num" x="287" y="166" text-anchor="middle" font-size="9">deposit k+1</text>
+          <text class="d-lbl-sm" x="287" y="144" text-anchor="middle">next iter</text>
+
+          <rect x="78" y="80" width="178" height="102" rx="8" fill="none" stroke="var(--pink)" stroke-width="1.5" stroke-dasharray="5 4"/>
+          <text class="d-lbl-sm" x="264" y="88" fill="var(--pink)">the wait hides</text>
+          <text class="d-lbl-sm" x="264" y="101" fill="var(--pink)">in here</text>
+
+          <path class="flow" data-dur="1.8" d="M327 68 C 327 96, 235 66, 208 84" stroke="var(--coral)"/>
+          <path class="flow" data-dur="1.2" d="M41 114 V 146" stroke="var(--gold)"/>
+          <path class="flow" data-dur="1.0" d="M88 162 H 246" stroke="var(--teal)"/>
+
+          <text class="d-lbl-sm" x="12" y="212">the load stays in flight across the whole compute (§6.4)</text>
+          <text class="d-lbl-sm" x="12" y="226">bill: twice the shared + two extra registers per thread</text>
+          <text class="d-lbl-sm" x="12" y="240">at 1×4 granularity: “Cannot run” (§6.7, Fig. 6.16)</text>
         </svg>
-        <figcaption>Fig. 2 — Prefetch: load the NEXT tile into registers while computing the CURRENT one from shared. The bill, per the book (§6.4): <strong>twice the shared memory and two extra registers</strong> per thread — a cliff-shaped cost for a latency-shaped gain.</figcaption>
+        <figcaption>Fig. 3 — Prefetch (§6.4, after the book’s Fig. 6.13B): load
+        the NEXT tile into registers while computing the CURRENT one from
+        shared — the dot-product loop supplies the independent instructions
+        between request and use, so the 200-cycle load hides inside arithmetic.
+        The bill, per the book: <strong>twice the shared memory and two extra
+        registers</strong> — a cliff-shaped cost for a latency-shaped gain;
+        stacked with 1×4 granularity it exceeds the SM’s file entirely.</figcaption>
       </figure>
 
       <figure class="fig">
-        <svg class="diag" viewBox="0 0 360 210" width="100%" role="img" aria-label="Instruction mix: naive loop is two-thirds overhead; unrolled is mostly arithmetic">
-          <text class="d-num" x="10" y="60">naive loop</text>
-          <rect class="d-shelf" x="100" y="44" width="230" height="22" rx="3"/>
-          <rect class="d-reg"  x="100" y="44" width="77"  height="22" rx="3"/>
-          <text class="d-lbl-sm" x="186" y="59">≈ 2/3 overhead (increment, branch, address math)</text>
-          <text class="d-num" x="10" y="120">unrolled</text>
-          <rect class="d-shelf" x="100" y="104" width="230" height="22" rx="3"/>
-          <rect class="d-reg"  x="100" y="104" width="184" height="22" rx="3"/>
-          <text class="d-lbl-sm" x="186" y="119">overhead amortised — FP fraction soars</text>
-          <text class="d-lbl-sm" x="10" y="180">#pragma unroll hands the loop to the</text>
-          <text class="d-lbl-sm" x="10" y="194">compiler; the FMAs stop sharing time with bookkeeping</text>
+        <svg id="unrollSvg" class="diag" viewBox="0 0 380 250" width="100%" role="img"
+             aria-label="Instruction mix: a rolled dot-product loop issues two floating-point instructions plus four overhead instructions per iteration, so only one third of the issue bandwidth does arithmetic; unrolled, nearly the whole stream is arithmetic.">
+          <text class="d-lbl" x="12" y="20">instruction mix — what each issue slot buys (§6.5)</text>
+          <text class="d-num" x="12" y="58">rolled</text>
+          <g id="un-cellA"></g>
+          <text class="d-lbl-sm" x="12" y="92">2 of 6 issued instructions are arithmetic → ceiling ≈ 1/3 of peak</text>
+          <text class="d-num" x="12" y="134">unrolled</text>
+          <g id="un-cellB"></g>
+          <text class="d-lbl-sm" x="12" y="168">one long multiply–add: branch + counter gone, constants fold</text>
+          <rect id="un-ring" x="0" y="0" width="0" height="0" rx="4" fill="none" stroke="var(--pink)" stroke-width="2.5" opacity="0" pointer-events="none"/>
+          <text id="un-read" class="d-num" x="12" y="204" fill="var(--ink)">hover or tab a cell</text>
+          <text class="d-lbl-sm" x="12" y="228">every issued instruction spends the same bandwidth — FP or not</text>
         </svg>
-        <figcaption>Fig. 3 — Unrolling: naive loops spend ≈2/3 of instructions on overhead. Unrolling raises the arithmetic fraction.</figcaption>
+        <figcaption>Fig. 4 — Unrolling (§6.5): the book counts one loop
+        iteration of the dot-product kernel as two floating-point
+        instructions against one branch, two address-arithmetic and one
+        counter update — only 1/3 of the issue stream does arithmetic, capping
+        performance at 1/3 of peak before memory is even considered. Unroll,
+        and the indices become constants the compiler folds into addressing
+        modes; the long FMA chain runs close to peak.</figcaption>
       </figure>
     </div>
-
-    <figure class="fig">
-      <svg class="diag" viewBox="0 0 720 190" width="100%" role="img" aria-label="Thread granularity: one thread computing four adjacent outputs reuses each loaded row four times">
-        <rect class="d-box" x="80" y="40" width="260" height="60" rx="4"/>
-        <text class="d-lbl" x="210" y="66" text-anchor="middle">row loaded ONCE from DRAM</text>
-        <text class="d-num" x="210" y="86" text-anchor="middle">1 coalesced read per thread-row</text>
-        <rect class="d-reg" x="420" y="28" width="60" height="22" rx="3"/>
-        <rect class="d-reg" x="488" y="28" width="60" height="22" rx="3"/>
-        <rect class="d-reg" x="556" y="28" width="60" height="22" rx="3"/>
-        <rect class="d-reg" x="624" y="28" width="60" height="22" rx="3"/>
-        <text class="d-lbl-sm" x="552" y="76" text-anchor="middle">one thread, four outputs (1×4)</text>
-        <text class="d-lbl-sm" x="552" y="92" text-anchor="middle">same row read, 4× the work</text>
-        <text class="d-lbl-sm" x="80" y="150">Granularity: a thread that computes 1×2 or 1×4 rectangular tiles reuses every loaded row —</text>
-        <text class="d-lbl-sm" x="80" y="166">less traffic, less address math, and no extra registers per useful FLOP.</text>
-      </svg>
-      <figcaption>Fig. 4 — Thread coarsening (the book says <em>thread granularity</em>): widen the tile each thread owns, reuse each load for several outputs.</figcaption>
-    </figure>
   </div>
 </section>
 
@@ -236,57 +431,29 @@
 
 <span class="tk-num">+1 register</span>          →  256 × 11 = <span class="tk-num">2,816</span> regs/block
    8,192 ÷ 2,816 = 2.9  →  3 blocks = 3 × 2,816 = <span class="tk-num">8,448 &gt; 8,192</span> ✘
+   SM keeps 2 blocks  →  2 × 2,816 = <span class="tk-num">5,632</span> ✔
    resident threads: 512  →  <span class="tk-hl">−33% parallelism, one declaration later</span></code></pre>
 
-    <figure class="fig">
-      <svg id="stairSvg" class="diag" viewBox="0 0 720 320" width="100%" role="img" aria-label="Occupancy staircase: resident threads stay at 768 up to 10 registers, drop to 512 at 11 to 16, to 256 at 17 to 32, and to zero at 33; a dashed line marks the 768-thread slot ceiling">
-        <text class="d-lbl" x="80" y="30">resident threads vs registers/thread · 256-thread blocks · G80 SM</text>
+    <p>Run the same division to its edges and it only gets steeper. At 17
+    registers a 256-thread block fits just once (4,352 regs); at 33 it no
+    longer fits at all — zero resident blocks, the SM hosts nothing. And the
+    book-era maximum block of 512 threads crosses the line even sooner: at
+    17 registers it needs 8,704 — more than the entire file — so that
+    combination <strong>cannot run</strong>, the exact condition the book's
+    Fig.&nbsp;6.16 prints as a literal "Cannot run" bar for the 1×4-granularity
+    prefetching kernel (§6.7). The vessel above traces this same staircase
+    for every block shape; its cliff edges are the floor() dropping.</p>
 
-        <!-- thread-slot ceiling -->
-        <line x1="80" y1="68" x2="700" y2="68" stroke="var(--blue)" stroke-width="1.5" stroke-dasharray="5 4"/>
-        <text class="d-lbl-sm" x="90" y="60" fill="var(--blue)">thread-slot ceiling · 768 threads = 24 warps</text>
-        <text class="d-lbl-sm" x="700" y="60" text-anchor="end" fill="var(--pink)">below 10 regs, thread slots — not the file — are the limiter</text>
-
-        <g id="stairBars"></g>
-
-        <!-- drop boundaries -->
-        <line x1="133.5" y1="64" x2="133.5" y2="270" stroke="var(--coral)" stroke-width="1" stroke-dasharray="3 3"/>
-        <line x1="261.9" y1="64" x2="261.9" y2="270" stroke="var(--coral)" stroke-width="1" stroke-dasharray="3 3"/>
-        <line x1="604.3" y1="64" x2="604.3" y2="270" stroke="var(--coral)" stroke-width="1" stroke-dasharray="3 3"/>
-
-        <!-- baseline + y labels -->
-        <line x1="80" y1="270" x2="700" y2="270" stroke="var(--ink-3)" stroke-width="1.5"/>
-        <text class="d-num" x="72" y="72"  text-anchor="end">768</text>
-        <text class="d-num" x="72" y="139" text-anchor="end">512</text>
-        <text class="d-num" x="72" y="206" text-anchor="end">256</text>
-        <text class="d-num" x="72" y="273" text-anchor="end">0</text>
-
-        <!-- plateau labels -->
-        <text class="d-lbl-sm" x="697" y="80"  text-anchor="end">3 blocks × 256</text>
-        <text class="d-lbl-sm" x="697" y="147" text-anchor="end">2 blocks</text>
-        <text class="d-lbl-sm" x="697" y="214" text-anchor="end">1 block</text>
-        <text class="d-lbl-sm" x="697" y="262" text-anchor="end" fill="var(--coral)">33+ regs → no block fits</text>
-
-        <!-- drop labels -->
-        <text class="d-num" x="133.5" y="290" text-anchor="middle" fill="var(--coral)">10→11 regs · −33%</text>
-        <text class="d-num" x="261.9" y="290" text-anchor="middle" fill="var(--coral)">16→17 regs · −50%</text>
-        <text class="d-num" x="604.3" y="290" text-anchor="middle" fill="var(--coral)">32→33 regs · −100%</text>
-
-        <text class="d-lbl-sm" x="390" y="312" text-anchor="middle">registers per thread (8,192-register file · resident threads = ⌊8,192 ÷ (256 · regs)⌋ × 256, capped at 3 blocks)</text>
-      </svg>
-      <figcaption>Fig. 6 — The whole staircase, not just one step. Up to 10 registers per thread the register file isn't the limiter at all — the 768 thread-slot ceiling is (3 blocks × 256). From 11 to 16 registers only 2 blocks fit (512 threads); from 17 to 32, one block (256); at 33 the block no longer fits the file and the SM hosts nothing. Every cliff edge is a division: −33%, −50%, −100%.</figcaption>
-    </figure>
-
-    <p>NVIDIA's <strong>Occupancy Calculator</strong> (in the CUDA toolkit) does
-    this arithmetic for any combination of registers, shared memory, and block
-    shape — check it before you guess.</p>
+    <p>NVIDIA's <strong>Occupancy Calculator</strong> (in the CUDA toolkit)
+    does this arithmetic for any combination of registers, shared memory, and
+    block shape — the book points you at it before you guess.</p>
   </div>
 </section>
 
 <!-- ============ THE COUNTERWEIGHT ============ -->
 <section class="sec-2">
   <div class="wrap">
-    <p class="kicker">The Counterweight · PMPP Ch. 6</p>
+    <p class="kicker">The Counterweight · PMPP Ch. 6, §6.3</p>
     <h2>Why the cliff is sometimes the right trade</h2>
     <p>So far the cliff reads as pure loss — but the book's very next
     paragraph is a counter-example, and it's the reason "more occupancy" is
@@ -296,7 +463,7 @@
     four independent instructions give a warp <strong>16 cycles of
     slack</strong>. The SM stays fed by rotating warps through that slack:
     enough resident warps, each covering a slice, and the stall never shows.</p>
-    <p>Now count (Fig.&nbsp;7). With 16-cycle slack per warp, bridging one
+    <p>Now count (Fig.&nbsp;6). With 16-cycle slack per warp, bridging one
     200-cycle stall takes 200 ÷ 16 ≈ <strong>13 warps</strong> (the book rounds
     to 14 — 12.5 either way, half the machine). Spend the extra register to
     restructure the code so <em>eight</em> independent instructions fit between
@@ -338,30 +505,110 @@
         <text class="d-num" x="40" y="242">either way the SM stays fed — one register bought twice the slack per warp and paid one block of occupancy</text>
         <text class="d-lbl-sm" x="40" y="264" fill="var(--pink)">occupancy is cover for latency: the question is whether you have ENOUGH warps, not the MOST warps</text>
       </svg>
-      <figcaption>Fig. 7 — The book's counter-example, to scale (1.3&nbsp;px per cycle). Left: with four independent instructions between load and use, each resident warp covers 16 cycles of the 200-cycle stall — the SM needs ≈13 warps in flight to keep the units fed. Right: one extra register buys a restructure to eight independent instructions — 32-cycle slack, only ≈7 warps needed. The cliff left 16 warps resident. Both clear the bar; the fall can be a feint.</figcaption>
+      <figcaption>Fig. 6 — The book's counter-example, to scale (1.3&nbsp;px per cycle). Left: with four independent instructions between load and use, each resident warp covers 16 cycles of the 200-cycle stall — the SM needs ≈13 warps in flight to keep the units fed. Right: one extra register buys a restructure to eight independent instructions — 32-cycle slack, only ≈7 warps needed. The cliff left 16 warps resident. Both clear the bar; the fall can be a feint.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ============ THE SPILL ============ -->
+<section>
+  <div class="wrap">
+    <p class="kicker">The Safety Valve · what happens past the edge</p>
+    <h2>Spill: too few registers is also a cliff</h2>
+    <p>The cliff has a mirror image. Squeeze a kernel's register count below
+    what its live values need — chase occupancy by clamping registers with
+    <code>-maxrregcount</code> or <code>__launch_bounds__</code> — and the
+    compiler does not magic registers into existence. It parks the overflow
+    in per-thread <strong>local memory</strong>. "Local" sounds on-chip; it is
+    not: local memory is <strong>off-chip DRAM</strong>, the bottom rung of
+    Act 04's ladder wearing the fastest name in the table. The book's
+    declaration model already showed the door — automatic arrays live in
+    local memory, which is why the MRI case study's footnote warns that
+    declaring per-thread arrays "would create private copies … in the local
+    memory of every thread." So register pressure fails in two directions,
+    and both land on DRAM: <strong>too many registers and the block falls
+    off the SM</strong> (the cliff); <strong>too few and the values fall off
+    the chip</strong> (the spill).</p>
+
+    <figure class="fig">
+      <svg id="spillSvg" class="diag" viewBox="0 0 720 240" width="100%" role="img"
+           aria-label="A thread's ten registers are all allocated; an eleventh value spills down to local memory, which is off-chip DRAM, and every later use of that value pays DRAM latency on the ladder's bottom rung.">
+        <defs>
+          <marker id="spill-arrow" viewBox="0 0 10 10" refX="9" refY="5"
+                  markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M0 0 L10 5 L0 10 Z" fill="var(--coral)"/>
+          </marker>
+        </defs>
+        <text class="d-lbl" x="16" y="22">the spill — the register file runs out inside ONE thread</text>
+
+        <text class="d-lbl-sm" x="24" y="44">one thread’s registers — 10 at full residency (G80)</text>
+        <rect x="24" y="50" width="120" height="160" rx="8" fill="var(--paper-3)" stroke="var(--line-2)" stroke-width="1.5"/>
+        <g id="spill-slots"></g>
+
+        <rect x="162" y="50" width="40" height="22" rx="5" fill="var(--teal-soft)" stroke="var(--teal)" stroke-width="1.5" stroke-dasharray="4 3"/>
+        <text class="d-num" x="182" y="65" text-anchor="middle">x</text>
+        <text class="d-lbl-sm" x="182" y="92" text-anchor="middle" fill="var(--coral)">no register</text>
+        <text class="d-lbl-sm" x="182" y="105" text-anchor="middle" fill="var(--coral)">left</text>
+
+        <path d="M204 72 C 236 92, 250 116, 268 138" fill="none" stroke="var(--coral)" stroke-width="2" marker-end="url(#spill-arrow)"/>
+        <text class="d-num" x="216" y="112" fill="var(--coral)">spill</text>
+
+        <rect class="d-reg" x="240" y="44" width="130" height="34" rx="6"/>
+        <text class="d-lbl-sm" x="305" y="65" text-anchor="middle">the FMA needing x</text>
+
+        <rect class="d-shelf" x="240" y="142" width="250" height="46" rx="6"/>
+        <text class="d-lbl-sm" x="254" y="161">local memory — private per thread, but OFF-CHIP</text>
+        <text class="d-lbl-sm" x="254" y="177">DRAM speed · the ladder’s slow rung, fast name</text>
+
+        <path class="flow" data-dur="2.2" d="M305 140 C 305 118, 305 110, 305 82" stroke="var(--coral)"/>
+        <text class="d-lbl-sm" x="316" y="112" fill="var(--coral)">every use of x pays DRAM latency</text>
+
+        <text class="d-lbl-sm" x="520" y="52">the ladder (Act 04):</text>
+        <rect class="d-reg" x="520" y="60" width="180" height="26" rx="5"/>
+        <text class="d-num" x="610" y="77" text-anchor="middle">registers · ~1 cycle</text>
+        <rect class="d-box" x="520" y="98" width="180" height="26" rx="5"/>
+        <text class="d-num" x="610" y="115" text-anchor="middle">shared · 1–2 cycles</text>
+        <rect class="d-shelf" x="520" y="136" width="180" height="26" rx="5"/>
+        <text class="d-num" x="610" y="153" text-anchor="middle">local / global · 100s</text>
+        <rect x="514" y="130" width="192" height="38" rx="8" fill="none" stroke="var(--pink)" stroke-width="1.5" stroke-dasharray="5 4"/>
+        <text class="d-lbl-sm" x="520" y="182" fill="var(--pink)">x now lives on the bottom rung</text>
+
+        <text class="d-lbl-sm" x="16" y="232">forcing the register count down does not create registers — it re-homes values in DRAM and charges every access like a global load</text>
+      </svg>
+      <figcaption>Fig. 7 — The spill (Ch. 5's declaration model; the
+      per-thread local-memory path in the book's memory figure; user notes,
+      Ch. 5 table). Squeezed past what the file can hold, a value moves from
+      the top rung of the ladder to the bottom one — private, per-thread,
+      and hundreds of cycles away.</figcaption>
     </figure>
   </div>
 </section>
 
 <!-- ============ TRAP / FIX ============ -->
-<section>
+<section class="sec-3">
   <div class="wrap">
     <p class="kicker">Trap &amp; Fix</p>
     <div class="pair">
       <div class="trap">
         <span class="pair-tag">Trap</span>
-        <p><strong>Chasing 100% occupancy blindly.</strong> Occupancy is headroom,
-        not score. A kernel can sit at 33% occupancy and outrun a bloated
-        100%-occupancy twin, if each thread has enough registers to keep its
-        work in flight. Squeezing registers out can just move the bottleneck
-        back to DRAM.</p>
+        <p><strong>Chasing 100% occupancy blindly.</strong> Occupancy is
+        headroom, not score. A kernel can sit at 33% occupancy and outrun a
+        bloated 100%-occupancy twin, if each thread has enough registers to
+        keep its work in flight (Fig.&nbsp;6). And don't manufacture the
+        number: clamping registers below what the kernel's live values need
+        doesn't save the file — it spills values to local memory, off-chip
+        DRAM (Fig.&nbsp;7). You traded the cliff for the ladder's slowest
+        rung.</p>
       </div>
       <div class="fix">
         <span class="pair-tag">Fix</span>
-        <p><strong>Measure, then tune.</strong> Profile the real limiter, try
-        <code>-maxrregcount</code> or <code>__launch_bounds__</code> only if
-        latency hiding is actually starved, and reach for granularity (Fig. 4)
-        before register starvation tricks.</p>
+        <p><strong>Measure, then tune.</strong> Profile the real limiter
+        before touching anything; the book's own answer is experimentation —
+        "a programmer typically needs to experiment with each alternative"
+        (§6.3) — with the Occupancy Calculator doing the arithmetic. Reach for
+        granularity (Fig.&nbsp;5) and unrolling (Fig.&nbsp;4) before register
+        starvation tricks, and check the compiler's spill counts whenever a
+        "register" variable starts behaving like a global one.</p>
       </div>
     </div>
   </div>
@@ -432,11 +679,25 @@
         data-prev="acts/07-ruler.html|07 · Memory Coalescing"
         data-next="acts/09-bit.html|09 · Floating-Point Precision"></script>
 <script>
-document.querySelectorAll('.check-btn').forEach(function(b){
-  b.addEventListener('click', function(){ b.closest('.check').classList.toggle('open'); });
+document.querySelectorAll('.check').forEach(function(card, i){
+  var b = card.querySelector('.check-btn'), a = card.querySelector('.check-ans');
+  if (!b || !a){ return; }
+  a.id = 'act08-check-' + i;
+  b.setAttribute('aria-controls', a.id);
+  function reveal(open){
+    card.classList.toggle('open', open);
+    b.setAttribute('aria-expanded', String(open));
+    a.setAttribute('aria-hidden', String(!open));
+  }
+  b.addEventListener('click', function(){ reveal(!card.classList.contains('open')); });
+  reveal(false);
 });
 
-/* ---- register-file partition scrubber ---- */
+/* ============================================================
+   Fig. 1 — the scripted 10→11 cliff (GPUScrubber timeline).
+   Both steps draw absolutely from t, so scrubbing backwards
+   always restores the exact state.
+   ============================================================ */
 (function(){
   var NS = 'http://www.w3.org/2000/svg';
   var g = document.getElementById('cliffBlocks');
@@ -465,49 +726,52 @@ document.querySelectorAll('.check-btn').forEach(function(b){
   var verdict2= document.getElementById('cliffVerdict2');
   var loss    = document.getElementById('cliffLoss');
   var over    = document.getElementById('cliffOverflow');
-  var FILE = 640; // px width of the 8,192-reg file
 
-  /* widths: 2560 regs = 200 px, 2816 regs = 220 px */
+  /* widths: 2,560 regs = 200 px, 2,816 regs = 220 px */
   var steps = [
     { label: '10 regs/thread → 2,560 per block → 3 blocks fit', dur: 3,
       at: function(t){
         loss.textContent = '';
         verdict.textContent = '10 regs/thread · 2,560 regs/block';
-        var shown = Math.min(3, Math.floor(t * 3.3) + (t > 0 ? 1 : 0));
+        var shown = Math.min(3, Math.ceil(t * 3));
         for (var i = 0; i < 3; i++){
-          var on = t * 3 >= i;
+          var on = i < shown;
+          blocks[i].rect.setAttribute('x', X + i * 2560 * pxPerReg);
           blocks[i].rect.setAttribute('width', on ? 2560 * pxPerReg : 0);
           blocks[i].rect.setAttribute('fill', 'var(--teal-soft)');
           blocks[i].rect.setAttribute('stroke', 'var(--teal)');
+          blocks[i].rect.setAttribute('opacity', 1);
           blocks[i].lbl.setAttribute('opacity', on ? 1 : 0);
           blocks[i].lbl.setAttribute('x', X + i * 2560 * pxPerReg + 8);
+          blocks[i].lbl.textContent = 'block ' + i;
         }
-        verdict2.textContent = Math.min(3, Math.ceil(t * 3)) + ' × 2,560 = '
-          + (Math.min(3, Math.ceil(t * 3)) * 2560) + ' ≤ 8,192 ✔';
-        count.textContent = 'resident threads: ' + Math.min(3, Math.ceil(t * 3)) * 256;
+        verdict2.textContent = shown + ' × 2,560 = '
+          + (shown * 2560) + ' ≤ 8,192 ✔';
+        count.textContent = 'resident threads: ' + shown * 256;
         over.setAttribute('opacity', 0);
       } },
     { label: 'add ONE register → 11 regs/thread → the third block falls', dur: 4,
       at: function(t){
         verdict.textContent = '11 regs/thread · 2,816 regs/block';
-        /* first third: widths swell to 2,816 */
+        /* first third: widths swell from 2,560 to 2,816 */
         var w = 2560 + (2816 - 2560) * Math.min(1, t * 3);
         for (var i = 0; i < 3; i++){
-          blocks[i].rect.setAttribute('width', i < 2 ? w : w);
-          blocks[i].lbl.setAttribute('x', X + i * w + 8);
+          blocks[i].rect.setAttribute('x', X + i * w * pxPerReg);
+          blocks[i].rect.setAttribute('width', w * pxPerReg);
+          blocks[i].lbl.setAttribute('x', X + i * w * pxPerReg + 8);
         }
-        /* third block attempts to land, then falls */
+        /* third block attempts to land, then falls away */
         var b3 = t < 0.35 ? t / 0.35 : (t < 0.6 ? 1 : Math.max(0, 1 - (t - 0.6) / 0.2));
         blocks[2].rect.setAttribute('opacity', b3);
         blocks[2].rect.setAttribute('fill', t > 0.35 ? 'var(--coral-soft)' : 'var(--teal-soft)');
         blocks[2].rect.setAttribute('stroke', t > 0.35 ? 'var(--coral)' : 'var(--teal)');
         blocks[2].lbl.setAttribute('opacity', b3);
         blocks[2].lbl.textContent = t > 0.35 ? 'doesn\u2019t fit' : 'block 2';
-        /* overflow hatch flashes while 3 blocks are up */
-        over.setAttribute('opacity', (t > 0.35 && t < 0.6) ? (0.4 + 0.4 * Math.sin(t * 40)) : 0);
+        /* the 256 registers past the end of the file, hatched */
+        over.setAttribute('opacity', (t > 0.35 && t < 0.6) ? (0.4 + 0.4 * Math.sin(t * 40)) : (t >= 0.6 ? 0.9 : 0));
         if (t >= 0.8){
-          verdict2.textContent = '3 × 2,816 = 8,448 > 8,192 ✘  →  only 2 blocks fit';
-          loss.textContent = 'resident threads: 768 → 512   ·   −33% parallelism';
+          verdict2.textContent = '3 × 2,816 = 8,448 > 8,192 ✘  →  SM keeps 2 · 2 × 2,816 = 5,632 ✔';
+          loss.textContent = 'the cliff: resident threads 768 → 512   ·   −33% parallelism';
           count.textContent = 'resident threads: 512';
         } else {
           verdict2.textContent = 'attempting 3 × 2,816 = 8,448 …';
@@ -518,35 +782,512 @@ document.querySelectorAll('.check-btn').forEach(function(b){
 
   GPUScrubber.create(document.getElementById('cliffScrub'), steps, { loop:true, autoplay:true, label:'Register partition' });
   GPUFlow.pulse('#prefetchSvg');
+  GPUFlow.pulse('#spillSvg');
 })();
 
-/* ---- Fig. 6: occupancy staircase bars (static) ---- */
+/* ============================================================
+   Fig. 2 — the occupancy vessel.
+   Pure function of (threads, regs, shared); every render
+   rebuilds all four panels absolutely. The fall echo and the
+   flash are decorative transitions between two absolute states.
+   Book numbers: G80 — 8,192 regs/SM (§6.3), 768 thread slots
+   (§5.4), 8 block slots (§5.4/§6.3), 16,384 B shared (§5.4).
+   ============================================================ */
 (function(){
   var NS = 'http://www.w3.org/2000/svg';
-  var g = document.getElementById('stairBars');
-  if (!g) return;
-  var X0 = 80, BASE = 270, PLOT_H = 210, SLOT = 21.4, BW = 18, RMIN = 8, RMAX = 36;
-  function threads(r){
-    var blocks = Math.floor(8192 / (256 * r));
-    if (blocks > 3) blocks = 3;   /* 768 thread slots ÷ 256 threads = 3 blocks */
-    return blocks * 256;
+  var REDUCED = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function $(id){ return document.getElementById(id); }
+  function mk(tag, attrs, cls, text){
+    var n = document.createElementNS(NS, tag);
+    for (var k in attrs){ n.setAttribute(k, attrs[k]); }
+    if (cls){ n.setAttribute('class', cls); }
+    if (text != null){ n.textContent = text; }
+    return n;
   }
-  for (var r = RMIN; r <= RMAX; r++){
-    var T = threads(r);
-    if (T === 0) continue;
-    var h = T / 800 * PLOT_H;
-    var rect = document.createElementNS(NS, 'rect');
-    rect.setAttribute('x', (X0 + (r - RMIN) * SLOT).toFixed(1));
-    rect.setAttribute('y', (BASE - h).toFixed(1));
-    rect.setAttribute('width', BW);
-    rect.setAttribute('height', h.toFixed(1));
-    rect.setAttribute('rx', 2);
-    rect.setAttribute('class', 'd-reg');
-    g.appendChild(rect);
+  function fmt(n){ return n.toLocaleString('en-US'); }
+  function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
+
+  var REG_FILE = 8192, THREAD_SLOTS = 768, BLOCK_SLOTS = 8, SHARED_SM = 16384;
+  var st = { threads: 256, regs: 10, shared: 2048 };
+
+  function model(s){
+    var demand = s.threads * s.regs;
+    var regB = Math.floor(REG_FILE / demand);
+    var slotB = Math.floor(THREAD_SLOTS / s.threads);
+    var shB = s.shared > 0 ? Math.floor(SHARED_SM / s.shared) : Infinity;
+    var B = Math.max(0, Math.min(regB, slotB, BLOCK_SLOTS, shB));
+    var wpb = s.threads / 32;
+    var warps = B * wpb;
+    var n = B + 1, reason;
+    if (demand * n > REG_FILE){ reason = 'regs'; }
+    else if (s.threads * n > THREAD_SLOTS){ reason = 'slots'; }
+    else if (n > BLOCK_SLOTS){ reason = 'blocks'; }
+    else { reason = 'shared'; } /* min() guarantees one cap blocks block B+1 */
+    var binders = [];
+    if (regB === B){ binders.push('regs'); }
+    if (slotB === B){ binders.push('slots'); }
+    if (B === BLOCK_SLOTS){ binders.push('blocks'); }
+    if (shB === B){ binders.push('shared'); }
+    return { demand:demand, regB:regB, slotB:slotB, shB:shB, B:B, wpb:wpb,
+             warps:warps, reason:reason, binders:binders, starved:warps < 14 };
   }
+
+  /* ---------- panel 1: the register file ---------- */
+  var slabsG = $('pf-slabs'), ghostG = $('pf-ghost'), gtitle = $('pf-gtitle');
+  var FILE_X = 18, FILE_W = 376, FILE_Y = 46, FILE_H = 52;
+  var REASON_COLOR = { regs:'var(--coral)', slots:'var(--blue)', blocks:'var(--blue)', shared:'var(--gold)' };
+
+  function renderFile(m){
+    slabsG.textContent = '';
+    ghostG.textContent = '';
+    var pitch = m.demand / REG_FILE * FILE_W;           /* px per block slab  */
+    var gap = pitch > 40 ? 3 : 1.5;
+    var w = Math.max(0, pitch - gap);
+    for (var i = 0; i < m.B; i++){
+      var x = FILE_X + i * (w + gap);
+      var grp = mk('g');
+      grp.appendChild(mk('rect', { x:x.toFixed(1), y:FILE_Y, width:w.toFixed(1), height:FILE_H, rx:4 }, 'd-reg'));
+      if (pitch >= 88){
+        grp.appendChild(mk('text', { x:(x + w/2).toFixed(1), y:FILE_Y + 23, 'text-anchor':'middle', 'font-size':'10' }, 'd-num', 'block ' + i));
+        grp.appendChild(mk('text', { x:(x + w/2).toFixed(1), y:FILE_Y + 39, 'text-anchor':'middle', 'font-size':'10' }, 'd-num', fmt(m.demand)));
+      } else if (pitch >= 30){
+        grp.appendChild(mk('text', { x:(x + w/2).toFixed(1), y:FILE_Y + 32, 'text-anchor':'middle', 'font-size':'9' }, 'd-num', 'B' + i));
+      }
+      slabsG.appendChild(grp);
+    }
+    /* the ghost: block B, the one that no longer fits */
+    var col = REASON_COLOR[m.reason];
+    var names = { regs:'won\u2019t fit the file', slots:'no thread slots left',
+                  blocks:'no block slot left', shared:'no shared memory left' };
+    gtitle.textContent = 'the next block \u2014 ' + names[m.reason];
+
+    var gx = FILE_X + m.B * (w + gap);
+    var gw = clamp(pitch - gap, 12, 452 - gx);
+    var grect = mk('rect', { x:gx.toFixed(1), y:158, width:gw.toFixed(1), height:40, rx:4,
+      fill:'url(#hatch)', stroke:col, 'stroke-width':1.5, 'stroke-dasharray':'5 3' });
+    ghostG.appendChild(grect);
+    ghostG.appendChild(mk('text', { x:(gx + 6).toFixed(1), y:154, 'font-size':'9' }, 'd-num', 'block ' + m.B));
+
+    var l1, l2;
+    if (m.reason === 'regs'){
+      if (m.B === 0){
+        l1 = 'one block needs ' + fmt(m.demand) + ' registers \u2014 the whole file is 8,192';
+        l2 = 'zero resident blocks \u2014 the book\u2019s Fig. 6.16 prints exactly this: \u201cCannot run\u201d';
+      } else {
+        l1 = 'block ' + m.B + ' would need ' + fmt((m.B + 1) * m.demand) + ' \u2014 the file has 8,192';
+        l2 = 'only ' + fmt(REG_FILE - m.B * m.demand) + ' registers free \u2192 residency drops a whole block';
+      }
+    } else if (m.reason === 'slots'){
+      l1 = 'it would fit the file \u2014 but ' + (m.B + 1) + ' \u00d7 ' + st.threads + ' = ' + ((m.B + 1) * st.threads) + ' threads';
+      l2 = 'the SM tracks only 768 thread slots (G80; GT200 raises this to 1,024)';
+    } else if (m.reason === 'blocks'){
+      l1 = 'it would fit \u2014 but the SM holds at most 8 resident blocks';
+      l2 = '\u00a76.3: with 64-thread blocks, 16 would fit the slots \u2014 only 8 block slots exist';
+    } else {
+      l1 = 'it would fit \u2014 but ' + (m.B + 1) + ' \u00d7 ' + fmt(st.shared) + ' B exceeds 16,384 B';
+      l2 = 'shared memory is the second drain: it partitions at block granularity too';
+    }
+    ghostG.appendChild(mk('text', { x:16, y:216 }, 'd-lbl', l1)).setAttribute('fill', col);
+    ghostG.appendChild(mk('text', { x:16, y:232 }, 'd-lbl-sm', l2));
+
+    $('pour-file').setAttribute('aria-label',
+      m.B + ' resident blocks partition the 8,192-entry register file. ' + l1);
+  }
+
+  /* ---------- panel 2: the arithmetic ---------- */
+  function renderMath(m){
+    $('pm-l1').textContent = 'block demand: ' + st.threads + ' threads \u00d7 ' + st.regs + ' regs = ' + fmt(m.demand);
+    $('pm-l2').textContent = 'register file: \u230a8,192 \u00f7 ' + fmt(m.demand) + '\u230b = ' + m.regB + ' blocks';
+    $('pm-l3').textContent = 'thread slots: \u230a768 \u00f7 ' + st.threads + '\u230b = ' + m.slotB + ' blocks';
+    $('pm-l4').textContent = 'block slots: 8 (hardware cap)';
+    $('pm-l5').textContent = m.shB === Infinity
+      ? 'shared 16 kB: none requested'
+      : 'shared 16 kB: \u230a16,384 \u00f7 ' + fmt(st.shared) + '\u230b = ' + m.shB + ' blocks';
+    var tags = { regs:'pm-t2', slots:'pm-t3', blocks:'pm-t4', shared:'pm-t5' };
+    var lines = { regs:'pm-l2', slots:'pm-l3', blocks:'pm-l4', shared:'pm-l5' };
+    var cols = { regs:'var(--coral)', slots:'var(--blue)', blocks:'var(--blue)', shared:'var(--gold)' };
+    for (var k in tags){
+      var binds = m.binders.indexOf(k) >= 0;
+      $(tags[k]).setAttribute('opacity', binds ? 1 : 0);
+      $(lines[k]).setAttribute('fill', binds ? cols[k] : 'var(--ink-2)');
+    }
+    $('pm-l6').textContent = m.B + ' blocks \u00d7 ' + st.threads + ' = ' + (m.B * st.threads) + ' threads = ' + m.warps + ' warps';
+    var l7 = $('pm-l7');
+    if (m.B === 0){
+      l7.textContent = 'no resident block \u2014 this combination cannot run';
+      l7.setAttribute('fill', 'var(--coral)');
+    } else if (m.starved){
+      l7.textContent = 'latency hiding: STARVED \u2014 ' + m.warps + ' < \u224814 warps';
+      l7.setAttribute('fill', 'var(--coral)');
+    } else {
+      l7.textContent = 'latency hiding: covered \u2014 ' + m.warps + ' \u2265 \u224814 warps';
+      l7.setAttribute('fill', 'var(--teal)');
+    }
+  }
+
+  /* ---------- panel 3: the warp thermometer ---------- */
+  var ticksG = $('pw-ticks'), segsG = $('pw-segs'), hatchG = $('pw-hatch');
+  var T_BASE = 280, T_TOP = 90, W_MAX = 24;
+  function wy(w){ return T_BASE - w * (T_BASE - T_TOP) / W_MAX; }
+  (function buildTicks(){
+    for (var w = 0; w <= W_MAX; w++){
+      var y = wy(w);
+      ticksG.appendChild(mk('line', { x1:62, y1:y.toFixed(1), x2:70, y2:y.toFixed(1), stroke:'var(--line-2)', 'stroke-width':1 }));
+      if (w % 8 === 0){
+        ticksG.appendChild(mk('text', { x:56, y:(y + 3.5).toFixed(1), 'text-anchor':'end' }, 'd-num', String(w)));
+      }
+    }
+  })();
+
+  function renderWarps(m){
+    segsG.textContent = '';
+    hatchG.textContent = '';
+    var chipR = $('pw-chipR'), chipT = $('pw-chipT');
+    if (m.B === 0){
+      chipR.setAttribute('fill', 'var(--coral-soft)'); chipR.setAttribute('stroke', 'var(--coral)');
+      chipT.textContent = 'EMPTY \u2014 cannot run'; chipT.setAttribute('fill', 'var(--coral)');
+      segsG.appendChild(mk('text', { x:142, y:wy(12) }, 'd-lbl-sm', 'no resident warps \u2014 nothing to schedule'));
+    } else {
+      for (var i = 0; i < m.B; i++){
+        var y1 = wy((i + 1) * m.wpb) + 1, y2 = wy(i * m.wpb) - 1;
+        var grp = mk('g');
+        grp.appendChild(mk('rect', { x:70, y:y1.toFixed(1), width:60, height:(y2 - y1).toFixed(1), rx:4 }, 'd-ctl'));
+        grp.appendChild(mk('text', { x:142, y:((y1 + y2) / 2 + 4).toFixed(1) }, 'd-lbl-sm',
+          'block ' + i + ' \u2014 ' + m.wpb + ' warps'));
+        segsG.appendChild(grp);
+      }
+      if (m.starved){
+        chipR.setAttribute('fill', 'var(--coral-soft)'); chipR.setAttribute('stroke', 'var(--coral)');
+        chipT.textContent = 'STARVED \u2014 ' + m.warps + ' warps < \u224814'; chipT.setAttribute('fill', 'var(--coral)');
+        hatchG.appendChild(mk('rect', { x:70, y:wy(14).toFixed(1), width:60,
+          height:(wy(m.warps) - wy(14)).toFixed(1), fill:'url(#hatch)', opacity:.9 }));
+        hatchG.appendChild(mk('text', { x:142, y:((wy(14) + wy(m.warps)) / 2 + 4).toFixed(1), fill:'var(--coral)' },
+          'd-lbl-sm', 'the 200-cycle stall leaks through'));
+      } else {
+        chipR.setAttribute('fill', 'var(--teal-soft)'); chipR.setAttribute('stroke', 'var(--teal)');
+        chipT.textContent = 'COVERED \u2014 ' + m.warps + ' warps \u2265 \u224814'; chipT.setAttribute('fill', 'var(--teal)');
+      }
+    }
+    $('pour-warps').setAttribute('aria-label',
+      m.B === 0 ? 'No resident warps; this combination cannot run.'
+        : m.warps + ' resident warps against the 14-warp latency-hiding bar. Latency hiding is ' +
+          (m.starved ? 'starved.' : 'covered.'));
+  }
+
+  /* ---------- panel 4: the staircase ---------- */
+  var plotG = $('ps-plot'), markerG = $('ps-marker'), stairsSvg = $('pour-stairs');
+  var PX0 = 64, PX1 = 420, RMIN = 4, RMAX = 40, PXR = (PX1 - PX0) / (RMAX - RMIN);
+  var PY0 = 60, PY1 = 260;                     /* y(warps=24), y(warps=0) */
+  function rx(r){ return PX0 + (r - RMIN) * PXR; }
+  function sy(w){ return PY1 - w * (PY1 - PY0) / W_MAX; }
+  function warpsAt(r){
+    return Math.max(0, Math.min(Math.floor(REG_FILE / (st.threads * r)),
+      Math.floor(THREAD_SLOTS / st.threads), BLOCK_SLOTS,
+      st.shared > 0 ? Math.floor(SHARED_SM / st.shared) : Infinity)) * st.threads / 32;
+  }
+
+  function renderStairs(m){
+    plotG.textContent = '';
+    $('ps-sub').textContent = st.threads + '-thread blocks \u00b7 ' +
+      (st.shared > 0 ? (st.shared / 1024) + ' kB shared per block' : 'no shared per block') +
+      ' \u00b7 G80 SM';
+    /* axes */
+    plotG.appendChild(mk('line', { x1:PX0, y1:PY1, x2:PX1, y2:PY1, stroke:'var(--ink-3)', 'stroke-width':1.5 }));
+    [4, 10, 16, 24, 32, 40].forEach(function(r){
+      plotG.appendChild(mk('text', { x:rx(r).toFixed(1), y:PY1 + 16, 'text-anchor':'middle' }, 'd-num', String(r)));
+    });
+    plotG.appendChild(mk('text', { x:(PX0 + PX1) / 2, y:PY1 + 34, 'text-anchor':'middle' }, 'd-lbl-sm', 'registers per thread'));
+    [0, 14, 24].forEach(function(w){
+      plotG.appendChild(mk('text', { x:PX0 - 8, y:(sy(w) + 3.5).toFixed(1), 'text-anchor':'end',
+        fill:w === 14 ? 'var(--blue)' : 'var(--ink-2)' }, 'd-num', String(w)));
+    });
+    /* the 14-warp line */
+    plotG.appendChild(mk('line', { x1:PX0, y1:sy(14).toFixed(1), x2:PX1, y2:sy(14).toFixed(1),
+      stroke:'var(--blue)', 'stroke-width':1.5, 'stroke-dasharray':'5 4' }));
+    plotG.appendChild(mk('text', { x:PX1, y:(sy(14) - 5).toFixed(1), 'text-anchor':'end', fill:'var(--coral)', 'font-size':'9' },
+      'd-lbl-sm', 'starved side \u2193'));
+    /* full-residency marker: floor(8192/768) = 10 regs */
+    plotG.appendChild(mk('line', { x1:rx(10).toFixed(1), y1:PY0 + 6, x2:rx(10).toFixed(1), y2:PY1,
+      stroke:'var(--gold)', 'stroke-width':1.5, 'stroke-dasharray':'4 4' }));
+    plotG.appendChild(mk('text', { x:(rx(10) + 5).toFixed(1), y:PY0 + 16, fill:'var(--gold)', 'font-size':'9' },
+      'd-lbl-sm', '10 regs = full residency'));
+    /* the steps */
+    for (var r = RMIN; r <= RMAX; r++){
+      var wv = warpsAt(r);
+      if (wv <= 0){ continue; }
+      var col = wv >= 14 ? ['var(--teal-soft)', 'var(--teal)'] : ['var(--coral-soft)', 'var(--coral)'];
+      var rect = mk('rect', { x:(rx(r) + 0.8).toFixed(1), y:sy(wv).toFixed(1),
+        width:(PXR - 1.6).toFixed(1), height:(PY1 - sy(wv)).toFixed(1), rx:1.5 });
+      rect.style.fill = col[0]; rect.style.stroke = col[1]; rect.style.strokeWidth = '0.75';
+      plotG.appendChild(rect);
+    }
+    /* cliff edges — where the floor() drops */
+    for (var r2 = RMIN + 1; r2 <= RMAX; r2++){
+      var w0 = warpsAt(r2 - 1), w1 = warpsAt(r2);
+      if (w1 < w0){
+        var bx = (rx(r2 - 1) + rx(r2)) / 2;
+        plotG.appendChild(mk('line', { x1:bx.toFixed(1), y1:(sy(w0) - 2).toFixed(1), x2:bx.toFixed(1),
+          y2:(sy(w1) - 2).toFixed(1), stroke:'var(--coral)', 'stroke-width':1.5, 'stroke-dasharray':'2.5 2.5' }));
+        if (w0 - w1 >= 4){
+          plotG.appendChild(mk('text', { x:(bx - 3).toFixed(1), y:((sy(w0) + sy(w1)) / 2 + 3).toFixed(1),
+            'text-anchor':'end', fill:'var(--coral)', 'font-size':'9' }, 'd-num', '\u2212' + (w0 - w1)));
+        }
+      }
+    }
+    /* the live marker */
+    markerG.textContent = '';
+    var mx = rx(st.regs), my = sy(m.warps);
+    markerG.appendChild(mk('line', { x1:mx.toFixed(1), y1:(my - 18).toFixed(1), x2:mx.toFixed(1), y2:(PY1 + 2),
+      stroke:'var(--pink)', 'stroke-width':2 }));
+    markerG.appendChild(mk('circle', { cx:mx.toFixed(1), cy:my.toFixed(1), r:5.5,
+      fill:'var(--pink)', stroke:'var(--ink)', 'stroke-width':1.5 }));
+    var tagX = mx > PX1 - 120 ? mx - 9 : mx + 9;
+    markerG.appendChild(mk('text', { x:tagX.toFixed(1), y:(my - 10).toFixed(1),
+      'text-anchor': mx > PX1 - 120 ? 'end' : 'start', fill:'var(--pink)', 'font-size':'10' },
+      'd-num', st.regs + ' regs \u00b7 ' + m.warps + ' warps'));
+    stairsSvg.setAttribute('aria-label', 'Staircase of resident warps by registers per thread for ' +
+      st.threads + '-thread blocks; currently ' + st.regs + ' registers and ' + m.warps +
+      ' warps. Drag here or use the registers slider to change.');
+  }
+
+  /* ---------- readout, flash, fall echo ---------- */
+  var flash = $('pour-flash'), flashT = 0;
+  function showFlash(msg){
+    flash.textContent = msg;
+    flash.classList.add('on');
+    if (flashT){ clearTimeout(flashT); }
+    flashT = setTimeout(function(){ flash.classList.remove('on'); }, 3400);
+  }
+  function updateReadout(m){
+    var limiter = m.binders.length
+      ? m.binders.map(function(k){ return { regs:'register file', slots:'thread slots', blocks:'block slots', shared:'shared memory' }[k]; }).join(' + ')
+      : 'none';
+    $('pour-readout').textContent =
+      st.threads + '-thread blocks \u00d7 ' + st.regs + ' regs = ' + fmt(m.demand) + ' regs/block \u2192 ' +
+      '\u230a8,192 \u00f7 ' + fmt(m.demand) + '\u230b = ' + m.regB + ' \u00b7 caps: thread slots ' + m.slotB +
+      ' \u00b7 block slots 8 \u00b7 shared ' + (m.shB === Infinity ? '\u2014' : m.shB) +
+      ' \u2192 ' + m.B + ' blocks = ' + (m.B * st.threads) + ' threads = ' + m.warps + ' warps resident' +
+      ' \u00b7 limiter: ' + limiter +
+      (m.B === 0 ? ' \u00b7 CANNOT RUN' : (m.starved ? ' \u00b7 latency hiding STARVED (< \u224814 warps)' : ' \u00b7 latency hiding covered (\u2265 \u224814 warps)'));
+  }
+  function echo(oldSlab, oldSeg){
+    if (oldSlab){
+      var e = mk('rect', { x:oldSlab.x, y:FILE_Y, width:oldSlab.w, height:FILE_H, rx:4 }, 'pour-fall');
+      e.style.fill = 'var(--coral-soft)'; e.style.stroke = 'var(--coral)'; e.style.strokeWidth = '1.5';
+      slabsG.appendChild(e);
+      setTimeout(function(){ if (e.parentNode){ e.remove(); } }, 650);
+    }
+    if (oldSeg){
+      var e2 = mk('rect', { x:70, y:oldSeg.y, width:60, height:oldSeg.h, rx:4 }, 'pour-fall');
+      e2.style.fill = 'var(--blue-soft)'; e2.style.stroke = 'var(--coral)'; e2.style.strokeWidth = '1.5';
+      segsG.appendChild(e2);
+      setTimeout(function(){ if (e2.parentNode){ e2.remove(); } }, 650);
+    }
+  }
+
+  /* ---------- controls ---------- */
+  var regsSlider = $('pour-regs'), regsOut = $('pour-regs-out');
+  var minusBtn = $('pour-reg-minus'), plusBtn = $('pour-reg-plus');
+  var tBtns = Array.prototype.slice.call(document.querySelectorAll('#pour-controls [data-t]'));
+  var sBtns = Array.prototype.slice.call(document.querySelectorAll('#pour-controls [data-s]'));
+
+  function updateControls(){
+    regsSlider.value = String(st.regs);
+    regsOut.textContent = String(st.regs);
+    minusBtn.disabled = st.regs <= 4;  plusBtn.disabled = st.regs >= 40;
+    minusBtn.style.opacity = st.regs <= 4 ? .45 : 1;
+    plusBtn.style.opacity  = st.regs >= 40 ? .45 : 1;
+    tBtns.forEach(function(b){
+      var on = Number(b.dataset.t) === st.threads;
+      b.setAttribute('aria-pressed', String(on));
+      b.style.background = on ? 'var(--ink)' : 'transparent';
+      b.style.color = on ? 'var(--paper)' : 'var(--ink)';
+      b.style.borderColor = on ? 'var(--ink)' : 'var(--line-2)';
+    });
+    sBtns.forEach(function(b){
+      var on = Number(b.dataset.s) === st.shared;
+      b.setAttribute('aria-pressed', String(on));
+      b.style.background = on ? 'var(--ink)' : 'transparent';
+      b.style.color = on ? 'var(--paper)' : 'var(--ink)';
+      b.style.borderColor = on ? 'var(--ink)' : 'var(--line-2)';
+    });
+  }
+
+  /* ---------- render: pure function of state ---------- */
+  var prev = null;
+  function render(withFeedback){
+    var m = model(st);
+    var oldSlab = null, oldSeg = null;
+    if (prev && m.B < prev.B){
+      var os = slabsG.children[m.B];
+      if (os){
+        var r = os.querySelector('rect');
+        if (r){ oldSlab = { x:+r.getAttribute('x'), w:+r.getAttribute('width') }; }
+      }
+      var sg = segsG.children[m.B];
+      if (sg){
+        var rr = sg.querySelector('rect');
+        if (rr){ oldSeg = { y:+rr.getAttribute('y'), h:+rr.getAttribute('height') }; }
+      }
+    }
+    renderFile(m); renderMath(m); renderWarps(m); renderStairs(m);
+    updateReadout(m); updateControls();
+    if (withFeedback && prev){
+      if (m.B < prev.B){
+        var msg = 'CLIFF \u00b7 ' + prev.B + ' \u2192 ' + m.B + ' blocks \u00b7 ' +
+          (prev.B * prev.threads) + ' \u2192 ' + (m.B * st.threads) + ' resident threads (\u2212' +
+          Math.round((1 - m.B / prev.B) * 100) + '%)';
+        if (m.starved && !prev.starved){
+          msg += ' \u2014 and latency hiding is now STARVED (' + m.warps + ' < \u224814 warps)';
+        }
+        showFlash(msg);
+        if (!REDUCED){ echo(oldSlab, oldSeg); }
+      } else if (m.starved && !prev.starved){
+        showFlash('LATENCY HIDING STARVED \u00b7 ' + m.warps + ' warps < the \u224814-warp bar \u2014 a 200-cycle DRAM stall now leaks through');
+      } else {
+        /* a new pour that produces no event retires the old banner —
+           a stale cliff must never sit beside a recovered state */
+        flash.classList.remove('on');
+        if (flashT){ clearTimeout(flashT); flashT = 0; }
+      }
+    }
+    prev = { B:m.B, threads:st.threads, starved:m.starved };
+  }
+
+  function setRegs(v, withFeedback){
+    v = clamp(Math.round(v), 4, 40);
+    if (v === st.regs){ return; }
+    st.regs = v;
+    render(withFeedback);
+  }
+
+  tBtns.forEach(function(b){
+    b.addEventListener('click', function(){ st.threads = Number(b.dataset.t); render(true); });
+  });
+  sBtns.forEach(function(b){
+    b.addEventListener('click', function(){ st.shared = Number(b.dataset.s); render(true); });
+  });
+  regsSlider.addEventListener('input', function(){ setRegs(Number(regsSlider.value), true); });
+  minusBtn.addEventListener('click', function(){ setRegs(st.regs - 1, true); });
+  plusBtn.addEventListener('click', function(){ setRegs(st.regs + 1, true); });
+
+  /* drag / click the staircase to pour */
+  var dragging = false;
+  function regsFromX(clientX){
+    var rect = stairsSvg.getBoundingClientRect();
+    if (!rect.width){ return st.regs; }
+    var x = (clientX - rect.left) / rect.width * 460;
+    return clamp(Math.round(RMIN + (x - PX0) / PXR), RMIN, RMAX);
+  }
+  stairsSvg.addEventListener('pointerdown', function(e){
+    dragging = true;
+    /* synthetic/dispatched pointer events carry no active pointer — capturing
+       those throws, and losing the whole handler would cost us the pour */
+    try {
+      if (stairsSvg.setPointerCapture && e.pointerId != null){ stairsSvg.setPointerCapture(e.pointerId); }
+    } catch (err) { /* keep pouring without capture */ }
+    setRegs(regsFromX(e.clientX), true);
+    e.preventDefault();
+  });
+  stairsSvg.addEventListener('pointermove', function(e){
+    if (dragging){ setRegs(regsFromX(e.clientX), true); }
+  });
+  ['pointerup', 'pointercancel'].forEach(function(t){
+    stairsSvg.addEventListener(t, function(){ dragging = false; });
+  });
+
+  render(false);
 })();
 
-/* ---- Fig. 7: slack bricks, to scale (1.3 px per cycle) ---- */
+/* ============================================================
+   Fig. 4 — instruction-mix cells (hover / focus readout).
+   ============================================================ */
+(function(){
+  var NS = 'http://www.w3.org/2000/svg';
+  function $(id){ return document.getElementById(id); }
+  var gA = $('un-cellA'), gB = $('un-cellB'), read = $('un-read'), ring = $('un-ring');
+  if (!gA || !gB){ return; }
+
+  var CELLS_A = [
+    { l:'FP',    fp:true,  d:'floating-point multiply\u2013add \u2014 the actual work' },
+    { l:'FP',    fp:true,  d:'floating-point multiply\u2013add \u2014 the actual work' },
+    { l:'branch',fp:false, d:'loop branch \u2014 overhead: tests k and jumps back' },
+    { l:'addr',  fp:false, d:'address arithmetic \u2014 overhead: indexes Ms with k' },
+    { l:'addr',  fp:false, d:'address arithmetic \u2014 overhead: indexes Ns with k' },
+    { l:'k++',   fp:false, d:'counter increment \u2014 overhead: advances the loop' }
+  ];
+  var CELLS_B = [
+    { l:'FP', fp:true, d:'floating-point multiply\u2013add \u2014 the actual work' },
+    { l:'FP', fp:true, d:'floating-point multiply\u2013add \u2014 the actual work' },
+    { l:'FP', fp:true, d:'floating-point multiply\u2013add \u2014 the actual work' },
+    { l:'FP', fp:true, d:'floating-point multiply\u2013add \u2014 the actual work' },
+    { l:'FP', fp:true, d:'floating-point multiply\u2013add \u2014 the actual work' },
+    { l:'FP', fp:true, d:'floating-point multiply\u2013add \u2014 the actual work' },
+    { l:'FP', fp:true, d:'floating-point multiply\u2013add \u2014 the actual work' },
+    { l:'FP', fp:true, d:'floating-point multiply\u2013add \u2014 the actual work' },
+    { l:'FP', fp:true, d:'floating-point multiply\u2013add \u2014 the actual work' },
+    { l:'FP', fp:true, d:'floating-point multiply\u2013add \u2014 the actual work' },
+    { l:'FP', fp:true, d:'floating-point multiply\u2013add \u2014 constants fold into addressing modes' },
+    { l:'FP', fp:true, d:'floating-point multiply\u2013add \u2014 the actual work' }
+  ];
+
+  function build(group, cells, y, h){
+    var x0 = 70, total = 298, gap = 2;
+    var w = (total - gap * (cells.length - 1)) / cells.length;
+    cells.forEach(function(c, i){
+      var x = x0 + i * (w + gap);
+      var r = document.createElementNS(NS, 'rect');
+      r.setAttribute('x', x.toFixed(1)); r.setAttribute('y', y);
+      r.setAttribute('width', w.toFixed(1)); r.setAttribute('height', h);
+      r.setAttribute('rx', 3);
+      r.setAttribute('tabindex', '0');
+      r.setAttribute('role', 'img');
+      r.setAttribute('aria-label', c.d);
+      if (c.fp){
+        r.setAttribute('class', 'd-reg d-hover');
+      } else {
+        r.setAttribute('fill', 'var(--paper-3)');
+        r.setAttribute('stroke', 'var(--line-2)');
+        r.setAttribute('stroke-width', '1.5');
+        r.setAttribute('class', 'd-hover');
+      }
+      group.appendChild(r);
+      if (w >= 20){
+        var t = document.createElementNS(NS, 'text');
+        t.setAttribute('x', (x + w / 2).toFixed(1));
+        t.setAttribute('y', y + h / 2 + 3.5);
+        t.setAttribute('text-anchor', 'middle');
+        t.setAttribute('class', 'd-num');
+        t.setAttribute('font-size', '8.5');
+        t.setAttribute('pointer-events', 'none');
+        t.textContent = c.l;
+        group.appendChild(t);
+      }
+      function show(){
+        ring.setAttribute('x', (x - 2.5).toFixed(1));
+        ring.setAttribute('y', y - 2.5);
+        ring.setAttribute('width', (w + 5).toFixed(1));
+        ring.setAttribute('height', h + 5);
+        ring.setAttribute('opacity', '1');
+        read.textContent = c.l + ' \u2014 ' + c.d;
+      }
+      function hide(){
+        ring.setAttribute('opacity', '0');
+        read.textContent = 'hover or tab a cell';
+      }
+      r.addEventListener('mouseenter', show);
+      r.addEventListener('mouseleave', hide);
+      r.addEventListener('focus', show);
+      r.addEventListener('blur', hide);
+    });
+  }
+  build(gA, CELLS_A, 44, 22);
+  build(gB, CELLS_B, 116, 22);
+})();
+
+/* ============================================================
+   Fig. 6 — slack bricks, to scale (1.3 px per cycle)
+   ============================================================ */
 (function(){
   var NS = 'http://www.w3.org/2000/svg';
   function bricks(id, x0, wFull, nFull, wLast){
@@ -566,6 +1307,28 @@ document.querySelectorAll('.check-btn').forEach(function(b){
   }
   bricks('latBricksA', 40, 20.8, 12, 10.4);   /* 12 × 16 cy + 8 cy = 200 */
   bricks('latBricksB', 400, 41.6, 6, 10.4);   /* 6 × 32 cy + 8 cy = 200 */
+})();
+
+/* ============================================================
+   Fig. 7 — the spill: ten register slots, filled
+   ============================================================ */
+(function(){
+  var NS = 'http://www.w3.org/2000/svg';
+  var g = document.getElementById('spill-slots');
+  if (!g) return;
+  var names = ['acc', 'i', 'a0', 'a1', 'b0', 'b1', 't', 'u', 'v', 'w'];
+  for (var i = 0; i < 10; i++){
+    var r = document.createElementNS(NS, 'rect');
+    r.setAttribute('x', 32); r.setAttribute('y', 58 + i * 15);
+    r.setAttribute('width', 104); r.setAttribute('height', 12);
+    r.setAttribute('rx', 3); r.setAttribute('class', 'd-reg');
+    g.appendChild(r);
+    var t = document.createElementNS(NS, 'text');
+    t.setAttribute('x', 38); t.setAttribute('y', 58 + i * 15 + 9.5);
+    t.setAttribute('class', 'd-num'); t.setAttribute('font-size', '8.5');
+    t.textContent = names[i];
+    g.appendChild(t);
+  }
 })();
 </script>
 </body>
