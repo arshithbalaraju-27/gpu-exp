@@ -63,9 +63,12 @@
     waits in the hundreds of cycles.</p>
 
     <figure class="fig">
-      <svg id="pokeSvg" class="diag" viewBox="0 0 720 320" width="100%" role="img"
-           aria-label="Cycle ruler: warp A issues, stalls on a global load, scheduler runs warp B, then A resumes.">
+      <svg id="pokeSvg" class="diag" viewBox="0 0 720 356" width="100%" role="img"
+           aria-label="Cycle ruler: four warps resident on one SM. Warp A issues a global load and waits; the scheduler selects warp B, whose own instructions B1 to B4 progress while warps C and D wait ready; when the data arrives A is selected again, and later C is picked.">
         <defs>
+          <!-- id "hatch" is a document-wide contract: .d-stall (components.css)
+               fills from url(#hatch), and Fig. 3's warp-cells in THIS page rely
+               on this copy. Do not rename or remove. -->
           <pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse"
                    patternTransform="rotate(45)">
             <rect width="7" height="7" fill="var(--coral-soft)"/>
@@ -73,57 +76,109 @@
           </pattern>
         </defs>
 
-        <!-- scheduler (control, blue) -->
-        <rect class="d-ctl" x="16" y="92" width="86" height="76" rx="10"/>
-        <text class="d-lbl" x="59" y="124" text-anchor="middle">warp</text>
-        <text class="d-lbl" x="59" y="141" text-anchor="middle">scheduler</text>
+        <!-- residency bracket: these four tracks are warps living on ONE SM -->
+        <path d="M116 58 V64 M116 61 H686 M686 58 V64" fill="none" stroke="var(--line-2)" stroke-width="1"/>
+        <text class="d-lbl-sm" x="401" y="53" text-anchor="middle">one SM · four resident warps shown — a G80 SM hosts up to 24</text>
 
-        <!-- lane tracks (idle background) -->
-        <rect x="116" y="86"  width="570" height="34" rx="10" style="fill:var(--paper-3);stroke:var(--line);stroke-width:1"/>
-        <rect x="116" y="146" width="570" height="34" rx="10" style="fill:var(--paper-3);stroke:var(--line);stroke-width:1"/>
-        <text class="d-lbl" x="401" y="78"  text-anchor="middle" fill="var(--ink-2)">Warp A</text>
-        <text class="d-lbl" x="401" y="198" text-anchor="middle" fill="var(--ink-2)">Warp B</text>
+        <!-- scheduler (control, blue): selects ONE ready warp per slot -->
+        <rect class="d-ctl" x="16" y="80" width="88" height="188" rx="10"/>
+        <text class="d-lbl" x="60" y="108" text-anchor="middle">warp</text>
+        <text class="d-lbl" x="60" y="124" text-anchor="middle">scheduler</text>
+        <line x1="30" y1="136" x2="90" y2="136" stroke="var(--line-2)" stroke-width="1"/>
+        <text class="d-lbl-sm" x="60" y="158" text-anchor="middle">selecting</text>
+        <text id="poke-selTxt" x="60" y="192" text-anchor="middle"
+              style="font-family:var(--font-mono);font-size:24px;font-weight:700;fill:var(--blue)">A</text>
+        <text class="d-lbl-sm" x="60" y="248" text-anchor="middle">one issue</text>
+        <text class="d-lbl-sm" x="60" y="262" text-anchor="middle">per slot</text>
 
-        <!-- lane A segments -->
-        <rect id="aIssue" class="d-reg" x="116" y="86" width="0" height="34" rx="10"/>
-        <rect id="aStall" class="d-stall" x="116" y="86" width="0" height="34" rx="10" opacity="0"/>
-        <rect id="aResume" class="d-reg" x="116" y="86" width="0" height="34" rx="10" opacity="0"/>
-        <!-- lane B compute -->
-        <rect id="bRun" class="d-reg" x="116" y="146" width="0" height="34" rx="10"/>
+        <!-- lane tracks (idle background) + live state words -->
+        <rect x="116" y="78"  width="570" height="30" rx="10" style="fill:var(--paper-3);stroke:var(--line);stroke-width:1"/>
+        <rect x="116" y="132" width="570" height="30" rx="10" style="fill:var(--paper-3);stroke:var(--line);stroke-width:1"/>
+        <rect x="116" y="186" width="570" height="30" rx="10" style="fill:var(--paper-3);stroke:var(--line);stroke-width:1"/>
+        <rect x="116" y="240" width="570" height="30" rx="10" style="fill:var(--paper-3);stroke:var(--line);stroke-width:1"/>
+        <text class="d-lbl" x="120" y="71">warp A · <tspan id="poke-stA" fill="var(--teal)">issuing</tspan></text>
+        <text class="d-lbl" x="120" y="125">warp B · <tspan id="poke-stB" fill="var(--blue)">ready</tspan></text>
+        <text class="d-lbl" x="120" y="179">warp C · <tspan id="poke-stC" fill="var(--blue)">ready</tspan></text>
+        <text class="d-lbl" x="120" y="233">warp D · <tspan id="poke-stD" fill="var(--blue)">ready</tspan></text>
 
-        <!-- scheduler selection arrows -->
-        <path id="selA" d="M104 112 H 130" stroke="var(--blue)" stroke-width="2.5" fill="none"/>
-        <path id="selB" d="M104 172 H 130" stroke="var(--blue)" stroke-width="2.5" fill="none" opacity="0"/>
+        <!-- ready stripes (blue): resident &amp; eligible, just not selected -->
+        <rect id="poke-bR1" x="116" y="142" width="0" height="10" style="fill:var(--blue-soft);stroke:var(--blue);stroke-width:1;stroke-dasharray:3 3"/>
+        <rect id="poke-cR"  x="116" y="196" width="0" height="10" style="fill:var(--blue-soft);stroke:var(--blue);stroke-width:1;stroke-dasharray:3 3"/>
+        <rect id="poke-dR"  x="116" y="250" width="0" height="10" style="fill:var(--blue-soft);stroke:var(--blue);stroke-width:1;stroke-dasharray:3 3"/>
+        <rect id="poke-bR2" x="523.1" y="142" width="0" height="10" style="fill:var(--blue-soft);stroke:var(--blue);stroke-width:1;stroke-dasharray:3 3"/>
+        <rect id="poke-aR"  x="604.6" y="88" width="0" height="10" style="fill:var(--blue-soft);stroke:var(--blue);stroke-width:1;stroke-dasharray:3 3"/>
+
+        <!-- warp A: load chip, memory wait (coral hatch), dependent use chip -->
+        <rect id="poke-hatch" class="d-stall" x="197.4" y="78" width="0" height="30" rx="6" opacity="0"/>
+        <text id="poke-hatchLbl" class="d-lbl" x="360.3" y="98" text-anchor="middle" opacity="0">waiting for the loaded data</text>
+        <rect id="poke-a1" class="d-reg" x="116" y="78" width="0" height="30" rx="6"/>
+        <text id="poke-a1t" class="d-num" x="156.7" y="97" text-anchor="middle" opacity="0">load</text>
+        <rect id="poke-a2" class="d-reg" x="523.1" y="78" width="0" height="30" rx="6"/>
+        <text id="poke-a2t" class="d-num" x="563.9" y="97" text-anchor="middle" opacity="0">use</text>
+
+        <!-- warp B: its OWN instruction stream B1–B4 while A waits -->
+        <rect id="poke-b1" class="d-reg" x="197.4" y="132" width="0" height="30" rx="6"/>
+        <text id="poke-b1t" class="d-num" x="238.1" y="151" text-anchor="middle" opacity="0">B1</text>
+        <rect id="poke-b2" class="d-reg" x="278.9" y="132" width="0" height="30" rx="6"/>
+        <text id="poke-b2t" class="d-num" x="319.6" y="151" text-anchor="middle" opacity="0">B2</text>
+        <rect id="poke-b3" class="d-reg" x="360.3" y="132" width="0" height="30" rx="6"/>
+        <text id="poke-b3t" class="d-num" x="401" y="151" text-anchor="middle" opacity="0">B3</text>
+        <rect id="poke-b4" class="d-reg" x="441.7" y="132" width="0" height="30" rx="6"/>
+        <text id="poke-b4t" class="d-num" x="482.4" y="151" text-anchor="middle" opacity="0">B4</text>
+
+        <!-- warp C: ready the whole time, picked once at the end -->
+        <rect id="poke-c1" class="d-reg" x="604.6" y="186" width="0" height="30" rx="6"/>
+        <text id="poke-c1t" class="d-num" x="645.2" y="205" text-anchor="middle" opacity="0">C1</text>
+
+        <!-- scheduler selection arrows: exactly one visible at a time -->
+        <path id="poke-selA" d="M104 93 H132" stroke="var(--blue)" stroke-width="2.5" fill="none"/>
+        <path id="poke-selB" d="M104 147 H132" stroke="var(--blue)" stroke-width="2.5" fill="none" opacity="0"/>
+        <path id="poke-selC" d="M104 201 H132" stroke="var(--blue)" stroke-width="2.5" fill="none" opacity="0"/>
 
         <!-- playhead -->
-        <line id="head" x1="116" y1="66" x2="116" y2="248" stroke="var(--ink)" stroke-width="2"/>
-        <circle id="headDot" cx="116" cy="66" r="4" fill="var(--ink)"/>
+        <line id="poke-head" x1="116" y1="64" x2="116" y2="292" stroke="var(--ink)" stroke-width="2"/>
+        <circle id="poke-headDot" cx="116" cy="64" r="4" fill="var(--ink)"/>
 
         <!-- cycle ruler -->
-        <line x1="116" y1="248" x2="686" y2="248" stroke="var(--line-2)" stroke-width="1"/>
-        <g id="ticks"></g>
-        <text class="d-lbl-sm" x="686" y="266" text-anchor="end">schematic scheduling slots →</text>
+        <line x1="116" y1="292" x2="686" y2="292" stroke="var(--line-2)" stroke-width="1"/>
+        <g id="poke-ticks"></g>
+        <text class="d-lbl-sm" x="686" y="333" text-anchor="end">schematic scheduling slots →</text>
+
+        <!-- legend -->
+        <rect x="116" y="324" width="18" height="10" rx="3" class="d-reg"/>
+        <text class="d-lbl-sm" x="140" y="333">issuing</text>
+        <rect x="192" y="324" width="18" height="10" rx="3" class="d-stall"/>
+        <text class="d-lbl-sm" x="216" y="333">waiting on memory</text>
+        <rect x="326" y="324" width="18" height="10" rx="3" style="fill:var(--blue-soft);stroke:var(--blue);stroke-width:1;stroke-dasharray:3 3"/>
+        <text class="d-lbl-sm" x="350" y="333">ready — not selected</text>
 
         <!-- callouts (pink = annotation) -->
-        <g id="c0" opacity="0">
-          <rect class="d-note" x="128" y="24" width="240" height="26" rx="8"/>
-          <text class="d-lbl" x="140" y="42">warp A issues a global load</text>
+        <g id="poke-n0" opacity="1">
+          <rect class="d-note" x="128" y="14" width="386" height="26" rx="8"/>
+          <text class="d-lbl" x="140" y="32">warp A issues a global load — one of four resident warps</text>
         </g>
-        <g id="c1" opacity="0">
-          <rect class="d-note" x="128" y="24" width="300" height="26" rx="8"/>
-          <text class="d-lbl" x="140" y="42">stall — DRAM is hundreds of cycles away</text>
+        <g id="poke-n1" opacity="0">
+          <rect class="d-note" x="128" y="14" width="404" height="26" rx="8"/>
+          <text class="d-lbl" x="140" y="32">A stalls — data is hundreds of cycles away; B, C, D ready</text>
         </g>
-        <g id="c2" opacity="0">
-          <rect class="d-note" x="128" y="24" width="320" height="26" rx="8"/>
-          <text class="d-lbl" x="140" y="42">select warp B — no idle switch penalty</text>
+        <g id="poke-n2" opacity="0">
+          <rect class="d-note" x="128" y="14" width="360" height="26" rx="8"/>
+          <text class="d-lbl" x="140" y="32">scheduler picks B — no idle slots, no switch cost</text>
         </g>
-        <g id="c3" opacity="0">
-          <rect class="d-note" x="128" y="24" width="250" height="26" rx="8"/>
-          <text class="d-lbl" x="140" y="42">data arrives — warp A resumes</text>
+        <g id="poke-n3" opacity="0">
+          <rect class="d-note" x="128" y="14" width="292" height="26" rx="8"/>
+          <text class="d-lbl" x="140" y="32">data arrives — A is selected again (use)</text>
+        </g>
+        <g id="poke-n4" opacity="0">
+          <rect class="d-note" x="128" y="14" width="312" height="26" rx="8"/>
+          <text class="d-lbl" x="140" y="32">any ready warp may be picked — C's turn</text>
         </g>
       </svg>
-      <figcaption>Fig. 1 — Latency hiding on one SM. The hatched band is warp A waiting on global
-      memory; the scheduler fills that time with warp B's work.</figcaption>
+      <figcaption>Fig. 1 — Latency hiding on one SM (PMPP §4.5). Four warps are resident — a G80
+      SM hosts up to 24 — but only one warp's instruction issues per slot: residency is a ready
+      reserve, not four warps executing at once. While warp A waits on its global load, the
+      scheduler selects B, whose own stream (B1–B4) progresses; C and D stand ready. When the
+      data arrives, A is selected again. Slots are schematic, not cycle-accurate.</figcaption>
     </figure>
 
     <div id="pokeBar" style="margin-top:16px"></div>
@@ -138,42 +193,316 @@
 
     <div class="figrow">
       <figure class="fig">
-        <svg class="diag" viewBox="0 0 640 300" width="100%" role="img"
-             aria-label="The runtime assigns blocks A through E to three SMs in an order chosen from available resources.">
-          <!-- runtime distributor -->
-          <rect class="d-ctl" x="16" y="112" width="96" height="56" rx="10"/>
-          <text class="d-lbl" x="64" y="136" text-anchor="middle">runtime</text>
-          <text class="d-lbl" x="64" y="153" text-anchor="middle">picks</text>
-          <!-- SMs -->
-          <rect class="d-ctl" x="200" y="26"  width="120" height="64" rx="10"/>
-          <text class="d-lbl" x="260" y="54" text-anchor="middle">SM 0</text>
-          <text class="d-lbl-sm" x="260" y="72" text-anchor="middle">hosts blocks</text>
-          <rect class="d-ctl" x="200" y="122" width="120" height="64" rx="10"/>
-          <text class="d-lbl" x="260" y="150" text-anchor="middle">SM 1</text>
-          <text class="d-lbl-sm" x="260" y="168" text-anchor="middle">hosts blocks</text>
-          <rect class="d-ctl" x="200" y="218" width="120" height="64" rx="10"/>
-          <text class="d-lbl" x="260" y="246" text-anchor="middle">SM 2</text>
-          <text class="d-lbl-sm" x="260" y="264" text-anchor="middle">hosts blocks</text>
-          <!-- blocks hosted -->
-          <rect class="d-reg" x="356" y="34"  width="72" height="22" rx="8"/>
-          <rect class="d-reg" x="440" y="34"  width="72" height="22" rx="8"/>
-          <text class="d-lbl-sm" x="368" y="49">block C</text>
-          <text class="d-lbl-sm" x="452" y="49">block A</text>
-          <rect class="d-reg" x="356" y="130" width="72" height="22" rx="8"/>
-          <text class="d-lbl-sm" x="368" y="145">block B</text>
-          <rect class="d-reg" x="356" y="226" width="72" height="22" rx="8"/>
-          <rect class="d-reg" x="440" y="226" width="72" height="22" rx="8"/>
-          <text class="d-lbl-sm" x="368" y="241">block D</text>
-          <text class="d-lbl-sm" x="452" y="241">block E</text>
-          <!-- assignment arrows, deliberately crossed = "any order" -->
-          <path d="M112 134 C 150 134, 160 60, 196 58" fill="none" stroke="var(--blue)" stroke-width="1.5" stroke-dasharray="5 4"/>
-          <path d="M112 142 C 160 142, 150 160, 196 154" fill="none" stroke="var(--blue)" stroke-width="1.5" stroke-dasharray="5 4"/>
-          <path d="M112 150 C 170 150, 150 244, 196 240" fill="none" stroke="var(--blue)" stroke-width="1.5" stroke-dasharray="5 4"/>
-          <path d="M112 158 C 155 158, 165 240, 196 244" fill="none" stroke="var(--blue)" stroke-width="1.5" stroke-dasharray="5 4"/>
-          <text class="d-lbl-sm" x="130" y="302">any order — same code, any GPU</text>
+        <svg id="fig-assign" class="diag" viewBox="0 0 760 390" width="100%" role="img"
+             aria-describedby="fig-assign-status fig-assign-note"
+             aria-label="Three SMs. B has just been assigned. SM 0 holds C and B, SM 1 holds A, and SM 2 holds E; D is waiting. This is one arbitrary example; resident blocks are not necessarily executing.">
+          <defs>
+            <marker id="fig-assign-arrowhead" viewBox="0 0 10 10" refX="9" refY="5"
+                    markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M0 0 L10 5 L0 10 Z" fill="var(--blue)"/>
+            </marker>
+          </defs>
+          <rect x="16" y="42" width="150" height="322" rx="10"
+                fill="var(--paper-2)" stroke="var(--line)"/>
+          <text class="d-lbl" x="91" y="26" text-anchor="middle">same launched grid · A–E</text>
+          <text id="fig-assign-hardware-label" class="d-lbl" x="470" y="26" text-anchor="middle">3 SMs available</text>
+          <text class="d-lbl-sm" x="470" y="45" text-anchor="middle">one possible order: C → A → E → B → D</text>
+
+          <!-- Runtime control stays separate from the fixed grid identities. -->
+          <rect class="d-ctl" x="28" y="54" width="126" height="54" rx="9"/>
+          <text class="d-lbl" x="91" y="77" text-anchor="middle">runtime</text>
+          <text class="d-lbl-sm" x="91" y="95" text-anchor="middle">assigns whole blocks</text>
+          <text class="d-lbl-sm" x="91" y="351" text-anchor="middle">identity never changes</text>
+
+          <!-- This static snapshot is also the initial scripted state (3 SMs, phase 4). -->
+          <g id="fig-assign-grid">
+            <g data-block="A" data-state="resident">
+              <rect class="d-reg" x="28" y="126" width="126" height="32" rx="7"/>
+              <text class="d-lbl-sm" x="40" y="146">A · resident</text>
+            </g>
+            <g data-block="B" data-state="resident">
+              <rect class="d-reg" x="28" y="170" width="126" height="32" rx="7"/>
+              <text class="d-lbl-sm" x="40" y="190">B · resident</text>
+            </g>
+            <g data-block="C" data-state="resident">
+              <rect class="d-reg" x="28" y="214" width="126" height="32" rx="7"/>
+              <text class="d-lbl-sm" x="40" y="234">C · resident</text>
+            </g>
+            <g data-block="D" data-state="waiting">
+              <rect x="28" y="258" width="126" height="32" rx="7" fill="var(--paper-3)" stroke="var(--line-2)"/>
+              <text class="d-lbl-sm" x="40" y="278">D · waiting</text>
+            </g>
+            <g data-block="E" data-state="resident">
+              <rect class="d-reg" x="28" y="302" width="126" height="32" rx="7"/>
+              <text class="d-lbl-sm" x="40" y="322">E · resident</text>
+            </g>
+          </g>
+
+          <!-- Only the latest assignment is arrowed; earlier placements remain visible. -->
+          <g id="fig-assign-arrows">
+            <path d="M154 81 C234 81,116 177,191 177" fill="none" stroke="var(--blue)"
+                  stroke-width="2" stroke-dasharray="5 4" marker-end="url(#fig-assign-arrowhead)"/>
+          </g>
+          <g id="fig-assign-sms">
+            <g data-sm="0" data-residents="C,B">
+              <rect class="d-ctl" x="196" y="104" width="164" height="146" rx="10" opacity=".55"/>
+              <text class="d-lbl" x="208" y="129">SM 0</text>
+              <text class="d-lbl-sm" x="348" y="129" text-anchor="end">2 / 2 slots</text>
+              <rect class="d-reg" x="208" y="148" width="140" height="30" rx="7"/>
+              <text class="d-lbl-sm" x="220" y="167">block C</text>
+              <rect class="d-reg" x="208" y="186" width="140" height="30" rx="7"/>
+              <text class="d-lbl-sm" x="220" y="205">block B</text>
+            </g>
+            <g data-sm="1" data-residents="A">
+              <rect class="d-ctl" x="388" y="104" width="164" height="146" rx="10" opacity=".55"/>
+              <text class="d-lbl" x="400" y="129">SM 1</text>
+              <text class="d-lbl-sm" x="540" y="129" text-anchor="end">1 / 2 slots</text>
+              <rect class="d-reg" x="400" y="148" width="140" height="30" rx="7"/>
+              <text class="d-lbl-sm" x="412" y="167">block A</text>
+              <rect x="400" y="186" width="140" height="30" rx="7" fill="var(--paper-3)" stroke="var(--line)" stroke-dasharray="3 3"/>
+              <text class="d-lbl-sm" x="412" y="205">open slot</text>
+            </g>
+            <g data-sm="2" data-residents="E">
+              <rect class="d-ctl" x="580" y="104" width="164" height="146" rx="10" opacity=".55"/>
+              <text class="d-lbl" x="592" y="129">SM 2</text>
+              <text class="d-lbl-sm" x="732" y="129" text-anchor="end">1 / 2 slots</text>
+              <rect class="d-reg" x="592" y="148" width="140" height="30" rx="7"/>
+              <text class="d-lbl-sm" x="604" y="167">block E</text>
+              <rect x="592" y="186" width="140" height="30" rx="7" fill="var(--paper-3)" stroke="var(--line)" stroke-dasharray="3 3"/>
+              <text class="d-lbl-sm" x="604" y="205">open slot</text>
+            </g>
+          </g>
+          <text class="d-lbl-sm" x="470" y="374" text-anchor="middle">teal chips = resident blocks; dashed slots = resources still open</text>
         </svg>
-        <figcaption>Fig. 2 — Transparent scalability: the runtime distributes blocks to SMs
-        automatically, in whatever order resources allow.</figcaption>
+
+        <div id="fig-assign-controls" style="margin-top:14px;display:flex;flex-direction:column;gap:10px">
+          <div role="group" aria-label="Available SMs in the schematic" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+            <span class="d-lbl-sm" style="margin-right:4px">SMs available:</span>
+            <button class="btn-ghost" type="button" data-sm-count="2" aria-pressed="false"
+                    aria-controls="fig-assign" style="padding:6px 13px;font-size:13px">2 SMs</button>
+            <button class="btn-ghost" type="button" data-sm-count="3" aria-pressed="true"
+                    aria-controls="fig-assign" style="padding:6px 13px;font-size:13px;background:var(--blue-soft);border-color:var(--blue)">3 SMs</button>
+            <button class="btn-ghost" type="button" data-sm-count="6" aria-pressed="false"
+                    aria-controls="fig-assign" style="padding:6px 13px;font-size:13px">6 SMs</button>
+          </div>
+          <div role="group" aria-label="Assignment phase playback" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+            <button id="fig-assign-back" class="scrub-btn" type="button" aria-label="Previous assignment phase"
+                    aria-controls="fig-assign">←</button>
+            <button id="fig-assign-play" class="scrub-btn" type="button" aria-label="Play assignment playback"
+                    aria-controls="fig-assign">▶</button>
+            <button id="fig-assign-next" class="scrub-btn" type="button" aria-label="Next assignment phase"
+                    aria-controls="fig-assign">→</button>
+            <label class="d-lbl-sm" for="fig-assign-phase">Assignment phase</label>
+            <input id="fig-assign-phase" type="range" min="0" max="6" step="1" value="4"
+                   aria-valuetext="Phase 5 of 7: B is assigned next; D is still waiting."
+                   style="flex:1;min-width:100px;accent-color:var(--blue)">
+            <output id="fig-assign-phase-label" class="d-num" for="fig-assign-phase">5 / 7</output>
+          </div>
+          <p id="fig-assign-status" role="status" aria-live="polite" aria-atomic="true"
+             style="margin:0;font-size:12px;line-height:1.5;color:var(--ink-2)">B is assigned next; D is still waiting. SM 0: C, B; SM 1: A; SM 2: E. Waiting: D. Finished: none.</p>
+        </div>
+        <p id="fig-assign-note" style="margin:10px 0 0;font-size:12px;line-height:1.55;color:var(--ink-2)">
+          Block scheduling is <strong>arbitrary</strong>, not block-ID order; these phases are one possible,
+          resource-limited example, not wall-clock timing. Not all blocks need be resident. Resident blocks
+          are <strong>not</strong> necessarily executing, and the figure does not imply that all SMs execute
+          at once. For visibility, this schematic caps each SM at two resident blocks—not a hardware limit;
+          real residency also depends on threads, registers, and shared memory.
+        </p>
+        <figcaption>Fig. 2 — Transparent scalability (PMPP §4.3, Fig. 4.8; §4.4): the runtime
+        assigns the same grid block-by-block as SM resources become available. The 2/3/6-SM views change
+        residency and placement, never A–E’s identities or the program.</figcaption>
+        <script>
+/* ---------- Fig. 2: transparent scalability, absolute snapshots ---------- */
+(function(){
+  var NS='http://www.w3.org/2000/svg';
+  var svg=document.getElementById('fig-assign');
+  var controls=document.getElementById('fig-assign-controls');
+  if(!svg||!controls){return;}
+  var grid=document.getElementById('fig-assign-grid');
+  var sms=document.getElementById('fig-assign-sms');
+  var arrows=document.getElementById('fig-assign-arrows');
+  var hardwareLabel=document.getElementById('fig-assign-hardware-label');
+  var back=document.getElementById('fig-assign-back');
+  var play=document.getElementById('fig-assign-play');
+  var next=document.getElementById('fig-assign-next');
+  var phaseInput=document.getElementById('fig-assign-phase');
+  var phaseLabel=document.getElementById('fig-assign-phase-label');
+  var status=document.getElementById('fig-assign-status');
+  var countButtons=controls.querySelectorAll('[data-sm-count]');
+  var blocks=['A','B','C','D','E'];
+  var order=['C','A','E','B','D'];
+  var targets={2:[0,1,0,1,0],3:[0,1,2,0,1],6:[2,0,4,1,5]};
+  var slots={2:[0,0,1,1,0],3:[0,0,0,1,1],6:[0,0,0,0,0]};
+  var count=3,phase=4,timer=null;
+
+  function el(name,attrs,text){
+    var node=document.createElementNS(NS,name);
+    Object.keys(attrs||{}).forEach(function(key){node.setAttribute(key,attrs[key]);});
+    if(text!==undefined){node.textContent=text;}
+    return node;
+  }
+  function states(){
+    var value={A:'waiting',B:'waiting',C:'waiting',D:'waiting',E:'waiting'};
+    if(phase===6){
+      blocks.forEach(function(id){value[id]='done';});
+      return value;
+    }
+    for(var i=0;i<phase;i++){value[order[i]]='resident';}
+    if(count===2&&phase>=5){value.C='done';}
+    return value;
+  }
+  function positions(){
+    var result=[],i;
+    if(count===2){
+      for(i=0;i<2;i++){result.push({x:218+i*268,y:108,w:240,h:150});}
+    }else{
+      for(i=0;i<count;i++){
+        result.push({x:196+(i%3)*192,y:count===3?104:62+Math.floor(i/3)*144,w:164,h:count===3?146:126});
+      }
+    }
+    return result;
+  }
+  function description(){
+    if(phase===0){return 'Launch: all five blocks wait for assignment.';}
+    if(phase===1){return 'C is assigned first in this example.';}
+    if(phase===2){return 'A is assigned next; IDs do not impose order.';}
+    if(phase===3){return 'E is assigned next; earlier blocks remain resident.';}
+    if(phase===4){return 'B is assigned next; D is still waiting.';}
+    if(phase===5){
+      return count===2?'C has finished; D takes its freed slot.':'D is assigned next; the other four remain resident.';
+    }
+    return 'All five blocks have finished; their identities never changed.';
+  }
+  function renderGrid(state){
+    grid.textContent='';
+    blocks.forEach(function(id,i){
+      var y=126+i*44;
+      var group=el('g',{'data-block':id,'data-state':state[id]});
+      var attrs={x:28,y:y,width:126,height:32,rx:7};
+      if(state[id]==='resident'){
+        attrs['class']='d-reg';
+      }else if(state[id]==='done'){
+        attrs['class']='d-ctl';attrs.opacity='.45';
+      }else{
+        attrs.fill='var(--paper-3)';attrs.stroke='var(--line-2)';
+      }
+      group.appendChild(el('rect',attrs));
+      group.appendChild(el('text',{'class':'d-lbl-sm',x:40,y:y+20},
+        (state[id]==='done'?'✓ ':'')+id+' · '+state[id]));
+      grid.appendChild(group);
+    });
+  }
+  function renderSms(state,layout){
+    var residentSlots=[];
+    var i,j;
+    for(i=0;i<count;i++){residentSlots.push([null,null]);}
+    for(i=0;i<order.length;i++){
+      var id=order[i];
+      if(state[id]==='resident'){residentSlots[targets[count][i]][slots[count][i]]=id;}
+    }
+    sms.textContent='';
+    var details=[];
+    for(i=0;i<count;i++){
+      var pos=layout[i];
+      var residents=residentSlots[i].filter(function(id){return id!==null;});
+      var group=el('g',{'data-sm':i,'data-residents':residents.join(',')});
+      group.appendChild(el('rect',{'class':'d-ctl',x:pos.x,y:pos.y,width:pos.w,height:pos.h,rx:10,opacity:'.55'}));
+      group.appendChild(el('text',{'class':'d-lbl',x:pos.x+12,y:pos.y+25},'SM '+i));
+      group.appendChild(el('text',{'class':'d-lbl-sm',x:pos.x+pos.w-12,y:pos.y+25,'text-anchor':'end'},residents.length+' / 2 slots'));
+      for(j=0;j<2;j++){
+        var block=residentSlots[i][j];
+        var attrs={x:pos.x+12,y:pos.y+44+j*38,width:pos.w-24,height:30,rx:7};
+        if(block){
+          attrs['class']='d-reg';
+        }else{
+          attrs.fill='var(--paper-3)';attrs.stroke='var(--line)';attrs['stroke-dasharray']='3 3';
+        }
+        group.appendChild(el('rect',attrs));
+        group.appendChild(el('text',{'class':'d-lbl-sm',x:pos.x+24,y:pos.y+63+j*38},block?'block '+block:'open slot'));
+      }
+      sms.appendChild(group);
+      details.push('SM '+i+': '+(residents.length?residents.join(', '):'empty'));
+    }
+    return details;
+  }
+  function renderArrow(state,layout){
+    arrows.textContent='';
+    if(phase<1||phase>5){return;}
+    var index=phase-1,id=order[index];
+    if(state[id]!=='resident'){return;}
+    var pos=layout[targets[count][index]];
+    var endX=pos.x-5,endY=pos.y+pos.h/2;
+    arrows.appendChild(el('path',{
+      d:'M154 81 C234 81,'+(endX-75)+' '+endY+','+endX+' '+endY,
+      fill:'none',stroke:'var(--blue)','stroke-width':2,'stroke-dasharray':'5 4',
+      'marker-end':'url(#fig-assign-arrowhead)'
+    }));
+  }
+  function updateTransport(){
+    back.disabled=phase===0;
+    next.disabled=phase===6;
+    back.style.opacity=phase===0?'.45':'1';
+    next.style.opacity=phase===6?'.45':'1';
+    play.textContent=timer===null?'▶':'Ⅱ';
+    play.setAttribute('aria-label',timer===null?'Play assignment playback':'Pause assignment playback');
+    phaseInput.value=String(phase);
+    phaseInput.setAttribute('aria-valuetext','Phase '+(phase+1)+' of 7: '+description());
+    phaseLabel.textContent=(phase+1)+' / 7';
+  }
+  function render(){
+    var state=states(),layout=positions();
+    hardwareLabel.textContent=count+' SMs available';
+    Array.prototype.forEach.call(countButtons,function(button){
+      var selected=Number(button.getAttribute('data-sm-count'))===count;
+      button.setAttribute('aria-pressed',String(selected));
+      button.style.background=selected?'var(--blue-soft)':'transparent';
+      button.style.borderColor=selected?'var(--blue)':'var(--line-2)';
+    });
+    renderGrid(state);
+    var details=renderSms(state,layout);
+    renderArrow(state,layout);
+    updateTransport();
+    var waiting=blocks.filter(function(id){return state[id]==='waiting';});
+    var finished=blocks.filter(function(id){return state[id]==='done';});
+    var summary=details.join('; ')+'. Waiting: '+(waiting.length?waiting.join(', '):'none')+
+      '. Finished: '+(finished.length?finished.join(', '):'none')+'.';
+    status.textContent=description()+' '+summary;
+    svg.setAttribute('aria-label',count+' SMs. '+description()+' '+summary+
+      ' One arbitrary example; resident blocks are not necessarily executing.');
+  }
+  function pause(){
+    if(timer!==null){window.clearInterval(timer);timer=null;}
+    updateTransport();
+  }
+  function seek(value){
+    pause();
+    phase=Math.max(0,Math.min(6,value));
+    render();
+  }
+  Array.prototype.forEach.call(countButtons,function(button){
+    button.addEventListener('click',function(){
+      pause();count=Number(button.getAttribute('data-sm-count'));render();
+    });
+  });
+  back.addEventListener('click',function(){if(phase>0){seek(phase-1);}});
+  next.addEventListener('click',function(){if(phase<6){seek(phase+1);}});
+  phaseInput.addEventListener('input',function(){
+    var value=Number(phaseInput.value);
+    if(isFinite(value)){seek(value);}
+  });
+  play.addEventListener('click',function(){
+    if(timer!==null){pause();return;}
+    if(phase===6){phase=0;}
+    timer=window.setInterval(function(){
+      phase=Math.min(6,phase+1);
+      if(phase===6){pause();}
+      render();
+    },1500);
+    render();
+  });
+  render();
+})();
+        </script>
       </figure>
 
       <aside class="margin-note">
@@ -187,18 +516,45 @@
     </div>
 
     <figure class="fig" style="margin-top:24px">
-      <svg id="warpSvg" class="diag" viewBox="0 0 900 250" width="100%" role="img"
-           aria-label="A 48-thread block creates warp zero with 32 real threads and warp one with 16 real threads followed by 16 padded lane positions.">
-        <text class="d-lbl" x="22" y="28">48 real threads → 2 warps → 64 lane positions</text>
-        <rect class="d-ctl" x="144" y="48" width="710" height="48" rx="10" opacity=".45"/>
-        <rect class="d-ctl" x="144" y="118" width="710" height="48" rx="10" opacity=".45"/>
-        <text class="d-lbl-sm" x="136" y="76" text-anchor="end">warp 0 · t0–t31</text>
-        <text class="d-lbl-sm" x="136" y="146" text-anchor="end">warp 1 · t32–t47 + pad</text>
+      <style>
+        /* Fig. 3 only — scoped so no other figure or shared CSS is touched. */
+        #warpSvg .warp-cell { cursor: pointer; }
+        #warpSvg .warp-cell:focus-visible { outline: none; stroke: var(--pink); stroke-width: 3; }
+        #warpSvg .warp-lane { font-family: var(--font-mono); font-size: 8.5px; fill: var(--ink-3); pointer-events: none; }
+        #warpSvg .warp-tid  { font-family: var(--font-mono); font-size: 10px; fill: var(--ink-2); pointer-events: none; }
+        #warpSvg .warp-lead { font-family: var(--font-body); font-size: 11px; fill: var(--ink-2); }
+        #warpSvg .warp-sub  { font-family: var(--font-body); font-size: 9px; fill: var(--ink-3); }
+      </style>
+      <div id="warp-ui" role="group" aria-label="Choose a block size to see how whole warps round the launch up"
+           style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 10px">
+        <span style="font-family:var(--font-mono);font-size:12px;color:var(--ink-2)">block size · blockDim.x =</span>
+        <button class="btn-ghost warp-nbtn" type="button" data-n="32" aria-pressed="false" style="padding:6px 13px;font-size:13px;font-variant-numeric:tabular-nums">32</button>
+        <button class="btn-ghost warp-nbtn" type="button" data-n="48" aria-pressed="false" style="padding:6px 13px;font-size:13px;font-variant-numeric:tabular-nums">48</button>
+        <button class="btn-ghost warp-nbtn" type="button" data-n="65" aria-pressed="false" style="padding:6px 13px;font-size:13px;font-variant-numeric:tabular-nums">65</button>
+        <button class="btn-ghost warp-nbtn" type="button" data-n="96" aria-pressed="false" style="padding:6px 13px;font-size:13px;font-variant-numeric:tabular-nums">96</button>
+      </div>
+      <p id="warp-readout" aria-live="polite"
+         style="margin:0 0 12px;font-family:var(--font-mono);font-size:12px;line-height:1.5;color:var(--ink-2);font-variant-numeric:tabular-nums">…</p>
+      <svg id="warpSvg" class="diag" viewBox="0 0 900 312" width="100%" role="img"
+           aria-label="Real threads pack into whole warps of 32 lane positions; a final partial warp is padded with hatched lane positions that are not threads."
+           aria-describedby="warp-readout">
+        <text id="warp-title" class="d-lbl" x="22" y="26"></text>
+        <rect class="d-reg" x="694" y="14" width="12" height="12" rx="3" pointer-events="none"/>
+        <text class="d-lbl-sm" x="712" y="24">real thread</text>
+        <rect class="d-stall" x="790" y="14" width="12" height="12" rx="3" pointer-events="none"/>
+        <text class="d-lbl-sm" x="808" y="24">padding position</text>
         <g id="warp-cells"></g>
-        <rect class="d-note" x="505" y="182" width="349" height="42" rx="8"/>
-        <text class="d-lbl-sm" x="680" y="199" text-anchor="middle">coral = 16 padded positions in the last warp</text>
-        <text class="d-lbl-sm" x="680" y="216" text-anchor="middle">padding is a scheduling-lane cost, not 16 extra CUDA threads</text>
-        <text class="d-num" x="22" y="232">ceil(48 / 32) = 2 warps; only the final warp is padded</text>
+        <g id="warp-hi" pointer-events="none">
+          <rect id="warp-halo" x="144" y="44" width="710" height="52" rx="10" fill="none"
+                stroke="var(--blue)" stroke-width="3" opacity="0"/>
+          <rect id="warp-laneband" x="152" y="44" width="18" height="52" rx="6" fill="none"
+                stroke="var(--pink)" stroke-width="2" stroke-dasharray="3 3" opacity="0"/>
+          <rect id="warp-ring" x="152" y="60" width="18" height="30" rx="4" fill="none"
+                stroke="var(--coral)" stroke-width="3" opacity="0"/>
+        </g>
+        <rect id="warp-note" class="d-note" x="22" y="244" width="856" height="46" rx="8"/>
+        <text id="warp-arith-1" class="d-lbl-sm" x="40" y="264"></text>
+        <text id="warp-arith-2" class="d-lbl-sm" x="40" y="282"></text>
       </svg>
       <figcaption>Fig. 3 — Warp packing (PMPP §6.1). Thread IDs are linearized before every 32-ID
       group becomes a warp. Padding fills the final warp’s lane positions; it does not add real work
@@ -208,58 +564,127 @@
     <!-- SM INTERIOR: what a "CUDA core" actually is (book: Ch 1 §1.2, Ch 4 §4.5/Fig 4.10, Ch 5 §5.4, Ch 6 §6.3) -->
     <div class="figrow" style="margin-top:24px">
       <figure class="fig">
-        <svg class="diag" viewBox="0 0 520 300" width="100%" role="img"
-             aria-label="Interior of one streaming multiprocessor in the book's G80-era chip: instruction L1 and fetch/dispatch on top, eight streaming processors with two special function units, one streaming processor zoomed open showing its multiply-add and multiply units, plus the register file and shared memory.">
+        <svg id="fig-sm" class="diag" viewBox="0 0 600 330" width="100%" role="img"
+             aria-label="Schematic of one streaming multiprocessor in the book's G80-era chip. One shared instruction fetch and dispatch feeds eight streaming processors, each holding four of a warp's 32 thread values. Two special function units sit alongside. One streaming processor is opened up to show its multiply-add and multiply units. Gold cards hold the 8,192-entry register file and 16 kB of shared memory. A scrubber steps through fetch, issue, open-SP and operand-storage phases.">
+          <defs>
+            <marker id="sm-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M0 0 L8 4 L0 8 z" fill="var(--blue)"/>
+            </marker>
+          </defs>
+
           <!-- SM frame -->
-          <rect class="d-ctl" x="12" y="26" width="496" height="250" rx="10"/>
-          <text class="d-lbl-sm" x="260" y="18" text-anchor="middle" fill="var(--ink-2)">one streaming multiprocessor (SM) — the book's G80-era workshop</text>
+          <rect class="d-ctl" x="8" y="26" width="584" height="292" rx="10"/>
+          <text class="d-lbl-sm" x="300" y="17" text-anchor="middle" fill="var(--ink-2)">one streaming multiprocessor (SM) — the book's G80-era workshop</text>
 
-          <!-- shared control strip -->
-          <rect class="d-ctl" x="28" y="46" width="464" height="36" rx="8"/>
-          <text class="d-lbl" x="260" y="62" text-anchor="middle">instruction L1 + fetch/dispatch</text>
-          <text class="d-lbl-sm" x="260" y="77" text-anchor="middle">issues one warp's instruction at a time</text>
+          <!-- instruction L1 → shared fetch/dispatch -->
+          <rect id="sm-l1" class="d-ctl" x="24" y="40" width="150" height="26" rx="6"/>
+          <text class="d-lbl-sm" x="99" y="57" text-anchor="middle">instruction L1</text>
+          <path d="M176 53 H 204" stroke="var(--blue)" stroke-width="1.5" fill="none"/>
+          <circle id="sm-packet" cx="190" cy="53" r="4.5" fill="var(--pink)"/>
+          <rect id="sm-strip" class="d-ctl" x="208" y="40" width="368" height="26" rx="6"/>
+          <text class="d-lbl" x="392" y="57" text-anchor="middle">fetch / dispatch — one warp instruction at a time</text>
 
-          <!-- SP lanes -->
-          <text class="d-lbl-sm" x="201" y="94" text-anchor="middle" fill="var(--ink-2)">SP ×8 — the “CUDA cores”</text>
-          <rect class="d-reg" x="28"  y="100" width="38" height="44" rx="6"/>
-          <rect class="d-reg" x="72"  y="100" width="38" height="44" rx="6"/>
-          <rect class="d-reg" x="116" y="100" width="38" height="44" rx="6" style="stroke:var(--pink);stroke-width:2.5"/>
-          <rect class="d-reg" x="160" y="100" width="38" height="44" rx="6"/>
-          <rect class="d-reg" x="204" y="100" width="38" height="44" rx="6"/>
-          <rect class="d-reg" x="248" y="100" width="38" height="44" rx="6"/>
-          <rect class="d-reg" x="292" y="100" width="38" height="44" rx="6"/>
-          <rect class="d-reg" x="336" y="100" width="38" height="44" rx="6"/>
-          <text class="d-lbl-sm" x="135" y="126" text-anchor="middle">SP</text>
-          <text class="d-lbl-sm" x="464" y="94" text-anchor="middle" fill="var(--ink-2)">SFUs</text>
-          <rect class="d-reg" x="436" y="100" width="56" height="19" rx="6"/>
-          <rect class="d-reg" x="436" y="125" width="56" height="19" rx="6"/>
-          <text class="d-lbl-sm" x="464" y="113" text-anchor="middle">SFU</text>
-          <text class="d-lbl-sm" x="464" y="138" text-anchor="middle">SFU</text>
+          <!-- control links: dispatch → SP lanes -->
+          <g id="sm-links" fill="none" stroke="var(--blue)" stroke-width="1.5">
+            <path class="sm-link" d="M51 66 V 87" marker-end="url(#sm-arrow)"/>
+            <path class="sm-link" d="M112 66 V 87" marker-end="url(#sm-arrow)"/>
+            <path class="sm-link" d="M173 66 V 87" marker-end="url(#sm-arrow)"/>
+            <path class="sm-link" d="M234 66 V 87" marker-end="url(#sm-arrow)"/>
+            <path class="sm-link" d="M295 66 V 87" marker-end="url(#sm-arrow)"/>
+            <path class="sm-link" d="M356 66 V 87" marker-end="url(#sm-arrow)"/>
+            <path class="sm-link" d="M417 66 V 87" marker-end="url(#sm-arrow)"/>
+            <path class="sm-link" d="M478 66 V 87" marker-end="url(#sm-arrow)"/>
+          </g>
+          <path id="sm-sfu-link" d="M549 66 V 87" stroke="var(--blue)" stroke-width="1.5" stroke-dasharray="3 3" fill="none" marker-end="url(#sm-arrow)"/>
+
+          <!-- SP execution units: 8 × 4 thread-value slots = 32 values -->
+          <text class="d-lbl-sm" x="24" y="150" fill="var(--ink-2)">SP × 8 — four thread values each</text>
+          <g id="sm-sps">
+            <g class="sm-sp" data-sp="0">
+              <rect class="d-reg" x="24" y="92" width="54" height="44" rx="6"/>
+              <text class="d-lbl-sm" x="51" y="110" text-anchor="middle">SP</text>
+              <g class="sm-sub"><rect x="29"  y="120" width="9" height="10" rx="2" fill="var(--teal)" opacity=".35"/><rect x="40" y="120" width="9" height="10" rx="2" fill="var(--teal)" opacity=".35"/><rect x="51" y="120" width="9" height="10" rx="2" fill="var(--teal)" opacity=".35"/><rect x="62" y="120" width="9" height="10" rx="2" fill="var(--teal)" opacity=".35"/></g>
+            </g>
+            <g class="sm-sp" data-sp="1">
+              <rect class="d-reg" x="85" y="92" width="54" height="44" rx="6"/>
+              <text class="d-lbl-sm" x="112" y="110" text-anchor="middle">SP</text>
+              <g class="sm-sub"><rect x="90"  y="120" width="9" height="10" rx="2" fill="var(--teal)" opacity=".35"/><rect x="101" y="120" width="9" height="10" rx="2" fill="var(--teal)" opacity=".35"/><rect x="112" y="120" width="9" height="10" rx="2" fill="var(--teal)" opacity=".35"/><rect x="123" y="120" width="9" height="10" rx="2" fill="var(--teal)" opacity=".35"/></g>
+            </g>
+            <g class="sm-sp" data-sp="2">
+              <rect class="d-reg" x="146" y="92" width="54" height="44" rx="6"/>
+              <text class="d-lbl-sm" x="173" y="110" text-anchor="middle">SP</text>
+              <g class="sm-sub"><rect x="151" y="120" width="9" height="10" rx="2" fill="var(--teal)" opacity=".35"/><rect x="162" y="120" width="9" height="10" rx="2" fill="var(--teal)" opacity=".35"/><rect x="173" y="120" width="9" height="10" rx="2" fill="var(--teal)" opacity=".35"/><rect x="184" y="120" width="9" height="10" rx="2" fill="var(--teal)" opacity=".35"/></g>
+            </g>
+            <g class="sm-sp" data-sp="3">
+              <rect class="d-reg" x="207" y="92" width="54" height="44" rx="6"/>
+              <text class="d-lbl-sm" x="234" y="110" text-anchor="middle">SP</text>
+              <g class="sm-sub"><rect x="212" y="120" width="9" height="10" rx="2" fill="var(--teal)" opacity=".35"/><rect x="223" y="120" width="9" height="10" rx="2" fill="var(--teal)" opacity=".35"/><rect x="234" y="120" width="9" height="10" rx="2" fill="var(--teal)" opacity=".35"/><rect x="245" y="120" width="9" height="10" rx="2" fill="var(--teal)" opacity=".35"/></g>
+            </g>
+            <g class="sm-sp" data-sp="4">
+              <rect class="d-reg" x="268" y="92" width="54" height="44" rx="6"/>
+              <text class="d-lbl-sm" x="295" y="110" text-anchor="middle">SP</text>
+              <g class="sm-sub"><rect x="273" y="120" width="9" height="10" rx="2" fill="var(--teal)" opacity=".35"/><rect x="284" y="120" width="9" height="10" rx="2" fill="var(--teal)" opacity=".35"/><rect x="295" y="120" width="9" height="10" rx="2" fill="var(--teal)" opacity=".35"/><rect x="306" y="120" width="9" height="10" rx="2" fill="var(--teal)" opacity=".35"/></g>
+            </g>
+            <g class="sm-sp" data-sp="5">
+              <rect class="d-reg" x="329" y="92" width="54" height="44" rx="6"/>
+              <text class="d-lbl-sm" x="356" y="110" text-anchor="middle">SP</text>
+              <g class="sm-sub"><rect x="334" y="120" width="9" height="10" rx="2" fill="var(--teal)" opacity=".35"/><rect x="345" y="120" width="9" height="10" rx="2" fill="var(--teal)" opacity=".35"/><rect x="356" y="120" width="9" height="10" rx="2" fill="var(--teal)" opacity=".35"/><rect x="367" y="120" width="9" height="10" rx="2" fill="var(--teal)" opacity=".35"/></g>
+            </g>
+            <g class="sm-sp" data-sp="6">
+              <rect class="d-reg" x="390" y="92" width="54" height="44" rx="6"/>
+              <text class="d-lbl-sm" x="417" y="110" text-anchor="middle">SP</text>
+              <g class="sm-sub"><rect x="395" y="120" width="9" height="10" rx="2" fill="var(--teal)" opacity=".35"/><rect x="406" y="120" width="9" height="10" rx="2" fill="var(--teal)" opacity=".35"/><rect x="417" y="120" width="9" height="10" rx="2" fill="var(--teal)" opacity=".35"/><rect x="428" y="120" width="9" height="10" rx="2" fill="var(--teal)" opacity=".35"/></g>
+            </g>
+            <g class="sm-sp" data-sp="7">
+              <rect class="d-reg" x="451" y="92" width="54" height="44" rx="6"/>
+              <text class="d-lbl-sm" x="478" y="110" text-anchor="middle">SP</text>
+              <g class="sm-sub"><rect x="456" y="120" width="9" height="10" rx="2" fill="var(--teal)" opacity=".35"/><rect x="467" y="120" width="9" height="10" rx="2" fill="var(--teal)" opacity=".35"/><rect x="478" y="120" width="9" height="10" rx="2" fill="var(--teal)" opacity=".35"/><rect x="489" y="120" width="9" height="10" rx="2" fill="var(--teal)" opacity=".35"/></g>
+            </g>
+          </g>
+
+          <!-- special function units -->
+          <text class="d-lbl-sm" x="576" y="150" text-anchor="end" fill="var(--ink-2)">SFU × 2</text>
+          <g id="sm-sfus">
+            <rect class="d-reg" x="522" y="92" width="54" height="20" rx="5"/>
+            <text class="d-lbl-sm" x="549" y="106" text-anchor="middle">SFU</text>
+            <rect class="d-reg" x="522" y="116" width="54" height="20" rx="5"/>
+            <text class="d-lbl-sm" x="549" y="130" text-anchor="middle">SFU</text>
+          </g>
 
           <!-- zoom: one SP opened up -->
-          <path d="M116 144 L 100 162" stroke="var(--ink-2)" stroke-width="1.5" stroke-dasharray="4 4" fill="none"/>
-          <path d="M154 144 L 172 162" stroke="var(--ink-2)" stroke-width="1.5" stroke-dasharray="4 4" fill="none"/>
-          <rect x="28" y="162" width="346" height="70" rx="8" style="fill:var(--paper-3);stroke:var(--line);stroke-width:1"/>
-          <text class="d-lbl-sm" x="40" y="180" fill="var(--ink-2)">one SP, opened up — the whole “CUDA core”:</text>
-          <rect class="d-reg" x="40" y="188" width="150" height="34" rx="6"/>
-          <text class="d-lbl-sm" x="115" y="209" text-anchor="middle">multiply–add (MAD)</text>
-          <rect class="d-reg" x="206" y="188" width="140" height="34" rx="6"/>
-          <text class="d-lbl-sm" x="276" y="209" text-anchor="middle">multiply unit</text>
+          <path class="sm-zoom-link" d="M216 136 L 198 160" stroke="var(--ink-2)" stroke-width="1.5" stroke-dasharray="4 4" fill="none"/>
+          <path class="sm-zoom-link" d="M252 136 L 270 160" stroke="var(--ink-2)" stroke-width="1.5" stroke-dasharray="4 4" fill="none"/>
+          <rect id="sm-zoom-card" x="24" y="160" width="330" height="88" rx="8" style="fill:var(--paper-3);stroke:var(--line);stroke-width:1"/>
+          <text class="d-lbl-sm" x="36" y="176" fill="var(--ink-2)">one SP, opened up — the whole “CUDA core”:</text>
+          <rect class="d-reg" x="36" y="184" width="146" height="30" rx="6"/>
+          <text class="d-lbl-sm" x="109" y="203" text-anchor="middle">multiply–add (MAD)</text>
+          <rect class="d-reg" x="192" y="184" width="146" height="30" rx="6"/>
+          <text class="d-lbl-sm" x="265" y="203" text-anchor="middle">multiply unit</text>
+          <text class="d-lbl-sm" x="36" y="234" fill="var(--ink-2)">four thread values · same operation</text>
 
-          <!-- register file + shared memory -->
-          <rect class="d-reg" x="390" y="162" width="102" height="32" rx="8"/>
-          <text class="d-lbl-sm" x="441" y="176" text-anchor="middle">register file</text>
-          <text class="d-lbl-sm" x="441" y="189" text-anchor="middle">8,192 entries</text>
-          <rect class="d-box" x="390" y="200" width="102" height="32" rx="8"/>
-          <text class="d-lbl-sm" x="441" y="214" text-anchor="middle">shared memory</text>
-          <text class="d-lbl-sm" x="441" y="227" text-anchor="middle">16 kB</text>
+          <!-- register file + shared memory: gold = on-chip storage -->
+          <rect id="sm-rf" class="d-box" x="370" y="160" width="206" height="42" rx="8"/>
+          <text class="d-lbl-sm" x="473" y="178" text-anchor="middle">register file</text>
+          <text class="d-lbl-sm" x="473" y="192" text-anchor="middle">8,192 × 32-bit entries</text>
+          <rect id="sm-shared" class="d-box" x="370" y="210" width="206" height="42" rx="8"/>
+          <text class="d-lbl-sm" x="473" y="228" text-anchor="middle">shared memory</text>
+          <text class="d-lbl-sm" x="473" y="242" text-anchor="middle">16 kB per SM · block-scoped</text>
 
-          <text class="d-lbl-sm" x="260" y="260" text-anchor="middle" fill="var(--ink-2)">the register file and shared memory are partitioned among resident blocks (Ch 6, §6.3)</text>
+          <!-- explicit schematic disclaimer -->
+          <text class="d-lbl-sm" x="300" y="272" text-anchor="middle" fill="var(--ink-2)">one fetched instruction → up to 32 thread values: 4 per SP, not 8 warp lanes</text>
+          <text class="d-lbl-sm" x="300" y="288" text-anchor="middle" fill="var(--ink-2)">schematic topology, not a cycle timetable · SFU ops take a separate unit</text>
+          <text class="d-lbl-sm" x="300" y="304" text-anchor="middle" fill="var(--ink-2)">gold cards = on-chip resources partitioned among resident blocks (Ch 6, §6.3)</text>
         </svg>
-        <figcaption>Fig. 4 — Inside one SM, per the book's G80-era teaching chip (Ch 1 §1.2,
-        Ch 4 Fig. 4.10): 8 streaming processors sharing one fetch/dispatch unit, 2 SFUs,
-        the register file and shared memory. See the animated drill-down on the
-        <a href="../map.html">Map</a>.</figcaption>
+        <div id="smBar" style="margin-top:12px"></div>
+        <figcaption>Fig. 4 — Schematic of one SM in the book's G80-era model (Ch 1 §1.2;
+        Ch 4 Fig. 4.10; Ch 5 §5.4): 8 streaming processors share one instruction L1 and
+        fetch/dispatch, two SFUs handle special operations, and the SM holds an 8,192-entry
+        register file plus 16 kB of shared memory. The eight SP boxes are execution units,
+        <em>not</em> eight warp lanes: a 32-thread warp is spread four values per SP over
+        several cycles, and this era issues one warp instruction at a time. This is
+        conceptual topology, not an exact timeline — different units (SFUs) serve special
+        operations. Gold marks on-chip storage; blue marks issue/control. See the animated
+        drill-down on the <a href="../map.html">Map</a>.</figcaption>
       </figure>
 
       <aside class="margin-note">
@@ -281,41 +706,68 @@
 
     <figure class="fig" style="margin-top:24px">
       <div class="figrow">
-        <svg id="barrierSvg" class="diag" viewBox="0 0 460 260" width="100%" role="img"
-             aria-label="A barrier ring inside one block; walls separate blocks.">
-          <!-- block 1 with barrier ring -->
-          <rect class="d-ctl" x="20" y="30" width="190" height="190" rx="10"/>
-          <text class="d-lbl" x="115" y="20" text-anchor="middle" fill="var(--ink-2)">block 1</text>
-          <circle id="ring" cx="115" cy="125" r="62" fill="none" stroke="var(--pink)"
-                  stroke-width="3" stroke-dasharray="7 6" data-bind="syncthreads"/>
-          <text class="d-lbl" x="115" y="121" text-anchor="middle">barrier</text>
-          <text class="d-lbl-sm" x="115" y="138" text-anchor="middle">all warps wait here</text>
-          <!-- walls between blocks -->
-          <rect class="d-ctl" x="250" y="30" width="190" height="86" rx="10"/>
-          <text class="d-lbl" x="345" y="20" text-anchor="middle" fill="var(--ink-2)">block 2</text>
-          <rect class="d-ctl" x="250" y="134" width="190" height="86" rx="10"/>
-          <text class="d-lbl" x="345" y="124" text-anchor="middle" fill="var(--ink-2)">block 3</text>
-          <text class="d-lbl-sm" x="345" y="68" text-anchor="middle">no ring — no way in</text>
-          <text class="d-lbl-sm" x="345" y="172" text-anchor="middle">blocks never sync</text>
-          <text class="d-lbl-sm" x="345" y="189" text-anchor="middle">mid-kernel</text>
-          <!-- attempted cross-block barrier: blocked at block 2's wall, never reaching inside -->
-          <path d="M212 73 H240" stroke="var(--coral)" stroke-width="2" stroke-dasharray="4 5"/>
-          <path d="M232 65 L240 73 L232 81" fill="none" stroke="var(--coral)" stroke-width="2"/>
-          <rect x="224" y="67" width="12" height="12" transform="rotate(45 230 73)" fill="var(--coral)"/>
-        </svg>
+        <div>
+          <svg id="barrierSvg" class="diag" viewBox="0 0 460 260" width="100%" role="img"
+               aria-label="Barrier rendezvous inside one block: three warps of block 1 race to the pink __syncthreads() ring, arrive at different times, and the early ones are held there until the last warp arrives — then all continue together. A coral arrow toward block 2 is stopped at the block wall: blocks never synchronize mid-kernel.">
+            <!-- block 1 with barrier ring -->
+            <rect class="d-ctl" x="20" y="30" width="190" height="190" rx="10"/>
+            <text class="d-lbl" x="115" y="20" text-anchor="middle" fill="var(--ink-2)">block 1</text>
+            <circle id="ring" cx="115" cy="125" r="54" fill="none" stroke="var(--pink)"
+                    stroke-width="3" stroke-dasharray="7 6" data-bind="syncthreads"/>
+            <text class="d-num" x="115" y="62" text-anchor="middle" fill="var(--pink)">__syncthreads()</text>
+            <text id="b-status" class="d-lbl-sm" x="115" y="194" text-anchor="middle">0/3 warps at the ring — racing</text>
+            <text class="d-lbl-sm" x="115" y="211" text-anchor="middle" style="font-size:10px">one pill = one warp (32 threads)</text>
+            <!-- the three warps of block 1: start → ring → exit, driven absolutely by the script below -->
+            <g id="bw0" aria-hidden="true" transform="translate(24,83)">
+              <rect width="32" height="14" rx="7" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.5"/>
+              <text class="d-num" x="16" y="10.5" text-anchor="middle" style="font-size:10px">W0</text>
+            </g>
+            <g id="bw1" aria-hidden="true" transform="translate(24,118)">
+              <rect width="32" height="14" rx="7" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.5"/>
+              <text class="d-num" x="16" y="10.5" text-anchor="middle" style="font-size:10px">W1</text>
+            </g>
+            <g id="bw2" aria-hidden="true" transform="translate(24,153)">
+              <rect width="32" height="14" rx="7" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.5"/>
+              <text class="d-num" x="16" y="10.5" text-anchor="middle" style="font-size:10px">W2</text>
+            </g>
+            <!-- walls between blocks -->
+            <rect class="d-ctl" x="250" y="30" width="190" height="86" rx="10"/>
+            <text class="d-lbl" x="345" y="20" text-anchor="middle" fill="var(--ink-2)">block 2</text>
+            <rect class="d-ctl" x="250" y="134" width="190" height="86" rx="10"/>
+            <text class="d-lbl" x="345" y="124" text-anchor="middle" fill="var(--ink-2)">block 3</text>
+            <text class="d-lbl-sm" x="345" y="68" text-anchor="middle">no ring — no way in</text>
+            <text class="d-lbl-sm" x="345" y="172" text-anchor="middle">blocks never sync</text>
+            <text class="d-lbl-sm" x="345" y="189" text-anchor="middle">mid-kernel</text>
+            <!-- attempted cross-block barrier: blocked at block 2's wall, never reaching inside -->
+            <path d="M212 73 H240" stroke="var(--coral)" stroke-width="2" stroke-dasharray="4 5"/>
+            <path d="M232 65 L240 73 L232 81" fill="none" stroke="var(--coral)" stroke-width="2"/>
+            <rect x="224" y="67" width="12" height="12" transform="rotate(45 230 73)" fill="var(--coral)"/>
+            <text class="d-lbl-sm" x="230" y="58" text-anchor="middle" style="font-size:10px" fill="var(--coral)">blocked</text>
+          </svg>
+          <div id="barrierBar" style="margin-top:12px"></div>
+        </div>
         <div>
           <pre id="barrierCode" style="white-space:pre-wrap;overflow-wrap:anywhere"><code>__global__ <span class="tk-kw">void</span> <span class="tk-fn">kernel</span>(<span class="tk-kw">float</span>* g) {
   <span class="tk-cm">// … block-local work …</span>
   <span class="tk-hl" data-bind="syncthreads">__syncthreads()</span>;
   <span class="tk-cm">// safe: every warp in THIS block</span>
-  <span class="tk-cm">// has arrived at the pink ring.</span>
+  <span class="tk-cm">// has arrived at the pink ring —</span>
+  <span class="tk-cm">// every thread reached the SAME</span>
+  <span class="tk-cm">// barrier (uniform control flow).</span>
 }</code></pre>
+          <p id="barrierStatus" class="d-lbl-sm" style="font-size:12px;margin-top:10px" aria-live="polite">0/3 warps at the ring — racing</p>
           <p class="d-lbl-sm" style="font-size:12px">Hover the highlighted line ↔ the barrier ring.</p>
         </div>
       </div>
-      <figcaption>Fig. 5 — <code>__syncthreads()</code> is a barrier <em>within one block</em>.
-      In the book’s execution model, independent blocks have no mid-kernel grid barrier; a kernel
-      boundary is the safe grid-wide synchronization point.</figcaption>
+      <figcaption>Fig. 5 — <code>__syncthreads()</code> is a barrier <em>within one block</em>:
+      every thread of the block must reach the same barrier. Warps arrive at different times —
+      the early ones are held, and the moment the last warp arrives, all of them continue
+      together. That rendezvous is what makes the code after the barrier safe, and it stays safe
+      only while control flow is uniform: a barrier inside a divergent branch leaves threads
+      waiting at different points forever (PMPP §4.3). The ring is <code>__syncthreads()</code>;
+      the wall is block independence. In the book’s execution model, independent blocks have no
+      mid-kernel grid barrier; a kernel boundary is the safe grid-wide synchronization
+      point.</figcaption>
     </figure>
   </div>
 </section>
@@ -451,100 +903,366 @@ document.querySelectorAll('.check').forEach(function(card,i){
   reveal(false);
 });
 
-/* ---------- warp packing (Fig. 3): 48 real threads + 16 pad positions ---------- */
+/* ---------- Fig. 3 — warp packing: N real linear thread IDs → whole warps + padding ----------
+   Self-contained. Renders ceil(N/32)*32 lane positions (real = teal thread, padding = hatched),
+   lane numbers 0..31 per warp, and a hover/tap/keyboard readout naming the lane's warp + tid or
+   padding. Only this figure's #warpSvg/#warp-cells/-rows + #warp-readout are touched. */
 (function(){
   var NS='http://www.w3.org/2000/svg';
-  var g=document.getElementById('warp-cells');
-  if(!g){ return; }
-  for(var k=0;k<64;k++){
-    var r=document.createElementNS(NS,'rect');
-    r.setAttribute('x',152+(k%32)*22);
-    r.setAttribute('y',58+Math.floor(k/32)*70);
-    r.setAttribute('width',18); r.setAttribute('height',28); r.setAttribute('rx',4);
-    r.setAttribute('class',k<48?'d-reg':'d-stall');
-    if(k<48){ r.setAttribute('data-tid',k); }
-    g.appendChild(r);
+  var svg=document.getElementById('warpSvg');
+  var rowsG=document.getElementById('warp-cells');
+  var ui=document.getElementById('warp-ui');
+  var readout=document.getElementById('warp-readout');
+  var title=document.getElementById('warp-title');
+  var note=document.getElementById('warp-note');
+  var a1=document.getElementById('warp-arith-1');
+  var a2=document.getElementById('warp-arith-2');
+  var halo=document.getElementById('warp-halo');
+  var band=document.getElementById('warp-laneband');
+  var ring=document.getElementById('warp-ring');
+  if(!svg||!rowsG||!readout){ return; }
+
+  var COLS=32, X0=152, CELL_W=18, PITCH=22, ROW0=44, ROW_PITCH=66, ROW_H=52, CELL_Y=16, CELL_H=30;
+  var DEFAULT_N=48, N=DEFAULT_N, WARPS=2, cells=[], pin=null;
+
+  function mk(name,attrs,cls){ var e=document.createElementNS(NS,name);
+    for(var k in attrs){ e.setAttribute(k,attrs[k]); }
+    if(cls){ e.setAttribute('class',cls); }
+    return e;
   }
+  function left(lane){ return X0+lane*PITCH; }
+
+  function summaryFor(n){
+    var warps=Math.ceil(n/32), full=Math.floor(n/32), part=n%32, slots=warps*32, pad=slots-n;
+    var s=n+' real thread'+(n===1?'':'s')+' → ';
+    s += part===0 ? (warps+' full warp'+(warps===1?'':'s'))
+                  : (full+' full + 1 partial warp ('+part+' real)');
+    return s+' → ceil('+n+' / 32) = '+warps+' warp'+(warps===1?'':'s')+' = '+slots+
+           ' lane positions → '+pad+' padding';
+  }
+
+  function render(n){
+    N=n; pin=null; cells=[];
+    rowsG.textContent='';
+    var warps=Math.ceil(n/32), slots=warps*32, pad=slots-n, full=Math.floor(n/32), part=n%32;
+    WARPS=warps;
+
+    title.textContent=n+' real threads → '+warps+' warp'+(warps===1?'':'s')+' → '+slots+' lane positions';
+
+    for(var w=0; w<warps; w++){
+      var rt=ROW0+w*ROW_PITCH;
+      rowsG.appendChild(mk('rect',{x:144,y:rt,width:710,height:ROW_H,rx:10,opacity:.35},'d-ctl'));
+
+      var lo=w*32, hi=Math.min(n-1, w*32+31);
+      var lead=mk('text',{x:136,y:rt+24,'text-anchor':'end'},'warp-lead');
+      lead.textContent='warp '+w;
+      var sub=mk('text',{x:136,y:rt+38,'text-anchor':'end'},'warp-sub');
+      if(lo>hi){ sub.textContent='(all padding)'; }
+      else if(hi<lo+31){ sub.textContent='t'+lo+'–t'+hi+' · '+(32-(hi-lo+1))+' pad'; }
+      else { sub.textContent='t'+lo+'–t'+(lo+31); }
+      rowsG.appendChild(lead); rowsG.appendChild(sub);
+
+      for(var lane=0; lane<COLS; lane++){
+        var ln=mk('text',{x:left(lane)+CELL_W/2,y:rt+12,'text-anchor':'middle'},'warp-lane');
+        ln.textContent=lane; rowsG.appendChild(ln);
+      }
+      for(var l2=0; l2<COLS; l2++){
+        var idx=w*32+l2, real=idx<n;
+        var cell=mk('rect',{x:left(l2),y:rt+CELL_Y,width:CELL_W,height:CELL_H,rx:4,
+          tabindex:'0',role:'img','data-idx':idx},
+          real?'d-reg d-hover warp-cell':'d-stall warp-cell');
+        cell.setAttribute('aria-label', real
+          ? 'thread '+idx+' — warp '+w+', lane '+l2
+          : 'warp '+w+', lane '+l2+' — padding lane position, no thread');
+        rowsG.appendChild(cell); cells.push(cell);
+        if(real){
+          var tt=mk('text',{x:left(l2)+CELL_W/2,y:rt+CELL_Y+20,'text-anchor':'middle'},'warp-tid');
+          tt.textContent=idx; rowsG.appendChild(tt);
+        }
+      }
+    }
+
+    var noteY=ROW0+warps*ROW_PITCH+16;
+    note.setAttribute('y',noteY);
+    a1.setAttribute('y',noteY+20); a2.setAttribute('y',noteY+38);
+    a1.textContent=n+' real threads → ceil('+n+' / 32) = '+warps+' warp'+(warps===1?'':'s')+
+                    ' → '+warps+' × 32 = '+slots+' lane positions';
+    a2.textContent = part===0
+      ? 'no partial warp — every lane position is a real thread'
+      : 'final warp: '+part+' real + '+pad+' padding lane positions — padding is not '+pad+' extra threads';
+    svg.setAttribute('viewBox','0 0 900 '+(noteY+54));
+    svg.setAttribute('aria-label', n+' real threads pack into '+warps+' warp'+(warps===1?'':'s')+
+      ' of 32 lane positions'+(pad>0?'; '+pad+' lane positions in the final warp are padding, not extra threads.':'; no padding.'));
+
+    bindCells();
+    describe();
+    Array.prototype.forEach.call(ui.querySelectorAll('.warp-nbtn'),function(b){
+      var on=Number(b.dataset.n)===n;
+      b.setAttribute('aria-pressed',on?'true':'false');
+      b.style.background=on?'var(--ink)':'transparent';
+      b.style.color=on?'var(--paper)':'var(--ink)';
+      b.style.borderColor=on?'var(--ink)':'var(--line-2)';
+    });
+  }
+
+  function placeHi(w,lane){
+    var rt=ROW0+w*ROW_PITCH;
+    halo.setAttribute('y',rt); halo.setAttribute('opacity','1');
+    band.setAttribute('x',left(lane)); band.setAttribute('y',rt); band.setAttribute('opacity','1');
+    ring.setAttribute('x',left(lane)); ring.setAttribute('y',rt+CELL_Y); ring.setAttribute('opacity','1');
+  }
+  function clearHi(){ halo.setAttribute('opacity','0'); band.setAttribute('opacity','0'); ring.setAttribute('opacity','0'); }
+
+  function describe(){ readout.textContent=summaryFor(N); }
+
+  function showIdx(idx){
+    var w=Math.floor(idx/32), lane=idx%32, real=idx<N;
+    placeHi(w,lane);
+    readout.textContent = real
+      ? 'thread '+idx+' → warp '+w+', lane '+lane+' · real thread; its warp still issues all 32 lanes'
+      : 'warp '+w+', lane '+lane+' → padding lane position (no thread) · the half-empty warp still issues all 32 lanes';
+  }
+  function reset(){ pin=null; clearHi(); describe(); }
+
+  function bindCells(){
+    cells.forEach(function(el){
+      var idx=Number(el.dataset.idx);
+      el.addEventListener('mouseenter',function(){ if(!pin){ showIdx(idx); } });
+      el.addEventListener('focus',function(){ if(!pin){ showIdx(idx); } });
+      el.addEventListener('mouseleave',function(){ if(!pin){ clearHi(); describe(); } });
+      el.addEventListener('blur',function(){ if(!pin){ clearHi(); describe(); } });
+      el.addEventListener('click',function(){ pin=(pin===el)?null:el; pin?showIdx(idx):reset(); });
+      el.addEventListener('keydown',function(e){
+        if(e.key==='Enter'||e.key===' '){ e.preventDefault(); pin=(pin===el)?null:el; pin?showIdx(idx):reset(); }
+        else if(e.key==='ArrowRight'||e.key==='ArrowLeft'||e.key==='ArrowDown'||e.key==='ArrowUp'){
+          e.preventDefault();
+          var d=e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:(e.key==='ArrowDown'?32:-32);
+          var ni=idx+d;
+          if(ni>=0 && ni<WARPS*32){ cells[ni].focus(); }
+        }
+      });
+    });
+  }
+
+  Array.prototype.forEach.call(ui.querySelectorAll('.warp-nbtn'),function(b){
+    b.addEventListener('click',function(){ render(Number(b.dataset.n)); });
+  });
+  render(DEFAULT_N);
 })();
 
-/* ---------- code ↔ diagram binding (Fig. 5) ---------- */
-var barrierSvg = document.getElementById('barrierSvg');
-var barrierCode = document.getElementById('barrierCode');
-if (window.GPUFlow && barrierSvg && barrierCode) {
-  GPUFlow.bindCode(barrierSvg, barrierCode);
-}
+/* ---------- Fig. 5: barrier rendezvous (code binding + scrubber) ----------
+   One block, three warps W0–W2. draw(t) renders ABSOLUTELY from timeline
+   position t (0..6): approach → hold at the ring → release → exit. Nothing
+   accumulates, so seeking backwards is free. */
+(function(){
+  var svg = document.getElementById('barrierSvg');
+  var code = document.getElementById('barrierCode');
+  if (!svg || !code) { return; }
+  if (window.GPUFlow) {
+    GPUFlow.bindCode(svg, code);   // code ↔ ring hover, both directions
+  }
+
+  var TOTAL = 6, RELEASE = 4.4, EXIT_X = 191, EXIT_V = 102;
+  var ring = document.getElementById('ring');
+  var statusEl = document.getElementById('b-status');
+  var liveEl = document.getElementById('barrierStatus');
+
+  /* warp i: own lane, own park spot on the ring's left arc, own arrival
+     time — they hit memory differently, so they arrive at different times */
+  var WARPS = [
+    { id:'bw0', lane: 90, x0: 40, park: 74, depart: 0,    arrive: 1.1  },
+    { id:'bw1', lane:125, x0: 40, park: 61, depart: 0.35, arrive: 2.6  },
+    { id:'bw2', lane:160, x0: 40, park: 74, depart: 0.7,  arrive: 4.05 }
+  ];
+  WARPS.forEach(function(w){
+    w.el = document.getElementById(w.id);
+    w.rect = w.el ? w.el.querySelector('rect') : null;
+    w.st = '';
+  });
+
+  function easeInOut(u){ return u < .5 ? 4*u*u*u : 1 - Math.pow(-2*u + 2, 3) / 2; }
+  function lerp(a, b, u){ return a + (b - a) * u; }
+
+  var lastStatus = '';
+  function setStatus(s){
+    if (s === lastStatus) { return; }
+    lastStatus = s;
+    if (statusEl) { statusEl.textContent = s; }   // in-diagram readout
+    if (liveEl) { liveEl.textContent = s; }       // mirrored for screen readers
+  }
+
+  /* draw(t): the single source of truth — idempotent, scrub-safe */
+  function draw(t){
+    WARPS.forEach(function(w){
+      var cx, st;
+      if (t <= w.depart)     { cx = w.x0;   st = 'run';  }
+      else if (t < w.arrive) { cx = lerp(w.x0, w.park, easeInOut((t - w.depart) / (w.arrive - w.depart))); st = 'run';  }
+      else if (t < RELEASE)  { cx = w.park; st = 'wait'; }
+      else                   { cx = Math.min(w.park + (t - RELEASE) * EXIT_V, EXIT_X); st = 'go'; }
+      if (w.el) { w.el.setAttribute('transform', 'translate(' + (cx - 16) + ',' + (w.lane - 7) + ')'); }
+      if (st !== w.st) {
+        w.st = st;
+        var wait = st === 'wait', run = st === 'run';
+        if (w.rect) {
+          w.rect.setAttribute('fill',   wait ? 'var(--coral-soft)' : run ? 'var(--blue-soft)' : 'var(--teal-soft)');
+          w.rect.setAttribute('stroke', wait ? 'var(--coral)'      : run ? 'var(--blue)'      : 'var(--teal)');
+        }
+        if (w.el) { w.el.setAttribute('opacity', wait ? '0.75' : '1'); }
+      }
+    });
+
+    if (ring) {
+      // dashed while gathering → thicker when 3/3 are parked → solid pulse on release
+      ring.setAttribute('stroke-dasharray', t < RELEASE ? '7 6' : 'none');
+      ring.setAttribute('stroke-width', t < 4.05 ? 3 : t < RELEASE ? 4 : t < 4.75 ? 5 : 4);
+    }
+
+    setStatus(
+      t < 1.1  ? '0/3 warps at the ring — racing' :
+      t < 2.6  ? '1/3 — W0 is held at the ring' :
+      t < 4.05 ? '2/3 — W1 joins, both held' :
+      t < 4.4  ? '3/3 — the barrier releases' :
+      t < 5.7  ? 'released — leaving together' :
+                 'the whole block moves on');
+  }
+
+  /* steps: [start, end] on the 0..6 timeline */
+  var phases = [
+    { label:'Approach — warps arrive at different times', c0:0,   c1:1.6 },
+    { label:'Early arrivals are held at the ring',        c0:1.6, c1:3.2 },
+    { label:'Last warp arrives — 3/3 releases',           c0:3.2, c1:4.4 },
+    { label:'Released — the block continues together',    c0:4.4, c1:6   }
+  ];
+  var bar = document.getElementById('barrierBar');
+  if (window.GPUScrubber && bar) {
+    GPUScrubber.create(bar, phases.map(function(p){
+      return { label: p.label, dur: p.c1 - p.c0, at: function(t01, i, g){ draw(g * TOTAL); } };
+    }), { loop:true, label:'Barrier rendezvous playback' });
+  }
+  draw(0);
+})();
 
 /* ---------- Poke: latency-hiding cycle ruler ----------
-   Everything is drawn ABSOLUTELY from timeline position. */
+   Four resident warps (A–D) on one SM, one issued instruction per
+   slot. Everything is drawn ABSOLUTELY from timeline position c
+   (1..8): chips, wait hatch, ready stripes, selection arrow, state
+   words and callouts are all pure functions of c, so seeking
+   backwards is free. */
 (function(){
   var X0 = 116, X1 = 686, CYCLES = 8;
-  var HEAD_TOP = 66, HEAD_BOT = 248;
   function cx(c){ return X0 + (X1 - X0) * (c - 1) / (CYCLES - 1); }
   function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
 
   // build ruler ticks once
-  var ticks = document.getElementById('ticks');
+  var ticks = document.getElementById('poke-ticks');
   for (var c = 1; c <= CYCLES; c++) {
     var x = cx(c);
     var l = document.createElementNS('http://www.w3.org/2000/svg','line');
     l.setAttribute('x1',x); l.setAttribute('x2',x);
-    l.setAttribute('y1',248); l.setAttribute('y2',255);
+    l.setAttribute('y1',292); l.setAttribute('y2',299);
     l.setAttribute('stroke','var(--line-2)');
     ticks.appendChild(l);
     var t = document.createElementNS('http://www.w3.org/2000/svg','text');
-    t.setAttribute('x',x); t.setAttribute('y',272); t.setAttribute('text-anchor','middle');
+    t.setAttribute('x',x); t.setAttribute('y',314); t.setAttribute('text-anchor','middle');
     t.setAttribute('class','d-num'); t.textContent = c;
     ticks.appendChild(t);
   }
 
   var el = {};
-  ['aIssue','aStall','aResume','bRun','selA','selB','head','headDot','c0','c1','c2','c3']
+  ['poke-head','poke-headDot','poke-hatch','poke-hatchLbl',
+   'poke-a1','poke-a1t','poke-a2','poke-a2t',
+   'poke-b1','poke-b1t','poke-b2','poke-b2t','poke-b3','poke-b3t','poke-b4','poke-b4t',
+   'poke-c1','poke-c1t',
+   'poke-bR1','poke-bR2','poke-aR','poke-cR','poke-dR',
+   'poke-selA','poke-selB','poke-selC','poke-selTxt',
+   'poke-stA','poke-stB','poke-stC','poke-stD',
+   'poke-n0','poke-n1','poke-n2','poke-n3','poke-n4']
     .forEach(function(id){ el[id] = document.getElementById(id); });
 
-  /* draw(cycle): the single source of truth — idempotent, scrub-safe */
+  /* issued instructions: chip s fills slot [s, s+1). Exactly one chip
+     per slot across all four warps — the SM has ONE fetch/issue unit. */
+  var CHIPS = [
+    { r:el['poke-a1'], t:el['poke-a1t'], s:1 },  // A: global load
+    { r:el['poke-b1'], t:el['poke-b1t'], s:2 },  // B's own stream…
+    { r:el['poke-b2'], t:el['poke-b2t'], s:3 },
+    { r:el['poke-b3'], t:el['poke-b3t'], s:4 },
+    { r:el['poke-b4'], t:el['poke-b4t'], s:5 },
+    { r:el['poke-a2'], t:el['poke-a2t'], s:6 },  // A: dependent use
+    { r:el['poke-c1'], t:el['poke-c1t'], s:7 }   // C picked from the pool
+  ];
+  /* ready stripes: warp is resident and eligible, just not selected */
+  var READY = [
+    { r:el['poke-bR1'], s:1, e:2 },
+    { r:el['poke-cR'],  s:1, e:7 },
+    { r:el['poke-dR'],  s:1, e:8 },
+    { r:el['poke-bR2'], s:6, e:8 },
+    { r:el['poke-aR'],  s:7, e:8 }
+  ];
+
+  function grow(rect, c0, c1, c){
+    rect.setAttribute('x', cx(c0));
+    rect.setAttribute('width', Math.max(0, cx(clamp(c, c0, c1)) - cx(c0)));
+  }
+
+  var STATE = {
+    issuing: { txt:'issuing',           fill:'var(--teal)'  },
+    waiting: { txt:'waiting on memory', fill:'var(--coral)' },
+    ready:   { txt:'ready',             fill:'var(--blue)'  }
+  };
+  function setState(tspan, name){
+    var s = STATE[name];
+    tspan.textContent = s.txt;
+    tspan.setAttribute('fill', s.fill);
+  }
+
+  /* draw(c): the single source of truth — idempotent, scrub-safe */
   function draw(c){
     var x = cx(clamp(c, 1, CYCLES));
-    el.head.setAttribute('x1', x); el.head.setAttribute('x2', x);
-    el.headDot.setAttribute('cx', x);
+    el['poke-head'].setAttribute('x1', x); el['poke-head'].setAttribute('x2', x);
+    el['poke-headDot'].setAttribute('cx', x);
 
-    // lane A: issue segment grows 1→2 (integer cycles — snaps to ticks)
-    var issueEnd = clamp(c, 1, 2);
-    el.aIssue.setAttribute('width', Math.max(0, cx(issueEnd) - X0));
+    // one chip per slot, each growing across its own slot
+    CHIPS.forEach(function(ch){
+      grow(ch.r, ch.s, ch.s + 1, c);
+      ch.t.setAttribute('opacity', c > ch.s + 0.5 ? 1 : 0);
+    });
 
-    // stall hatch fills 2→6
-    var stallFill = clamp(c, 2, 6);
-    el.aStall.setAttribute('x', cx(2));
-    el.aStall.setAttribute('width', Math.max(0, cx(stallFill) - cx(2)));
-    el.aStall.setAttribute('opacity', c >= 2 ? 1 : 0);
+    // warp A's memory wait fills 2→6 (stays as history once drawn)
+    grow(el['poke-hatch'], 2, 6, c);
+    el['poke-hatch'].setAttribute('opacity', c >= 2 ? 1 : 0);
+    el['poke-hatchLbl'].setAttribute('opacity', c >= 3.5 ? 1 : 0);
 
-    // resume segment grows 6→8
-    var resEnd = clamp(c, 6, 8);
-    el.aResume.setAttribute('x', cx(6));
-    el.aResume.setAttribute('width', Math.max(0, cx(resEnd) - cx(6)));
-    el.aResume.setAttribute('opacity', c >= 6 ? 1 : 0);
+    // ready stripes
+    READY.forEach(function(rs){ grow(rs.r, rs.s, rs.e, c); });
 
-    // lane B compute grows 3→6
-    var bEnd = clamp(c, 3, 6);
-    el.bRun.setAttribute('x', cx(3));
-    el.bRun.setAttribute('width', Math.max(0, cx(bEnd) - cx(3)));
+    // scheduler selection: ONE warp at a time (zero-overhead switch)
+    var sel = (c < 2) ? 'A' : (c < 6) ? 'B' : (c < 7) ? 'A' : 'C';
+    el['poke-selA'].setAttribute('opacity', sel === 'A' ? 1 : 0);
+    el['poke-selB'].setAttribute('opacity', sel === 'B' ? 1 : 0);
+    el['poke-selC'].setAttribute('opacity', sel === 'C' ? 1 : 0);
+    el['poke-selTxt'].textContent = sel;
 
-    // scheduler selection arrow
-    el.selA.setAttribute('opacity', (c < 3 || c >= 6) ? 1 : 0);
-    el.selB.setAttribute('opacity', (c >= 3 && c < 6) ? 1 : 0);
+    // per-warp state words
+    setState(el['poke-stA'], (c < 2) ? 'issuing' : (c < 6) ? 'waiting' : (c < 7) ? 'issuing' : 'ready');
+    setState(el['poke-stB'], (c >= 2 && c < 6) ? 'issuing' : 'ready');
+    setState(el['poke-stC'], (c >= 7) ? 'issuing' : 'ready');
+    setState(el['poke-stD'], 'ready');
 
     // callouts
-    el.c0.setAttribute('opacity', c < 2 ? 1 : 0);
-    el.c1.setAttribute('opacity', (c >= 2 && c < 3) ? 1 : 0);
-    el.c2.setAttribute('opacity', (c >= 3 && c < 6) ? 1 : 0);
-    el.c3.setAttribute('opacity', c >= 6 ? 1 : 0);
+    el['poke-n0'].setAttribute('opacity', c < 2 ? 1 : 0);
+    el['poke-n1'].setAttribute('opacity', (c >= 2 && c < 4) ? 1 : 0);
+    el['poke-n2'].setAttribute('opacity', (c >= 4 && c < 6) ? 1 : 0);
+    el['poke-n3'].setAttribute('opacity', (c >= 6 && c < 7) ? 1 : 0);
+    el['poke-n4'].setAttribute('opacity', c >= 7 ? 1 : 0);
   }
 
   /* steps: [startCycle, endCycle] per phase */
   var phases = [
-    { label:'Issue A — warp A requests global memory', c0:1, c1:2 },
-    { label:'A stalls — waiting on DRAM',              c0:2, c1:4 },
-    { label:'B runs — scheduler switches warps',       c0:4, c1:6 },
-    { label:'A resumes — data arrived',                c0:6, c1:8 }
+    { label:'A issues its load — one of four resident warps', c0:1, c1:2 },
+    { label:'A stalls — the scheduler selects B',              c0:2, c1:4 },
+    { label:"B's own stream progresses — C, D keep waiting",   c0:4, c1:6 },
+    { label:"A's data arrives — A is selected again",          c0:6, c1:7 },
+    { label:'the scheduler is free — C is picked this time',   c0:7, c1:8 }
   ];
 
   var bar = document.getElementById('pokeBar');
@@ -556,6 +1274,102 @@ if (window.GPUFlow && barrierSvg && barrierCode) {
     }), { loop:true, label:'Latency-hiding playback' });
   }
   draw(1);
+})();
+</script>
+<script>
+/* ---------- Fig. 4: SM dataflow scrubber (conceptual topology, not a cycle timetable) ---------- */
+(function(){
+  var svg = document.getElementById('fig-sm');
+  var bar = document.getElementById('smBar');
+  if (!svg || !bar || !window.GPUScrubber) { return; }
+  function q(id){ return document.getElementById(id); }
+  var l1 = q('sm-l1'), packet = q('sm-packet'), strip = q('sm-strip'),
+      sfuLink = q('sm-sfu-link'), zoomCard = q('sm-zoom-card'),
+      rf = q('sm-rf'), shared = q('sm-shared'), sfus = q('sm-sfus');
+  var links = svg.querySelectorAll('.sm-link');
+  var sps = svg.querySelectorAll('.sm-sp');
+  var zoomLinks = svg.querySelectorAll('.sm-zoom-link');
+  function each(nodes, fn){ Array.prototype.forEach.call(nodes, fn); }
+  function ease(t){ return t < 0 ? 0 : t > 1 ? 1 : 1 - Math.pow(1 - t, 3); }
+
+  /* Reset every driven attribute so each scrub step draws absolutely. */
+  function reset(){
+    each(links, function(n){ n.style.opacity = '.18'; n.style.stroke = ''; });
+    each(sps, function(g){
+      var box = g.querySelector('rect');
+      box.style.stroke = ''; box.style.strokeWidth = '';
+      each(g.querySelectorAll('.sm-sub rect'), function(s){ s.style.opacity = '.35'; });
+    });
+    each(zoomLinks, function(n){ n.style.stroke = 'var(--ink-2)'; n.style.opacity = '.55'; });
+    each(sfus.querySelectorAll('rect'), function(n){ n.style.stroke = ''; n.style.strokeWidth = ''; });
+    l1.style.stroke = ''; l1.style.strokeWidth = '';
+    strip.style.stroke = ''; strip.style.strokeWidth = '';
+    sfuLink.style.opacity = '.4'; sfuLink.style.stroke = '';
+    zoomCard.style.stroke = 'var(--line)'; zoomCard.style.strokeWidth = '1';
+    rf.style.stroke = ''; rf.style.strokeWidth = '';
+    shared.style.stroke = ''; shared.style.strokeWidth = '';
+  }
+
+  function render(step, p){
+    reset();
+    var e = ease(p);
+
+    if (step === 0) {
+      /* the pink packet travels from instruction L1 into dispatch */
+      packet.setAttribute('cx', 186 + 20 * e);
+      packet.setAttribute('opacity', '1');
+      l1.style.stroke = 'var(--pink)'; l1.style.strokeWidth = '2.5';
+      strip.style.stroke = 'var(--pink)'; strip.style.strokeWidth = '2.5';
+    } else {
+      packet.setAttribute('opacity', '0');
+    }
+
+    if (step === 1 || step === 2) {
+      /* one dispatch fans out to eight execution units (blue = control) */
+      each(links, function(n){ n.style.opacity = '1'; n.style.stroke = 'var(--blue)'; });
+      each(sps, function(g){
+        var box = g.querySelector('rect');
+        box.style.stroke = 'var(--blue)'; box.style.strokeWidth = '2';
+        each(g.querySelectorAll('.sm-sub rect'), function(s){
+          s.style.opacity = String(0.35 + 0.65 * e);
+        });
+      });
+    }
+
+    if (step === 2) {
+      /* open SP 3; pink = highlighted path/annotation */
+      var sel = sps[3];
+      var selBox = sel.querySelector('rect');
+      selBox.style.stroke = 'var(--pink)'; selBox.style.strokeWidth = '3';
+      each(sel.querySelectorAll('.sm-sub rect'), function(s){ s.style.opacity = '1'; });
+      zoomCard.style.stroke = 'var(--pink)'; zoomCard.style.strokeWidth = '2.5';
+      each(zoomLinks, function(n){ n.style.stroke = 'var(--pink)'; n.style.opacity = '1'; });
+      sfuLink.style.opacity = '1'; sfuLink.style.stroke = 'var(--blue)';
+      each(sfus.querySelectorAll('rect'), function(n){
+        n.style.stroke = 'var(--blue)'; n.style.strokeWidth = '2';
+      });
+    }
+
+    if (step === 3) {
+      /* gold = on-chip storage, distinct from issue/control */
+      rf.style.stroke = 'var(--gold)'; rf.style.strokeWidth = '3';
+      shared.style.stroke = 'var(--gold)'; shared.style.strokeWidth = '3';
+    }
+  }
+
+  var phases = [
+    { label:'Fetch — warp W’s one instruction enters L1 / dispatch', dur:1.4,
+      at:function(t){ render(0, t); } },
+    { label:'Issue once — 32 thread values fan out to 8 SPs, four each', dur:1.4,
+      at:function(t){ render(1, t); } },
+    { label:'Open one SP — MAD + multiply; special ops use the SFUs', dur:1.4,
+      at:function(t){ render(2, t); } },
+    { label:'Operands — register file and block-scoped shared memory', dur:1.4,
+      at:function(t){ render(3, t); } }
+  ];
+
+  GPUScrubber.create(bar, phases, { loop:true, label:'SM dataflow playback' });
+  render(0, 0);
 })();
 </script>
 </body>

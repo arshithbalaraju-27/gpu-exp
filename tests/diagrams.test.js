@@ -351,6 +351,31 @@ test('scrubber: phase-boundary seeks never stick on float round-trip undershoot'
   assert.equal(h.calls[h.calls.length - 1].i, 3);
 });
 
+test('scrubber: step-forward wraps to the top on looping timelines', () => {
+  // At the last phase, bounds[steps.length]/total = 1 → locate() buckets back
+  // into the final phase, so Next used to stick at the end forever even with
+  // loop:true (loop only governed autoplay). Looping scrubbers cycle: the
+  // Next click taken FROM the last phase restarts the timeline at phase 0.
+  const h = harness([{ label: 'a', dur: 1 }, { label: 'b', dur: 1 }], { loop: true });
+  h.btnFwd.dispatch('click'); // advance to phase b
+  assert.equal(h.calls[h.calls.length - 1].i, 1);
+  h.btnFwd.dispatch('click'); // taken from the last phase → wrap to phase a
+  assert.equal(h.calls[h.calls.length - 1].i, 0, 'Next from the last phase must wrap to phase 0 when loop is on');
+  assert.equal(h.calls[h.calls.length - 1].t01, 0);
+  assert.equal(h.track.getAttribute('aria-valuetext'), 'a');
+  h.btnFwd.dispatch('click'); // and the cycle continues
+  assert.equal(h.calls[h.calls.length - 1].i, 1);
+});
+
+test('scrubber: step-forward still stops at the end when loop is off', () => {
+  const h = harness([{ label: 'a', dur: 1 }, { label: 'b', dur: 1 }]);
+  h.btnFwd.dispatch('click'); // phase b
+  h.btnFwd.dispatch('click'); // park at the end — no wrap without loop
+  h.btnFwd.dispatch('click');
+  assert.equal(h.calls[h.calls.length - 1].i, 1, 'non-looping timelines stay parked at the last phase');
+  assert.equal(h.calls[h.calls.length - 1].t01, 1);
+});
+
 test('scrubber: pointer seek maps clientX onto the track; a zero-width track is ignored', () => {
   const h = harness([{ label: 'a', dur: 1 }]);
   h.track.rect = { left: 10, top: 0, width: 200, height: 8 };

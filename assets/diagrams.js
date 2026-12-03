@@ -342,7 +342,13 @@
       seek(bounds[Math.max(activeIdx, 0)] / total); // start of current phase
     });
     btnFwd.addEventListener('click', function () {
-      seek(bounds[Math.min(activeIdx + 1, steps.length)] / total);
+      var next = activeIdx + 1;
+      if (next > steps.length) { next = steps.length; }
+      /* Looping timelines wrap Next from the last phase back to the top;
+         without this, bounds[steps.length]/total = 1 re-locates into the
+         final phase and the button sticks at the end forever. */
+      if (next >= steps.length && opts.loop) { next = 0; }
+      seek(bounds[next] / total);
     });
     btnSpeed.addEventListener('click', function () { speed(); });
 
