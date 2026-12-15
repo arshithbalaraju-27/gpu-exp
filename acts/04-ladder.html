@@ -2,12 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="../assets/icon.svg">
   <script>try{var t=localStorage.getItem('gpux2-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
-<title>04 · The Memory Hierarchy — GPU Explorer</title>
-<meta name="description" content="CUDA device memories: registers, local, shared, global, and constant storage—their scope, lifetime, latency, and reuse rules.">
-<link rel="stylesheet" href="../assets/tokens.css">
-<link rel="stylesheet" href="../assets/base.css">
-<link rel="stylesheet" href="../assets/components.css">
+  <title>04 · The Memory Hierarchy — GPU Explorer</title>
+  <meta name="description" content="CUDA device memories: registers, local, shared, global, and constant storage—their scope, lifetime, latency, and reuse rules.">
+  <link rel="stylesheet" href="../assets/tokens.css">
+  <link rel="stylesheet" href="../assets/base.css">
+  <link rel="stylesheet" href="../assets/components.css">
 </head>
 <body>
 
@@ -16,44 +17,41 @@
   <div class="wrap">
     <span class="kicker">Act 04 · The Memory Hierarchy · PMPP Ch. 5</span>
     <h1>The Memory Hierarchy: CUDA device memories</h1>
-    <p class="lede">Global memory can take <strong>hundreds of cycles</strong> to answer, and a
-    naive matrix multiplication asks it for <strong>2N³ floats</strong>. CUDA’s memory types put
-    different visibility, lifetime, capacity, and speed within the programmer’s control. Performance
-    starts with knowing where each variable actually lives.</p>
+    <p class="lede">Global memory can take <strong>hundreds of cycles</strong> to answer, and
+    a naive matrix multiplication asks it for <strong>2N³ floats</strong>. CUDA’s memory types
+    put different visibility, lifetime, capacity, and speed within the programmer’s control.
+    Performance starts with knowing where each variable actually lives — and who else is
+    allowed to see it.</p>
   </div>
 </section>
 
-<!-- ============ THE TRADE ============ -->
+<!-- ============ THE BRIDGE (was "The Trade" ledger) ============ -->
 <section class="sec-2">
   <div class="wrap">
-    <span class="kicker">The Trade</span>
+    <span class="kicker">From the last act</span>
     <h2>Distance is latency; scope is the contract</h2>
-    <div class="ledger">
-      <div class="ledger-row">
-        <span class="ltag ltag-coral">Constraint</span>
-        <p class="ledger-text">DRAM has long latency and finite bandwidth. A kernel can have enough
-        threads to hide the wait and still stall behind global-memory traffic congestion.</p>
-      </div>
-      <div class="ledger-row">
-        <span class="ltag ltag-blue">Design</span>
-        <p class="ledger-text">Registers are private to a thread; shared memory is an on-chip,
-        block-private allocation; global memory is large, slower storage visible across kernels;
-        constant memory is device read-only storage backed by a cache. These are distinct storage
-        choices, not stages every value must travel through.</p>
-      </div>
-      <div class="ledger-row">
-        <span class="ltag ltag-gold">Tax</span>
-        <p class="ledger-text">Fast storage is small and restricts scope. Automatic arrays normally
-        reside in per-thread <strong>local memory</strong>, with the long delays of global storage,
-        although constant compile-time indices can let a compiler register-allocate an array.</p>
-      </div>
-      <div class="ledger-row">
-        <span class="ltag ltag-teal">Trick</span>
-        <p class="ledger-text">Increase reuse per global access. Stage a heavily used subset in
-        <code>__shared__</code> memory, synchronize its producers and consumers, and serve repeated
-        accesses on-chip. The next act turns that idea into tiled matrix multiplication.</p>
-      </div>
-    </div>
+    <p>Act 03 taught the machine room’s favorite trick: when a warp stalls on a global load,
+    the scheduler selects another resident warp, and the wait disappears behind useful work.
+    But hiding is a bet with a precondition — <em>other work must exist, and the data must
+    eventually arrive</em>. A kernel whose every warp is dominated by global-memory traffic
+    runs out of ready work to hide behind: the loads are not merely slow, they all pour
+    through the same finite pipe. The scheduler can hide <em>latency</em>; it cannot conjure
+    <em>bandwidth</em>.</p>
+    <p>CUDA’s answer is unusual: it hands the memory system to you. Instead of one uniform
+    memory, every variable declaration chooses a storage class — registers at the thread’s
+    fingertips, shared memory one step away for the whole block, constant memory behind a
+    small on-chip cache, and global memory out in DRAM, three rooms away. The ladder stacks
+    by distance, and distance is real. But the sharper axis is <strong>scope</strong> — who
+    is allowed to see the value. A register cannot serve the block; a block’s shared
+    allocation cannot serve the grid; only global and constant storage outlive the kernel
+    launch. Distance is latency; scope is the contract you sign with the declaration.</p>
+    <p>The contract has fine print. Fast storage is small and private: automatic
+    <em>arrays</em> normally land in per-thread <strong>local memory</strong> — off-chip,
+    with global storage’s long delays — unless every index is a compile-time constant. The
+    escape is <em>reuse</em>: stage a heavily used slice of global data in
+    <code>__shared__</code> memory, synchronize its producers and consumers, and serve the
+    repeated accesses on-chip. The next act turns that one move into tiled matrix
+    multiplication.</p>
   </div>
 </section>
 
@@ -61,53 +59,114 @@
 <section class="sec-3">
   <div class="wrap">
     <span class="kicker">The Poke</span>
-    <h2>Four storage choices, four access routes</h2>
-    <p>The word “ladder” compares cost and distance; it is not a claim that one value must migrate
-    through every memory type. Step through four independent reads. The declaration determines which
-    route is even available: a private register cannot serve the whole block, and a block’s shared
-    allocation is not grid-wide storage.</p>
+    <h2>Four shelves, five routes to the ALU</h2>
+    <p>The word “ladder” compares cost and distance; it is not a claim that one value must
+    migrate through every memory type — the four shelves are independent storage choices.
+    Step through the routes. The rail on the left is the real decision axis:
+    <strong>scope</strong>, who is allowed to see the value. The dashed wall marks the SM
+    boundary: above it, storage is on-chip; below it, you are in DRAM. Constant memory sits
+    below the wall but is served through the cache that straddles it — which is why it gets
+    two routes: a hit and a miss. Click any shelf to jump straight to its route.</p>
 
     <figure class="fig">
-      <svg id="ladderSvg" class="diag" viewBox="0 0 720 440" width="100%" role="img"
-           aria-label="Independent paths from registers, shared memory, constant memory, and global memory to the ALU, compared one at a time.">
-        <text class="d-lbl-sm" x="360" y="22" text-anchor="middle">independent storage choices · not a sequence of conversions</text>
+      <style>
+        /* Fig. 1 only — scoped so no other figure or shared CSS is touched. */
+        #ladderSvg .lad-shelf { cursor: pointer; }
+        #ladderSvg .lad-shelf:hover { stroke-width: 3; }
+        #ladderSvg .lad-shelf:focus-visible { outline: none; stroke: var(--pink); stroke-width: 3; }
+      </style>
+      <svg id="ladderSvg" class="diag" viewBox="0 0 720 502" width="100%" role="img"
+           aria-label="Ladder of four storage choices — registers, shared, constant, and global — each with its own route to the ALU. A dashed SM wall separates on-chip storage from off-chip DRAM. Five scrubbed routes: register, shared, constant hit with warp broadcast, constant miss, and global.">
+        <text class="d-lbl-sm" x="360" y="18" text-anchor="middle">four independent storage choices · not a sequence of conversions</text>
 
-        <rect class="d-reg" id="shelf0" x="38" y="54" width="432" height="56" rx="10"/>
-        <text class="d-lbl" x="56" y="78">registers</text>
-        <text class="d-lbl-sm" x="56" y="96">thread scope · private · on-chip · kernel lifetime</text>
-        <text class="d-num" x="452" y="84" text-anchor="end">very low latency</text>
+        <!-- scope rail: the decision axis -->
+        <text class="d-lbl-sm" x="52" y="46" text-anchor="middle">who can see it</text>
+        <path id="lad-b0line" d="M98 62 V118 M94 62 H102 M94 118 H102" fill="none" stroke="var(--line-2)" stroke-width="1.5"/>
+        <text id="lad-b0lbl" class="d-lbl-sm" x="92" y="94" text-anchor="end">one thread</text>
+        <path id="lad-b1line" d="M98 150 V206 M94 150 H102 M94 206 H102" fill="none" stroke="var(--line-2)" stroke-width="1.5"/>
+        <text id="lad-b1lbl" class="d-lbl-sm" x="92" y="188" text-anchor="end">one block</text>
+        <path id="lad-b2line" d="M98 286 V428 M94 286 H102 M94 428 H102" fill="none" stroke="var(--line-2)" stroke-width="1.5"/>
+        <text id="lad-b2lbl" class="d-lbl-sm" x="92" y="353" text-anchor="end">all grids</text>
 
-        <rect class="d-box" id="shelf1" x="38" y="142" width="432" height="56" rx="10"/>
-        <text class="d-lbl" x="56" y="166">__shared__</text>
-        <text class="d-lbl-sm" x="56" y="184">block scope · on-chip · 16 kB/SM on the book’s G80</text>
-        <text class="d-num" x="452" y="172" text-anchor="end">fast, parallel</text>
+        <!-- SM wall: on-chip above, DRAM below -->
+        <line x1="100" y1="244" x2="712" y2="244" stroke="var(--blue)" stroke-width="1.5" stroke-dasharray="6 5"/>
+        <text class="d-lbl-sm" x="310" y="238" text-anchor="middle">SM wall — on-chip above · off-chip DRAM below</text>
 
-        <rect class="d-box" id="shelf2" x="38" y="230" width="432" height="56" rx="10"/>
-        <text class="d-lbl" x="56" y="254">__constant__ + constant cache</text>
-        <text class="d-lbl-sm" x="56" y="272">device read-only · grid scope · application lifetime</text>
-        <text class="d-num" x="452" y="260" text-anchor="end">short on a hit</text>
+        <!-- shelves (clickable) -->
+        <rect class="d-reg lad-shelf" id="lad-shelf0" x="106" y="62" width="414" height="56" rx="10"
+              tabindex="0" role="button" aria-label="Registers route — one thread’s private on-chip storage"/>
+        <text class="d-lbl" x="122" y="88">registers</text>
+        <text class="d-lbl-sm" x="122" y="108">thread-private · on-chip · kernel lifetime</text>
+        <text class="d-num" x="504" y="94" text-anchor="end">very low latency</text>
 
-        <rect class="d-shelf" id="shelf3" x="38" y="318" width="432" height="56" rx="10"/>
-        <text class="d-lbl" x="56" y="342">global memory (DRAM)</text>
-        <text class="d-lbl-sm" x="56" y="360">grid scope · application lifetime · large and slow</text>
-        <text class="d-num" x="452" y="348" text-anchor="end">hundreds of cycles</text>
+        <rect class="d-box lad-shelf" id="lad-shelf1" x="106" y="150" width="414" height="56" rx="10"
+              tabindex="0" role="button" aria-label="Shared memory route — the block’s on-chip allocation"/>
+        <text class="d-lbl" x="122" y="176">__shared__</text>
+        <text class="d-lbl-sm" x="122" y="196">block-private · on-chip · 16 kB/SM on the book’s G80</text>
+        <text class="d-num" x="504" y="182" text-anchor="end">fast, parallel</text>
 
-        <path id="route0" class="flow" data-dur="0.8" d="M470 82 C525 82 530 176 570 190" style="stroke:var(--teal)"/>
-        <path id="route1" class="flow" data-dur="1.0" d="M470 170 C525 170 530 198 570 198" style="stroke:var(--gold)"/>
-        <path id="route2" class="flow" data-dur="1.5" d="M470 258 C530 258 530 216 570 206" style="stroke:var(--gold)"/>
-        <path id="route3" class="flow" data-dur="2.4" d="M470 346 C540 346 540 230 570 214" style="stroke:var(--coral)"/>
-        <rect class="d-note" x="576" y="168" width="116" height="62" rx="10"/>
-        <text class="d-lbl" x="634" y="194" text-anchor="middle">ALU</text>
-        <text class="d-lbl-sm" x="634" y="212" text-anchor="middle">one consumer</text>
-        <circle id="pulse" cx="470" cy="82" r="9" fill="var(--pink)" stroke="var(--ink)" stroke-width="1.5"/>
-        <text id="ladderNoteTxt" class="d-lbl" x="360" y="414" text-anchor="middle"></text>
+        <rect class="d-box lad-shelf" id="lad-shelf2" x="106" y="286" width="414" height="56" rx="10"
+              tabindex="0" role="button" aria-label="Constant memory route — read-only for kernels, served through the constant cache"/>
+        <text class="d-lbl" x="122" y="312">__constant__</text>
+        <text class="d-lbl-sm" x="122" y="332">off-chip DRAM + on-chip constant cache · read-only</text>
+        <text class="d-num" x="504" y="318" text-anchor="end">short on a hit</text>
+
+        <rect class="d-shelf lad-shelf" id="lad-shelf3" x="106" y="372" width="414" height="56" rx="10"
+              tabindex="0" role="button" aria-label="Global memory route — the long road from DRAM, hundreds of cycles"/>
+        <text class="d-lbl" x="122" y="398">global memory (DRAM)</text>
+        <text class="d-lbl-sm" x="122" y="418">grid-wide · gigabytes · application lifetime</text>
+        <text class="d-num" x="504" y="404" text-anchor="end">hundreds of cycles</text>
+
+        <!-- routes: every path is an independent trip to the ALU -->
+        <path id="lad-route0" class="flow" data-dur="0.8" d="M520 90 C550 90 556 160 584 183" style="stroke:var(--teal)"/>
+        <path id="lad-route1" class="flow" data-dur="1.0" d="M520 178 C548 178 556 186 584 189" style="stroke:var(--gold)"/>
+        <path id="lad-route2a" class="flow" data-dur="1.5" d="M520 314 C540 314 548 296 548 260" style="stroke:var(--gold)"/>
+        <path id="lad-route2b" class="flow" data-dur="0.9" d="M548 228 C548 212 566 198 584 196" style="stroke:var(--gold)"/>
+        <path id="lad-route3" class="flow" data-dur="2.4" d="M520 400 C560 400 566 290 584 202" style="stroke:var(--coral)"/>
+
+        <!-- constant cache: the SM's doorway for constant storage, straddling the wall -->
+        <rect id="lad-chip" class="d-box" x="528" y="228" width="40" height="32" rx="7"/>
+        <text class="d-lbl-sm" x="548" y="242" text-anchor="middle" style="font-size:9.5px">constant</text>
+        <text class="d-lbl-sm" x="548" y="253" text-anchor="middle" style="font-size:9.5px">cache</text>
+        <text id="lad-chipLbl" class="d-num" x="548" y="222" text-anchor="middle" opacity="0">hit</text>
+
+        <!-- the consumer -->
+        <rect class="d-reg" x="584" y="158" width="128" height="66" rx="10"/>
+        <text class="d-lbl" x="648" y="186" text-anchor="middle">ALU</text>
+        <text class="d-lbl-sm" x="648" y="204" text-anchor="middle">one consumer</text>
+
+        <!-- warp lanes: what a constant-cache broadcast serves -->
+        <g id="lad-lanes">
+          <rect x="590"   y="228" width="12" height="12" rx="3"/>
+          <rect x="605.5" y="228" width="12" height="12" rx="3"/>
+          <rect x="621"   y="228" width="12" height="12" rx="3"/>
+          <rect x="636.5" y="228" width="12" height="12" rx="3"/>
+          <rect x="652"   y="228" width="12" height="12" rx="3"/>
+          <rect x="667.5" y="228" width="12" height="12" rx="3"/>
+          <rect x="683"   y="228" width="12" height="12" rx="3"/>
+          <rect x="698.5" y="228" width="12" height="12" rx="3"/>
+        </g>
+        <text class="d-lbl-sm" x="650" y="260" text-anchor="middle">warp lanes · 8 of 32 shown</text>
+
+        <!-- comparison dot -->
+        <circle id="lad-pulse" cx="520" cy="90" r="9" fill="var(--pink)" stroke="var(--ink)" stroke-width="1.5"/>
+
+        <!-- route-contract readout -->
+        <rect class="d-note" x="106" y="438" width="606" height="56" rx="10"/>
+        <text id="lad-head" class="d-num" x="122" y="456">PICK A SHELF, OR PRESS PLAY</text>
+        <text id="lad-l1" class="d-lbl" x="122" y="472" style="font-size:11.5px">Each shelf is an independent storage choice; the pink dot compares their routes.</text>
+        <text id="lad-l2" class="d-lbl-sm" x="122" y="487">Scope rail on the left · the SM wall separates on-chip storage from DRAM.</text>
       </svg>
-      <figcaption>Fig. 1 — Four independent access paths. Teal = fast register access; gold =
-      on-chip or cached storage; coral = the long global-memory route; the pink dot is the current
-      comparison, not a literal packet shared by all four cases.</figcaption>
+      <p id="lad-status" role="status" aria-live="polite" aria-atomic="true"
+         style="margin:12px 0 0;font-size:12px;line-height:1.5;color:var(--ink-2)">Registers: one thread’s private, on-chip value — very low latency.</p>
+      <div id="ladderBar" style="margin-top:12px"></div>
+      <figcaption>Fig. 1 — Four storage choices, five access routes (PMPP Ch. 5). Registers and
+      shared live on the SM; the constant cache is the SM’s doorway for read-only constant
+      storage; global memory is DRAM beyond the wall. Latencies stay qualitative — very low,
+      fast, short on a hit, hundreds of cycles — the book quantifies only the DRAM wait. Click
+      a shelf (or focus it and press Enter) to jump to its route; the pink dot is the
+      comparison marker, not a literal packet shared by the cases.</figcaption>
     </figure>
-
-    <div id="ladderBar" style="margin-top:16px"></div>
   </div>
 </section>
 
@@ -116,52 +175,98 @@
   <div class="wrap">
     <span class="kicker">Ground Truth</span>
     <h2>Why the naive kernel drowns</h2>
+    <p>One output element of C = A×B is a dot product: it consumes a whole row of A and a
+    whole column of B — <strong>2N floats</strong> — to produce a single number. Step through
+    one output’s inner loop, then widen N and watch the totals. The margin note holds the
+    escape hatch.</p>
     <div class="figrow">
-      <figure class="fig">
-        <svg class="diag" viewBox="0 0 640 280" width="100%" role="img"
-             aria-label="Naive matmul: a flood of global reads from DRAM feeds a tiny amount of arithmetic for each output.">
+      <figure class="fig" id="fig-cgma">
+        <style>
+          /* Fig. 2 only — scoped so no other figure or shared CSS is touched. */
+          #cgma-ui { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin:0 0 10px; }
+          #cgma-ui .cgma-nbtn { padding:6px 13px; font-size:13px; font-variant-numeric:tabular-nums; }
+          #cgma-readout { margin:0 0 12px; font-family:var(--font-mono); font-size:12px; line-height:1.5; color:var(--ink-2); font-variant-numeric:tabular-nums; }
+          #cgma-status { margin:12px 0 0; font-size:12px; line-height:1.55; color:var(--ink-2); }
+        </style>
+        <div id="cgma-ui" role="group" aria-label="Choose the matrix width N">
+          <span style="font-family:var(--font-mono);font-size:12px;color:var(--ink-2)">matrix width N =</span>
+          <button class="btn-ghost cgma-nbtn" type="button" data-n="4" aria-pressed="false">4</button>
+          <button class="btn-ghost cgma-nbtn" type="button" data-n="8" aria-pressed="true">8</button>
+          <button class="btn-ghost cgma-nbtn" type="button" data-n="16" aria-pressed="false">16</button>
+        </div>
+        <p id="cgma-readout">…</p>
+        <svg id="cgmaSvg" class="diag" viewBox="0 0 720 415" width="100%" role="img"
+             aria-label="Naive matrix multiplication: two global reads stream from DRAM for each multiply-add of one output's dot product; the outputs grid then refills element by element up to 2N-cubed total reads; two bars compare the 21.6 GFLOP/s bandwidth roofline against the 367 GFLOP/s G80 peak.">
           <!-- DRAM shelf -->
-          <rect class="d-shelf" x="20" y="60" width="150" height="180" rx="10"/>
-          <text class="d-lbl" x="95" y="90" text-anchor="middle">global</text>
-          <text class="d-lbl" x="95" y="108" text-anchor="middle">DRAM</text>
-          <text class="d-num" x="95" y="130" text-anchor="middle">every read:</text>
-          <text class="d-num" x="95" y="146" text-anchor="middle">hundreds cyc</text>
+          <rect class="d-shelf" x="16" y="36" width="104" height="308" rx="10"/>
+          <text class="d-lbl" x="68" y="62" text-anchor="middle">global</text>
+          <text class="d-lbl" x="68" y="80" text-anchor="middle">DRAM</text>
+          <text class="d-num" x="68" y="104" text-anchor="middle">every read:</text>
+          <text class="d-num" x="68" y="120" text-anchor="middle">hundreds</text>
+          <text class="d-num" x="68" y="136" text-anchor="middle">of cycles</text>
+          <text class="d-num" x="68" y="300" text-anchor="middle">the pipe:</text>
+          <text class="d-num" x="68" y="316" text-anchor="middle">86.4 GB/s</text>
+          <text class="d-lbl-sm" x="68" y="332" text-anchor="middle">book’s G80</text>
 
           <!-- read flood -->
-          <path class="flow" data-dur="1.2" d="M170 100 H 320" stroke="var(--coral)"/>
-          <path class="flow" data-dur="1.3" d="M170 125 H 320" stroke="var(--coral)"/>
-          <path class="flow" data-dur="1.1" d="M170 150 H 320" stroke="var(--coral)"/>
-          <path class="flow" data-dur="1.4" d="M170 175 H 320" stroke="var(--coral)"/>
-          <path class="flow" data-dur="1.2" d="M170 200 H 320" stroke="var(--coral)"/>
-          <text class="d-lbl" x="245" y="42" text-anchor="middle" fill="var(--coral)">read flood — 2N reads per output</text>
-
-          <!-- ALU: tiny compute -->
-          <rect class="d-reg" x="320" y="118" width="110" height="64" rx="10"/>
-          <text class="d-lbl" x="375" y="146" text-anchor="middle">one</text>
-          <text class="d-lbl" x="375" y="163" text-anchor="middle">dot product</text>
-          <text class="d-lbl-sm" x="375" y="196" text-anchor="middle">2N floating-point ops</text>
-
-          <!-- outputs grid -->
-          <g>
-            <rect class="d-reg" x="500" y="96"  width="26" height="26" rx="5"/>
-            <rect class="d-reg" x="532" y="96"  width="26" height="26" rx="5"/>
-            <rect class="d-reg" x="564" y="96"  width="26" height="26" rx="5"/>
-            <rect class="d-reg" x="500" y="128" width="26" height="26" rx="5"/>
-            <rect class="d-note" x="532" y="128" width="26" height="26" rx="5"/>
-            <rect class="d-reg" x="564" y="128" width="26" height="26" rx="5"/>
-            <rect class="d-reg" x="500" y="160" width="26" height="26" rx="5"/>
-            <rect class="d-reg" x="532" y="160" width="26" height="26" rx="5"/>
-            <rect class="d-reg" x="564" y="160" width="26" height="26" rx="5"/>
-            <text class="d-lbl-sm" x="545" y="212" text-anchor="middle">N² outputs — one is highlighted</text>
+          <text class="d-lbl" x="163" y="32" text-anchor="middle" fill="var(--coral)">read flood — 2N reads per output</text>
+          <g id="cgma-flood">
+            <path class="flow" data-dur="1.2" d="M120 140 C160 140 175 82 210 80"  stroke="var(--coral)"/>
+            <path class="flow" data-dur="1.3" d="M120 185 C160 185 172 128 210 118" stroke="var(--coral)"/>
+            <path class="flow" data-dur="1.1" d="M120 230 C160 230 168 132 210 130" stroke="var(--coral)"/>
+            <path class="flow" data-dur="1.4" d="M120 275 C160 275 175 90 210 86"  stroke="var(--coral)"/>
           </g>
-          <path d="M430 150 H 496" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="4 4"/>
-          <text class="d-lbl" x="180" y="262">2N³ global reads total</text>
-          <text class="d-lbl" x="180" y="262" fill="var(--ink-2)"> </text>
-          <text class="d-lbl-sm" x="470" y="262">finite memory bandwidth caps the compute rate</text>
+
+          <!-- operand slots -->
+          <text class="d-lbl-sm" x="250" y="56" text-anchor="middle">operands (in registers)</text>
+          <rect class="d-reg" x="210" y="64" width="80" height="34" rx="8"/>
+          <text id="cgma-kA" class="d-num" x="250" y="85" text-anchor="middle" style="font-size:12px">A[1][k]</text>
+          <rect class="d-reg" x="210" y="106" width="80" height="34" rx="8"/>
+          <text id="cgma-kB" class="d-num" x="250" y="127" text-anchor="middle" style="font-size:12px">B[k][2]</text>
+
+          <!-- MAC -->
+          <rect id="cgma-mac" class="d-reg" x="210" y="158" width="180" height="78" rx="10"/>
+          <text class="d-lbl" x="300" y="182" text-anchor="middle">one multiply–add</text>
+          <text class="d-num" x="300" y="202" text-anchor="middle">sum += A[1][k] × B[k][2]</text>
+          <text id="cgma-tally" class="d-num" x="300" y="224" text-anchor="middle" style="font-size:12px">k = 0 / 8</text>
+
+          <!-- done callout -->
+          <g id="cgma-callout" opacity="0">
+            <rect class="d-note" x="210" y="244" width="180" height="24" rx="8"/>
+            <text class="d-lbl" x="300" y="260" text-anchor="middle" style="font-size:11.5px">2N reads → 1 output value</text>
+          </g>
+
+          <!-- outputs grid (built by script, sized by N) -->
+          <path d="M390 197 L446 176" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="4 4" fill="none"/>
+          <g id="cgma-grid"></g>
+          <rect id="cgma-ring" fill="none" stroke="var(--pink)" stroke-width="2.5" rx="4" opacity="0"/>
+          <text id="cgma-glbl" class="d-lbl-sm" x="572" y="298" text-anchor="middle">C = A × B · 8×8 outputs</text>
+          <text id="cgma-count" class="d-num" x="572" y="316" text-anchor="middle">outputs 0 / 64</text>
+
+          <!-- roofline bars, to scale -->
+          <g id="cgma-bars">
+            <text class="d-lbl-sm" x="150" y="330">the ceiling, to scale — what 86.4 GB/s can feed at CGMA 1.0</text>
+            <line x1="150" y1="336" x2="150" y2="380" stroke="var(--line-2)" stroke-width="1"/>
+            <rect id="cgma-bar1" x="150" y="340" width="32" height="14" rx="3" fill="var(--coral-soft)" stroke="var(--coral)" stroke-width="1"/>
+            <text class="d-num" x="192" y="351">21.6 GFLOP/s — everything the pipe can deliver at CGMA 1.0</text>
+            <rect id="cgma-bar2" x="150" y="364" width="540" height="14" rx="3" fill="var(--teal-soft)" stroke="var(--teal)" stroke-width="1"/>
+            <text class="d-num" x="150" y="392">367 GFLOP/s — the book’s G80 peak</text>
+          </g>
+          <text class="d-lbl-sm" x="704" y="410" text-anchor="end">bars = bandwidth roofline · not a measured runtime</text>
+
+          <!-- traveling read dots (script-driven) -->
+          <circle id="cgma-dotA" cx="120" cy="140" r="5" fill="var(--coral)" stroke="var(--ink-2)" stroke-width="1" opacity="0"/>
+          <circle id="cgma-dotB" cx="120" cy="275" r="5" fill="var(--coral)" stroke="var(--ink-2)" stroke-width="1" opacity="0"/>
         </svg>
-        <figcaption>Fig. 2 — The compute-to-global-memory-access ratio (CGMA). Naive square
-        matmul requests <strong>2N³ floats</strong> to produce N² outputs: two accesses for one
-        multiply and one add in each inner-loop iteration, so CGMA = 1.0.</figcaption>
+        <p id="cgma-status" role="status" aria-live="polite" aria-atomic="true">Output C[1][2] needs row 1 of A and column 2 of B — 2N = 16 floats from global memory.</p>
+        <div id="cgmaBar" style="margin-top:12px"></div>
+        <figcaption>Fig. 2 — The compute-to-global-memory-access ratio (PMPP §5.1). Each
+        inner-loop iteration performs two global reads for one multiply and one add, so
+        CGMA = 2 FLOPs / 2 accesses = 1.0. The counters are exact for the naive kernel — 2N
+        reads per output, 2N³ across the grid — while the streaming dots, the fill order, and
+        the bar emphasis are schematic. The bars are a bandwidth roofline drawn at true
+        relative scale (21.6 of 367 GFLOP/s), not a measured runtime or latency
+        calculation.</figcaption>
       </figure>
       <aside class="margin-note">
         <p><strong>Reuse changes the limit.</strong> Tiled matmul stages a TILE_WIDTH×TILE_WIDTH
@@ -189,61 +294,112 @@ This is a bandwidth roofline, not a measured runtime or a latency calculation.</
   <div class="wrap">
     <span class="kicker">The Scope Table</span>
     <h2>Know this cold</h2>
-    <div class="ledger">
-      <div class="ledger-row">
-        <span class="ltag ltag-blue">Declaration</span>
-        <p class="ledger-text"><code>float s;</code> — automatic <em>scalar</em></p>
-      </div>
-      <div class="ledger-row">
-        <span class="ltag ltag-teal">Storage</span>
-        <p class="ledger-text">Normally a <strong>register</strong>, private to this thread for the
-        kernel invocation. Register storage is fast but limited; pressure can force spills into the
-        thread’s local allocation.</p>
-      </div>
-      <div class="ledger-row">
-        <span class="ltag ltag-blue">Declaration</span>
-        <p class="ledger-text"><code>float arr[16];</code> — automatic <em>array</em></p>
-      </div>
-      <div class="ledger-row">
-        <span class="ltag ltag-coral">Storage</span>
-        <p class="ledger-text">Normally <strong>local memory</strong>, a per-thread address space
-        backed by global storage and subject to its long delays. PMPP’s exception matters: a compiler
-        may register-allocate the array when every access uses a compile-time constant index.</p>
-      </div>
-      <div class="ledger-row">
-        <span class="ltag ltag-blue">Declaration</span>
-        <p class="ledger-text"><code>__shared__ float tile[16][16];</code> — <em>static</em> shared</p>
-      </div>
-      <div class="ledger-row">
-        <span class="ltag ltag-gold">Storage</span>
-        <p class="ledger-text">On-chip shared memory, one allocation per resident block, visible only
-        within that block for the kernel’s duration. Size it at runtime instead with
-        <code>extern __shared__ float tile[];</code> and pass bytes as the <strong>third launch
-        argument</strong>: <code>kernel&lt;&lt;&lt;grid, block, bytes&gt;&gt;&gt;</code>.</p>
-      </div>
-      <div class="ledger-row">
-        <span class="ltag ltag-coral">Declaration</span>
-        <p class="ledger-text"><code>__device__ float g[N];</code></p>
-      </div>
-      <div class="ledger-row">
-        <span class="ltag ltag-coral">Storage</span>
-        <p class="ledger-text"><strong>Global memory</strong> — visible across grids and retained
-        for the application’s lifetime. It is the large, slow route for passing data between kernels;
-        without a grid-wide synchronization discipline, visibility alone does not make cross-block
-        communication ordered or consistent.</p>
-      </div>
-      <div class="ledger-row">
-        <span class="ltag ltag-blue">Declaration</span>
-        <p class="ledger-text"><code>__constant__ float c[N];</code></p>
-      </div>
-      <div class="ledger-row">
-        <span class="ltag ltag-gold">Storage</span>
-        <p class="ledger-text"><strong>Constant memory, backed by the constant cache</strong> —
-        declared outside functions, host-initialized, device read-only, and retained across kernels.
-        PMPP gives a 65,536-byte book-era capacity and highlights the fast same-address broadcast
-        case. The cache and the backing memory are not interchangeable names.</p>
+    <p>Every declaration signs a contract. Read down the first column to choose the contract;
+    read across the row to see what it buys — where the value lives, who may see it, and how
+    long it survives. This is PMPP’s Table 5.1 with the book’s own fine print left in.</p>
+    <style>
+      /* Scope table only — scoped so no other section or shared CSS is touched. */
+      .st-card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: var(--radius-lg);
+        overflow: hidden;
+        box-shadow: 0 1px 0 rgba(var(--shadow), .05), 0 12px 32px -24px rgba(var(--shadow), .25);
+      }
+      .st-scroll { overflow-x: auto; }
+      #scope-table { width: 100%; border-collapse: collapse; }
+      #scope-table caption {
+        caption-side: top; text-align: left; padding: 16px 20px 0;
+        font-style: italic; font-size: 13px; color: var(--ink-3);
+      }
+      #scope-table th {
+        font-family: var(--font-mono); font-size: 11px; font-weight: 500;
+        text-transform: uppercase; letter-spacing: .1em; color: var(--ink-3);
+        text-align: left; padding: 14px 20px 10px; border-bottom: 1px solid var(--line-2);
+      }
+      #scope-table td {
+        font-size: 15px; line-height: 1.55; padding: 14px 20px;
+        border-bottom: 1px dashed var(--line); vertical-align: top;
+      }
+      #scope-table tr:last-child td { border-bottom: none; }
+      #scope-table td:first-child { white-space: nowrap; }
+      .st-chip {
+        display: inline-block; font-family: var(--font-mono); font-size: 11.5px;
+        line-height: 1.5; padding: 1px 9px; border-radius: 999px;
+        color: var(--ink); white-space: nowrap;
+      }
+      .st-teal { background: var(--teal-soft); }
+      .st-gold { background: var(--gold-soft); }
+      .st-coral { background: var(--coral-soft); }
+      .st-sub { display: block; font-size: 12.5px; color: var(--ink-3); margin-top: 2px; }
+    </style>
+    <div class="st-card">
+      <div class="st-scroll">
+        <table id="scope-table">
+          <caption>Table 1 — CUDA variable type qualifiers: what each declaration buys (PMPP Table 5.1).</caption>
+          <thead>
+            <tr>
+              <th scope="col">Declaration</th>
+              <th scope="col">Where it lives</th>
+              <th scope="col">Scope</th>
+              <th scope="col">Lifetime</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>float s;</code><span class="st-sub">automatic <em>scalar</em></span></td>
+              <td><span class="st-chip st-teal">register</span> — on-chip, normally. Fast but
+              limited: register pressure can force spills into the thread’s local
+              allocation.</td>
+              <td>one thread</td>
+              <td>this kernel invocation</td>
+            </tr>
+            <tr>
+              <td><code>float arr[16];</code><span class="st-sub">automatic <em>array</em></span></td>
+              <td><span class="st-chip st-coral">local memory</span> — private to the thread, but
+              backed by off-chip DRAM with global storage’s long delays and congestion. PMPP’s
+              exception: the compiler <em>may</em> keep the array in registers when every access
+              uses a compile-time constant index.</td>
+              <td>one thread</td>
+              <td>this kernel invocation</td>
+            </tr>
+            <tr>
+              <td><code>__shared__ float tile[16][16];</code><span class="st-sub"><em>static</em> shared</span></td>
+              <td><span class="st-chip st-gold">shared</span> — on-chip; one allocation per
+              resident block, visible only inside that block. Runtime sizing instead:
+              <code>extern __shared__ float tile[];</code> with the byte count as the
+              <strong>third launch argument</strong>,
+              <code>kernel&lt;&lt;&lt;grid, block, bytes&gt;&gt;&gt;</code>.</td>
+              <td>one block</td>
+              <td>this kernel invocation</td>
+            </tr>
+            <tr>
+              <td><code>__device__ float g[N];</code></td>
+              <td><span class="st-chip st-coral">global (DRAM)</span> — the large, slow route,
+              and the only way to pass data between kernels. Visibility is not synchronization:
+              there is no mid-kernel grid-wide ordering; the safe boundary is the end of one
+              kernel and the start of the next.</td>
+              <td>all grids</td>
+              <td>the application</td>
+            </tr>
+            <tr>
+              <td><code>__constant__ float c[N];</code></td>
+              <td><span class="st-chip st-gold">constant + cache</span> — off-chip DRAM served
+              through the on-chip constant cache; declared outside functions, host-initialized,
+              read-only for kernels. Book-era capacity: <strong>65,536 bytes</strong> total. A
+              warp reading the same address gets one broadcast word — the cache and the backing
+              memory are not interchangeable names.</td>
+              <td>all grids · read-only</td>
+              <td>the application</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </div>
+    <p style="margin-top:18px">Two rows share a scope and differ everywhere else:
+    <code>__device__</code> and <code>__constant__</code> are both grid-wide with application
+    lifetime — one is the slow read/write road, the other a read-only lane with a cache. Scope
+    says <em>who</em>; the storage class says <em>how far</em>.</p>
   </div>
 </section>
 
@@ -308,7 +464,7 @@ acc[k] = v;          <span class="tk-cm">// k is not a compile-time constant</sp
 <span class="tk-cm">// — or, if the block truly shares it —</span>
 <span class="tk-kw">__shared__</span> <span class="tk-kw">float</span> acc[<span class="tk-num">16</span>];   <span class="tk-cm">// on-chip</span></code></pre>
         <p>Check the compiler's register/spill stats when a "register" variable seems slow. The
-        ladder never announces which rung you're on — the table at the top of this act does.</p>
+        ladder never announces which rung you're on — the scope table above does.</p>
       </div>
     </div>
   </div>
@@ -387,54 +543,389 @@ document.querySelectorAll('.check').forEach(function(card,i){
 });
 
 /* ---------- Poke: THE LADDER ----------
-   Everything is drawn ABSOLUTELY from timeline position. */
+   Five routes (register, shared, constant hit, constant miss, global).
+   Everything is drawn ABSOLUTELY from (phase, t): dot position, shelf and
+   route emphasis, scope-rail highlight, cache-chip state, warp-lane state,
+   and the route-contract readout are all pure functions of the timeline
+   position, so seeking backwards is an exact state restore. */
 (function(){
   var svg = document.getElementById('ladderSvg');
   if (!svg) { return; }
+  function $(id){ return document.getElementById(id); }
 
-  var ROUTES = [
-    { p:[470,82, 525,82, 530,176, 570,190], dur:0.8,
-      note:'register: one thread’s private, on-chip value' },
-    { p:[470,170, 525,170, 530,198, 570,198], dur:1.0,
-      note:'shared: one allocation visible to every thread in this block' },
-    { p:[470,258, 530,258, 530,216, 570,206], dur:1.5,
-      note:'constant: device read-only; fastest when the cached access pattern suits it' },
-    { p:[470,346, 540,346, 540,230, 570,214], dur:2.4,
-      note:'global: large application-lifetime storage; hundreds of cycles away' }
+  var PHASES = [
+    { dur:0.8, shelf:0, scope:0,
+      label:'REGISTER — one thread\u2019s private, on-chip value',
+      head:'REGISTERS — THREAD-PRIVATE',
+      l1:'Scope: one thread — each thread owns a private copy; no other thread can even name it.',
+      l2:'On-chip, at the fingertips: very low latency \u00b7 lifetime: this kernel invocation.' },
+    { dur:1.0, shelf:1, scope:1,
+      label:'SHARED — one block\u2019s on-chip allocation',
+      head:'SHARED — BLOCK-PRIVATE',
+      l1:'Scope: one block — every thread in this block shares one allocation; other blocks get their own.',
+      l2:'On-chip, fast and highly parallel: 16 kB per SM on the book\u2019s G80 \u00b7 lifetime: this kernel.' },
+    { dur:0.9, shelf:2, scope:2, kind:'hit',
+      label:'CONSTANT \u00b7 same address — hit + broadcast',
+      head:'CONSTANT — HIT \u00b7 ONE ADDRESS ACROSS THE WARP',
+      l1:'Scope: all grids, read-only — every thread of every kernel sees the same bytes.',
+      l2:'Hit: served from the on-chip constant cache — one broadcast word feeds all 32 lanes.' },
+    { dur:2.2, shelf:2, scope:2, kind:'miss',
+      label:'CONSTANT \u00b7 different addresses — down to DRAM',
+      head:'CONSTANT — MISS \u00b7 DIFFERENT ADDRESSES',
+      l1:'Same scope — but the lanes want different words: no single word to broadcast.',
+      l2:'Miss: each word travels from off-chip DRAM — the cache stops helping, like global storage.' },
+    { dur:2.4, shelf:3, scope:2,
+      label:'GLOBAL — the long road, hundreds of cycles',
+      head:'GLOBAL — GRID-WIDE, READ/WRITE',
+      l1:'Scope: all grids — every thread of every kernel can read and write these addresses.',
+      l2:'Off-chip DRAM, gigabytes: hundreds of cycles, finite shared bandwidth \u00b7 lifetime: the app.' }
   ];
-  function lerp(a,b,t){ return a + (b-a)*t; }
-  function bezier(p,t){
-    var u=1-t;
-    return [u*u*u*p[0]+3*u*u*t*p[2]+3*u*t*t*p[4]+t*t*t*p[6],
-            u*u*u*p[1]+3*u*u*t*p[3]+3*u*t*t*p[5]+t*t*t*p[7]];
+  var SHELF_PHASE = [0, 1, 2, 4];   // shelf index -> phase it jumps to
+
+  /* route geometries: cubic control points, mirrored 1:1 in the path d strings */
+  var P_REG = [520, 90, 550, 90, 556, 160, 584, 183];
+  var P_SHR = [520, 178, 548, 178, 556, 186, 584, 189];
+  var P_C2A = [520, 314, 540, 314, 548, 296, 548, 260];  /* shelf -> chip */
+  var P_C2B = [548, 228, 548, 212, 566, 198, 584, 196];   /* chip -> ALU */
+  var P_GLB = [520, 400, 560, 400, 566, 290, 584, 202];
+
+  function bezier(p, t){
+    var u = 1 - t;
+    return [u*u*u*p[0] + 3*u*u*t*p[2] + 3*u*t*t*p[4] + t*t*t*p[6],
+            u*u*u*p[1] + 3*u*u*t*p[3] + 3*u*t*t*p[5] + t*t*t*p[7]];
   }
 
-  var pulse = document.getElementById('pulse');
-  var note  = document.getElementById('ladderNoteTxt');
-  var shelves = [0,1,2,3].map(function(i){ return document.getElementById('shelf'+i); });
-  var routes = [0,1,2,3].map(function(i){ return document.getElementById('route'+i); });
+  var pulse   = $('lad-pulse');
+  var chip    = $('lad-chip');
+  var chipLbl = $('lad-chipLbl');
+  var headEl  = $('lad-head');
+  var l1El    = $('lad-l1');
+  var l2El    = $('lad-l2');
+  var statusEl= $('lad-status');
+  var shelves = [0,1,2,3].map(function(i){ return $('lad-shelf'+i); });
+  var routes  = [$('lad-route0'), $('lad-route1'), $('lad-route2a'), $('lad-route2b'), $('lad-route3')];
+  var brackets = [
+    { line:$('lad-b0line'), lbl:$('lad-b0lbl') },
+    { line:$('lad-b1line'), lbl:$('lad-b1lbl') },
+    { line:$('lad-b2line'), lbl:$('lad-b2lbl') }
+  ];
+  var lanes = [];
+  var lanesG = $('lad-lanes');
+  if (lanesG) {
+    Array.prototype.forEach.call(lanesG.querySelectorAll('rect'), function(r){ lanes.push(r); });
+  }
 
-  /* draw(progress, activeRoute): absolute and safe to seek in either direction. */
-  function draw(t,active){
-    var xy=bezier(ROUTES[active].p,t);
-    pulse.setAttribute('cx',xy[0]); pulse.setAttribute('cy',xy[1]);
-    shelves.forEach(function(s,i){
-      s.setAttribute('stroke-width',i===active?3.5:1.5);
-      routes[i].setAttribute('opacity',i===active?1:0.12);
+  var ROUTE_OP = [
+    [1, .12, .12, .12, .12],
+    [.12, 1, .12, .12, .12],
+    [.12, .12, .15, 1, .12],   /* hit: no DRAM traffic on the shelf->chip leg */
+    [.12, .12, 1, 1, .12],
+    [.12, .12, .12, .12, 1]
+  ];
+
+  /* draw(t, phase): the single source of truth — idempotent, scrub-safe */
+  function draw(t, i){
+    var ph = PHASES[i];
+    var xy;
+    if (i === 0)      { xy = bezier(P_REG, t); }
+    else if (i === 1) { xy = bezier(P_SHR, t); }
+    else if (i === 2) { xy = bezier(P_C2B, t); }
+    else if (i === 3) {
+      if (t < 0.62)      { xy = bezier(P_C2A, t / 0.62); }       /* DRAM climb */
+      else if (t < 0.72) { xy = [548, 244]; }                     /* cache check */
+      else               { xy = bezier(P_C2B, (t - 0.72) / 0.28); }
+    }
+    else               { xy = bezier(P_GLB, t); }
+    pulse.setAttribute('cx', xy[0]);
+    pulse.setAttribute('cy', xy[1]);
+
+    shelves.forEach(function(s, k){
+      s.setAttribute('stroke-width', k === ph.shelf ? 3.5 : 1.5);
     });
-    note.textContent=ROUTES[active].note;
+    routes.forEach(function(r, k){
+      r.setAttribute('opacity', ROUTE_OP[i][k]);
+    });
+
+    brackets.forEach(function(b, k){
+      if (!b.line || !b.lbl) { return; }
+      var on = k === ph.scope;
+      b.line.setAttribute('stroke', on ? 'var(--blue)' : 'var(--line-2)');
+      b.line.setAttribute('stroke-width', on ? 2.5 : 1.5);
+      b.lbl.setAttribute('fill', on ? 'var(--ink)' : 'var(--ink-3)');
+      b.lbl.setAttribute('font-weight', on ? '600' : '400');
+    });
+
+    var hit = i === 2, miss = i === 3;
+    chip.setAttribute('stroke', hit ? 'var(--teal)' : miss ? 'var(--coral)' : 'var(--gold)');
+    chip.setAttribute('stroke-width', (hit || miss) ? 2.5 : 1.5);
+    chipLbl.textContent = hit ? 'hit' : 'miss';
+    chipLbl.setAttribute('fill', hit ? 'var(--teal)' : 'var(--coral)');
+    chipLbl.setAttribute('opacity',
+      hit ? (t > 0.15 ? 1 : 0) : miss ? ((t > 0.55 && t < 0.92) ? 1 : 0) : 0);
+
+    lanes.forEach(function(l){
+      if (i === 2) {
+        var lit = t >= 0.7;   /* one broadcast word reaches every lane at once */
+        l.setAttribute('fill', lit ? 'var(--teal-soft)' : 'var(--paper-3)');
+        l.setAttribute('stroke', lit ? 'var(--teal)' : 'var(--line-2)');
+        l.setAttribute('stroke-dasharray', 'none');
+        l.setAttribute('opacity', '1');
+      } else if (i === 3) {
+        l.setAttribute('fill', 'var(--coral-soft)');   /* waiting, no broadcast */
+        l.setAttribute('stroke', 'var(--coral)');
+        l.setAttribute('stroke-dasharray', '2 2');
+        l.setAttribute('opacity', '1');
+      } else {
+        l.setAttribute('fill', 'var(--paper-3)');
+        l.setAttribute('stroke', 'var(--line-2)');
+        l.setAttribute('stroke-dasharray', 'none');
+        l.setAttribute('opacity', '.55');
+      }
+    });
+
+    headEl.textContent = ph.head;
+    l1El.textContent = ph.l1;
+    l2El.textContent = ph.l2;
+    if (statusEl) { statusEl.textContent = ph.head + ' — ' + ph.l1 + ' ' + ph.l2; }
   }
 
   var bar = document.getElementById('ladderBar');
+  var ctrl = null;
+  var bounds = [0];
+  PHASES.forEach(function(p){ bounds.push(bounds[bounds.length - 1] + p.dur); });
+  var total = bounds[bounds.length - 1];
+
   if (window.GPUScrubber && bar) {
-    GPUScrubber.create(bar, ROUTES.map(function(route,i){
-      return { label:['REGISTER','SHARED','CONSTANT','GLOBAL'][i]+' → ALU',
-        dur:route.dur, at:function(t01){ draw(t01,i); } };
-    }), { loop:true, label:'Compare four independent memory-access routes' });
+    ctrl = GPUScrubber.create(bar, PHASES.map(function(p, i){
+      return { label: p.label, dur: p.dur, at: function(t01){ draw(t01, i); } };
+    }), { loop: true, label: 'Compare five memory-access routes' });
   }
 
-  if (window.GPUFlow) { GPUFlow.pulse(svg,{speed:1}); }
-  draw(0,0);
+  function jump(i){
+    if (ctrl) { ctrl.seek(bounds[i] / total); }
+    else { draw(0, i); }
+  }
+  shelves.forEach(function(s, idx){
+    if (!s) { return; }
+    function go(e){
+      if (e) { e.preventDefault(); }
+      jump(SHELF_PHASE[idx]);
+    }
+    s.addEventListener('click', function(){ jump(SHELF_PHASE[idx]); });
+    s.addEventListener('keydown', function(e){
+      if (e.key === 'Enter' || e.key === ' ') { go(e); }
+    });
+  });
+
+  if (window.GPUFlow) { GPUFlow.pulse(svg, { speed: 1 }); }
+  draw(0, 0);
+})();
+
+/* ---------- Fig. 2 (#fig-cgma): the read flood behind one output ----------
+   Five phases: setup -> inner loop (exact k counter, schematic dots) ->
+   one dot product -> whole-grid refetch (exact m counter) -> roofline.
+   apply(phase, t) writes every driven attribute on every call, so
+   scrubbing backwards is an exact state restore. The N selector rebuilds
+   the grid and the scrubber; counters are exact, motion is schematic. */
+(function(){
+  var svg = document.getElementById('cgmaSvg');
+  if (!svg) { return; }
+  var NS = 'http://www.w3.org/2000/svg';
+  function $(id){ return document.getElementById(id); }
+  function fmt(x){ return x.toLocaleString('en-US'); }
+
+  var gridG   = $('cgma-grid');
+  var ring    = $('cgma-ring');
+  var gLbl    = $('cgma-glbl');
+  var countEl = $('cgma-count');
+  var kA      = $('cgma-kA');
+  var kB      = $('cgma-kB');
+  var tally   = $('cgma-tally');
+  var mac     = $('cgma-mac');
+  var callout = $('cgma-callout');
+  var dotA    = $('cgma-dotA');
+  var dotB    = $('cgma-dotB');
+  var barsG   = $('cgma-bars');
+  var bar1    = $('cgma-bar1');
+  var bar2    = $('cgma-bar2');
+  var floodG  = $('cgma-flood');
+  var readout = $('cgma-readout');
+  var status  = $('cgma-status');
+  var ui      = $('cgma-ui');
+  var bar     = $('cgmaBar');
+  if (!gridG || !ring || !ui) { return; }
+
+  var N = 8, ROW = 1, COL = 2;
+  var cells = [], hiIdx = 0;
+  var gridX0 = 0, gridY0 = 0, cell = 24, pitch = 27, gridH = 0;
+  var ctrl = null;
+
+  function placeDot(d, x0, y0, x1, y1, frac, a, b){
+    var u = (frac - a) / (b - a);
+    if (!isFinite(u) || u < 0 || u > 1) { d.setAttribute('opacity', '0'); return; }
+    var e = u < .5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+    d.setAttribute('cx', x0 + (x1 - x0) * e);
+    d.setAttribute('cy', y0 + (y1 - y0) * e);
+    d.setAttribute('opacity', '1');
+  }
+
+  function phaseDur(n){
+    return [1.3, 0.9 + 0.16 * n, 1.3, 2.6, 1.6];
+  }
+
+  /* apply(i, t): absolute render for phase i at local progress t */
+  function apply(i, t){
+    var k = 0, m = 0;
+    if (i === 1) { k = Math.min(N, Math.floor(t * N + 1e-9)); }
+    if (i === 3) { m = Math.min(N * N, Math.floor(t * N * N + 1e-9)); }
+
+    var kvis = i === 0 ? 0 : i === 1 ? Math.min(N - 1, k) : N - 1;
+    kA.textContent = 'A[' + ROW + '][' + kvis + ']';
+    kB.textContent = 'B[' + kvis + '][' + COL + ']';
+
+    if (i === 0) {
+      tally.textContent = 'k = 0 / ' + N;
+    } else if (i === 1) {
+      tally.textContent = 'k = ' + k + ' / ' + N + ' \u00b7 reads ' + 2 * k + ' \u00b7 FLOPs ' + 2 * k;
+    } else {
+      tally.textContent = 'k = ' + N + ' / ' + N + ' \u00b7 reads ' + 2 * N + ' \u00b7 FLOPs ' + 2 * N;
+    }
+
+    if (i === 1) {
+      var kf = t * N, frac = kf - Math.floor(kf);
+      placeDot(dotA, 120, 140, 206, 82, frac, 0, 0.5);
+      placeDot(dotB, 120, 275, 206, 130, frac, 0.12, 0.62);
+      var flash = frac >= 0.68 && frac < 0.88;
+      mac.setAttribute('stroke', flash ? 'var(--pink)' : 'var(--teal)');
+      mac.setAttribute('stroke-width', flash ? 3 : 1.5);
+    } else {
+      dotA.setAttribute('opacity', '0');
+      dotB.setAttribute('opacity', '0');
+      mac.setAttribute('stroke', 'var(--teal)');
+      mac.setAttribute('stroke-width', '1.5');
+    }
+
+    ring.setAttribute('opacity', i === 0 ? (t > 0.25 ? 1 : 0) : (i < 4 ? 1 : 0));
+
+    cells.forEach(function(c, idx){
+      var done = (i >= 2 && idx === hiIdx) || (i === 3 && idx < m) || i > 3;
+      c.setAttribute('fill', done ? 'var(--teal-soft)' : 'var(--paper-3)');
+      c.setAttribute('stroke', done ? 'var(--teal)' : 'var(--line)');
+    });
+
+    if (i === 0) {
+      countEl.textContent = 'outputs 0 / ' + (N * N);
+    } else if (i === 1) {
+      countEl.textContent = 'outputs 0 / ' + (N * N) + ' \u00b7 reads so far ' + 2 * k;
+    } else if (i === 2) {
+      countEl.textContent = 'outputs 1 / ' + (N * N) + ' \u00b7 reads ' + 2 * N;
+    } else if (i === 3) {
+      countEl.textContent = 'outputs ' + m + ' / ' + (N * N) + ' \u00b7 global reads ' + fmt(2 * N * m);
+    } else {
+      countEl.textContent = 'outputs ' + (N * N) + ' / ' + (N * N) +
+        ' \u00b7 2N\u00b3 = ' + fmt(2 * N * N * N) + ' global reads total';
+    }
+
+    callout.setAttribute('opacity', (i === 2 && t > 0.35) ? 1 : 0);
+    floodG.setAttribute('opacity', i === 0 ? 0.35 : i === 4 ? 1 : 0.75);
+    barsG.setAttribute('opacity', i === 4 ? 1 : 0.55);
+    bar1.setAttribute('stroke-width', i === 4 ? 2.5 : 1);
+    bar2.setAttribute('stroke-width', i === 4 ? 2.5 : 1);
+
+    if (status) {
+      if (i === 0) {
+        status.textContent = 'Output C[' + ROW + '][' + COL + '] needs row ' + ROW +
+          ' of A and column ' + COL + ' of B \u2014 2N = ' + 2 * N + ' floats from global memory.';
+      } else if (i === 1) {
+        status.textContent = 'Inner loop: two global reads per multiply\u2013add \u00b7 k = ' + k +
+          ' of ' + N + ' \u00b7 reads ' + 2 * k + ' \u00b7 FLOPs ' + 2 * k + '.';
+      } else if (i === 2) {
+        status.textContent = 'One dot product: 2N = ' + 2 * N + ' reads bought 2N = ' + 2 * N +
+          ' FLOPs \u2014 CGMA = 1.0.';
+      } else if (i === 3) {
+        status.textContent = 'The grid refetches: ' + m + ' of ' + (N * N) + ' outputs \u00b7 ' +
+          fmt(2 * N * m) + ' global reads so far \u2014 the same rows and columns cross the bus again and again.';
+      } else {
+        status.textContent = 'Ceiling: 86.4 GB/s \u00f7 4 B = 21.6 G floats/s \u2192 at CGMA 1.0 the kernel is capped at 21.6 GFLOP/s of the 367 GFLOP/s peak.';
+      }
+    }
+  }
+
+  function build(){
+    /* grid geometry: fixed region, cell size from N */
+    cell = Math.min(26, Math.floor(196 / N));
+    pitch = cell + (N >= 16 ? 1 : 3);
+    gridH = (N - 1) * pitch + cell;
+    gridX0 = 572 - gridH / 2;
+    gridY0 = 64 + Math.max(0, Math.round((214 - gridH) / 2));
+
+    gridG.textContent = '';
+    cells = [];
+    hiIdx = ROW * N + COL;
+    for (var r = 0; r < N; r++) {
+      for (var c = 0; c < N; c++) {
+        var idx = r * N + c;
+        var rect = document.createElementNS(NS, 'rect');
+        rect.setAttribute('x', gridX0 + c * pitch);
+        rect.setAttribute('y', gridY0 + r * pitch);
+        rect.setAttribute('width', cell);
+        rect.setAttribute('height', cell);
+        rect.setAttribute('rx', N >= 16 ? 2 : 4);
+        rect.setAttribute('fill', 'var(--paper-3)');
+        rect.setAttribute('stroke', 'var(--line)');
+        rect.setAttribute('stroke-width', '1');
+        gridG.appendChild(rect);
+        cells.push(rect);
+      }
+    }
+    ring.setAttribute('x', gridX0 + COL * pitch - 1.5);
+    ring.setAttribute('y', gridY0 + ROW * pitch - 1.5);
+    ring.setAttribute('width', cell + 3);
+    ring.setAttribute('height', cell + 3);
+
+    gLbl.setAttribute('y', gridY0 + gridH + 22);
+    gLbl.textContent = 'C = A \u00d7 B \u00b7 ' + N + '\u00d7' + N + ' outputs';
+    countEl.setAttribute('y', gridY0 + gridH + 40);
+
+    if (readout) {
+      readout.textContent = 'N = ' + N + ' \u00b7 per output: 2N = ' + 2 * N + ' reads \u00b7 grid: N\u00b2 = ' +
+        fmt(N * N) + ' outputs \u00b7 total: 2N\u00b3 = ' + fmt(2 * N * N * N) + ' global reads';
+    }
+
+    var labels = [
+      'One output \u2014 C[' + ROW + '][' + COL + '] wants a row of A and a column of B',
+      'Inner loop \u2014 two global reads per multiply\u2013add',
+      '2N reads later: one dot product \u00b7 CGMA = 1.0',
+      'The whole grid refetches \u2014 2N\u00b3 reads',
+      'The ceiling \u2014 bandwidth vs peak, to scale'
+    ];
+    var durs = phaseDur(N);
+
+    if (ctrl) { ctrl.destroy(); ctrl = null; }
+    if (window.GPUScrubber && bar) {
+      ctrl = GPUScrubber.create(bar, labels.map(function(label, i){
+        return { label: label, dur: durs[i], at: function(t01){ apply(i, t01); } };
+      }), { loop: true, label: 'Naive matmul read-flood playback' });
+    }
+    apply(0, 0);
+  }
+
+  Array.prototype.forEach.call(ui.querySelectorAll('.cgma-nbtn'), function(b){
+    b.addEventListener('click', function(){
+      N = Number(b.getAttribute('data-n'));
+      Array.prototype.forEach.call(ui.querySelectorAll('.cgma-nbtn'), function(o){
+        var on = o === b;
+        o.setAttribute('aria-pressed', on ? 'true' : 'false');
+        o.style.background = on ? 'var(--ink)' : 'transparent';
+        o.style.color = on ? 'var(--paper)' : 'var(--ink)';
+        o.style.borderColor = on ? 'var(--ink)' : 'var(--line-2)';
+      });
+      build();
+    });
+  });
+
+  if (window.GPUFlow) { GPUFlow.pulse(svg, { speed: 1 }); }
+  build();
 })();
 </script>
 </body>
