@@ -13,6 +13,40 @@
 <body>
 <main>
 
+<style>
+  /* Act 04 only: readable transports and phase narration, layered on top of
+     the existing scrubber rather than changing the shared engine. */
+  .act04-transport { flex-wrap: wrap; border-radius: var(--radius-lg); }
+  .act04-transport .scrub-btn {
+    width: auto; min-width: 34px; padding: 0 11px; border-radius: 999px;
+    display: inline-flex; align-items: center; justify-content: center;
+    gap: 6px; white-space: nowrap;
+  }
+  .act04-transport .scrub-btn[aria-label="Play"]::after { content: "Play"; }
+  .act04-transport .scrub-btn[aria-label="Pause"]::after { content: "Pause"; }
+  .act04-transport .scrub-btn[aria-label="Previous phase"]::after { content: "Previous"; }
+  .act04-transport .scrub-btn[aria-label="Next phase"]::after { content: "Next"; }
+  .act04-transport .scrub-speed::before { content: "Speed "; }
+  .act04-transport .scrub-track { min-width: 110px; }
+  .act04-transport .scrub-step[aria-live="off"] { flex: 1 1 180px; }
+  .act04-narration {
+    display: block; box-sizing: border-box; margin: 12px 0 0; padding: 14px 16px;
+    border: 1px solid var(--pink); border-radius: var(--radius-lg);
+    background: var(--pink-soft); color: var(--ink);
+    font-family: var(--font-body); font-size: 15px; line-height: 1.6;
+    white-space: normal;
+  }
+  .act04-narration::before {
+    content: attr(data-kicker); display: block; margin-bottom: 5px;
+    color: var(--pink); font-family: var(--font-mono); font-size: 10px;
+    font-weight: 700; letter-spacing: .12em; text-transform: uppercase;
+  }
+  @media (max-width: 620px) {
+    .act04-transport .scrub-track { flex: 1 0 100%; order: 4; margin: 4px 0; }
+    .act04-transport .scrub-step[aria-live="off"] { flex-basis: 100%; order: 5; white-space: normal; }
+  }
+</style>
+
 <!-- ============ HOOK ============ -->
 <section>
   <div class="wrap">
@@ -77,6 +111,7 @@
         #ladderSvg .lad-shelf:focus-visible { outline: none; stroke: var(--pink); stroke-width: 3; }
       </style>
       <svg id="ladderSvg" class="diag" viewBox="0 0 720 502" width="100%" role="img"
+           aria-describedby="lad-status"
            aria-label="Ladder of four storage choices — registers, shared, constant, and global — each with its own route to the ALU. A dashed SM wall separates on-chip storage from off-chip DRAM. Five scrubbed routes: register, shared, constant hit with warp broadcast, constant miss, and global.">
         <text class="d-lbl-sm" x="360" y="18" text-anchor="middle">four independent storage choices · not a sequence of conversions</text>
 
@@ -158,8 +193,8 @@
         <text id="lad-l1" class="d-lbl" x="122" y="472" style="font-size:11.5px">Each shelf is an independent storage choice; the pink dot compares their routes.</text>
         <text id="lad-l2" class="d-lbl-sm" x="122" y="487">Scope rail on the left · the SM wall separates on-chip storage from DRAM.</text>
       </svg>
-      <p id="lad-status" role="status" aria-live="polite" aria-atomic="true"
-         style="margin:12px 0 0;font-size:12px;line-height:1.5;color:var(--ink-2)">Registers: one thread’s private, on-chip value — very low latency.</p>
+      <p id="lad-status" class="act04-narration" role="status" aria-live="polite" aria-atomic="true"
+         data-kicker="What to watch · 1 / 5">A register is a tiny storage slot on the SM — the chip’s mini-CPU workshop — and this one belongs to just one thread. Follow the short teal path to the ALU, the arithmetic unit that consumes the value; the trip has very low latency because nothing leaves the chip. Next, compare this private slot with storage shared by a whole block.</p>
       <div id="ladderBar" style="margin-top:12px"></div>
       <figcaption>Fig. 1 — Four storage choices, five access routes (PMPP Ch. 5). Registers and
       shared live on the SM; the constant cache is the SM’s doorway for read-only constant
@@ -187,7 +222,6 @@
           #cgma-ui { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin:0 0 10px; }
           #cgma-ui .cgma-nbtn { padding:6px 13px; font-size:13px; font-variant-numeric:tabular-nums; }
           #cgma-readout { margin:0 0 12px; font-family:var(--font-mono); font-size:12px; line-height:1.5; color:var(--ink-2); font-variant-numeric:tabular-nums; }
-          #cgma-status { margin:12px 0 0; font-size:12px; line-height:1.55; color:var(--ink-2); }
         </style>
         <div id="cgma-ui" role="group" aria-label="Choose the matrix width N">
           <span style="font-family:var(--font-mono);font-size:12px;color:var(--ink-2)">matrix width N =</span>
@@ -197,6 +231,7 @@
         </div>
         <p id="cgma-readout">…</p>
         <svg id="cgmaSvg" class="diag" viewBox="0 0 720 415" width="100%" role="img"
+             aria-describedby="cgma-status"
              aria-label="Naive matrix multiplication: two global reads stream from DRAM for each multiply-add of one output's dot product; the outputs grid then refills element by element up to 2N-cubed total reads; two bars compare the 21.6 GFLOP/s bandwidth roofline against the 367 GFLOP/s G80 peak.">
           <!-- DRAM shelf -->
           <rect class="d-shelf" x="16" y="36" width="104" height="308" rx="10"/>
@@ -259,7 +294,8 @@
           <circle id="cgma-dotA" cx="120" cy="140" r="5" fill="var(--coral)" stroke="var(--ink-2)" stroke-width="1" opacity="0"/>
           <circle id="cgma-dotB" cx="120" cy="275" r="5" fill="var(--coral)" stroke="var(--ink-2)" stroke-width="1" opacity="0"/>
         </svg>
-        <p id="cgma-status" role="status" aria-live="polite" aria-atomic="true">Output C[1][2] needs row 1 of A and column 2 of B — 2N = 16 floats from global memory.</p>
+        <p id="cgma-status" class="act04-narration" role="status" aria-live="polite" aria-atomic="true"
+           data-kicker="What to watch · 1 / 5">We are calculating one output square, C[1][2], by combining row 1 of matrix A with column 2 of matrix B. Global memory is the off-chip DRAM shelf on the left, so for N = 8 this one output must request 2N = 16 floating-point numbers. The pink ring identifies the output we are following; next, the inner loop will fetch and combine those values one pair at a time.</p>
         <div id="cgmaBar" style="margin-top:12px"></div>
         <figcaption>Fig. 2 — The compute-to-global-memory-access ratio (PMPP §5.1). Each
         inner-loop iteration performs two global reads for one multiply and one add, so
@@ -544,6 +580,54 @@ document.querySelectorAll('.check').forEach(function(card,i){
   reveal(false);
 });
 
+/* ---------- Act 04 scrubber presentation ----------
+   Keep the engine's absolute timeline, but label the controls in words, expose
+   the current speed on the button, and make Back visit the previous phase.
+   The figure's own status element remains the single polite narration region. */
+function act04Scrubber(container, phases, options){
+  var active=0, back=null;
+  var bounds=[0];
+  phases.forEach(function(p){bounds.push(bounds[bounds.length-1]+p.dur);});
+  var total=bounds[bounds.length-1];
+
+  function sync(){if(back){back.disabled=active===0;}}
+  var ctrl=GPUScrubber.create(container,phases.map(function(p,i){
+    return {label:p.label,dur:p.dur,at:function(t01,idx,g){
+      active=i;
+      if(p.at){p.at(t01,idx,g);}
+      sync();
+    }};
+  }),options);
+  if(!ctrl){return null;}
+
+  var root=ctrl.el;
+  root.classList.add('act04-transport');
+  var buttons=root.querySelectorAll('.scrub-btn');
+  back=buttons[1];
+  var forward=buttons[2];
+  if(back){back.setAttribute('aria-label','Previous phase');}
+  if(forward){forward.setAttribute('aria-label','Next phase');}
+  var step=root.querySelector('.scrub-step');
+  if(step){step.setAttribute('aria-live','off');}
+
+  var speed=root.querySelector('.scrub-speed');
+  function labelSpeed(){
+    if(speed){speed.setAttribute('aria-label','Playback speed: '+speed.textContent+'. Activate to change.');}
+  }
+  if(speed){speed.addEventListener('click',labelSpeed);labelSpeed();}
+
+  if(back){
+    /* Capture before the engine's restart-current-phase handler. */
+    back.addEventListener('click',function(e){
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if(active>0){ctrl.seek(bounds[active-1]/total);}
+    },true);
+  }
+  sync();
+  return ctrl;
+}
+
 /* ---------- Poke: THE LADDER ----------
    Five routes (register, shared, constant hit, constant miss, global).
    Everything is drawn ABSOLUTELY from (phase, t): dot position, shelf and
@@ -560,27 +644,32 @@ document.querySelectorAll('.check').forEach(function(card,i){
       label:'REGISTER — one thread\u2019s private, on-chip value',
       head:'REGISTERS — THREAD-PRIVATE',
       l1:'Scope: one thread — each thread owns a private copy; no other thread can even name it.',
-      l2:'On-chip, at the fingertips: very low latency \u00b7 lifetime: this kernel invocation.' },
+      l2:'On-chip, at the fingertips: very low latency \u00b7 lifetime: this kernel invocation.',
+      narration:'A register is a tiny storage slot on the SM — the chip\u2019s mini-CPU workshop — and this one belongs to just one thread. Follow the short teal path to the ALU, the arithmetic unit that consumes the value; the trip has very low latency because nothing leaves the chip. Next, compare this private slot with storage shared by a whole block.' },
     { dur:1.0, shelf:1, scope:1,
       label:'SHARED — one block\u2019s on-chip allocation',
       head:'SHARED — BLOCK-PRIVATE',
       l1:'Scope: one block — every thread in this block shares one allocation; other blocks get their own.',
-      l2:'On-chip, fast and highly parallel: 16 kB per SM on the book\u2019s G80 \u00b7 lifetime: this kernel.' },
+      l2:'On-chip, fast and highly parallel: 16 kB per SM on the book\u2019s G80 \u00b7 lifetime: this kernel.',
+      narration:'__shared__ marks an on-chip workbench for one block: the threads in that block can read and write the same allocation, while another block gets a separate one. The left rail now emphasizes “one block,” because scope — who may see a value — is the real choice being made. Follow the gold route to the ALU, then compare this direct route with constant memory\u2019s cache.' },
     { dur:0.9, shelf:2, scope:2, kind:'hit',
       label:'CONSTANT \u00b7 same address — hit + broadcast',
       head:'CONSTANT — HIT \u00b7 ONE ADDRESS ACROSS THE WARP',
       l1:'Scope: all grids, read-only — every thread of every kernel sees the same bytes.',
-      l2:'Hit: served from the on-chip constant cache — one broadcast word feeds all 32 lanes.' },
+      l2:'Hit: served from the on-chip constant cache — one broadcast word feeds all 32 lanes.',
+      narration:'Constant memory holds values a kernel may read but not change, and a cache “hit” means the requested word is already in the small on-chip constant cache. Here every lane — one thread\u2019s place in a warp of 32 — asks for the same address, so one broadcast word can feed them all together. Watch the warp squares light up, then step forward to see why different addresses spoil that shortcut.' },
     { dur:2.2, shelf:2, scope:2, kind:'miss',
       label:'CONSTANT \u00b7 different addresses — down to DRAM',
       head:'CONSTANT — MISS \u00b7 DIFFERENT ADDRESSES',
       l1:'Same scope — but the lanes want different words: no single word to broadcast.',
-      l2:'Miss: each word travels from off-chip DRAM — the cache stops helping, like global storage.' },
+      l2:'Miss: each word travels from off-chip DRAM — the cache stops helping, like global storage.',
+      narration:'A cache “miss” means the needed word is not already in the constant cache, so this route must bring it up from off-chip DRAM. The lanes now want different addresses, which also means there is no single word to broadcast to the whole warp. Follow the longer coral-marked journey and notice that constant storage is not magically fast in every case; next comes ordinary global memory.' },
     { dur:2.4, shelf:3, scope:2,
       label:'GLOBAL — the long road, hundreds of cycles',
       head:'GLOBAL — GRID-WIDE, READ/WRITE',
       l1:'Scope: all grids — every thread of every kernel can read and write these addresses.',
-      l2:'Off-chip DRAM, gigabytes: hundreds of cycles, finite shared bandwidth \u00b7 lifetime: the app.' }
+      l2:'Off-chip DRAM, gigabytes: hundreds of cycles, finite shared bandwidth \u00b7 lifetime: the app.',
+      narration:'Global memory is the large DRAM storage beyond the dashed SM wall, visible to every grid and writable by the kernel. Its capacity and application-long lifetime come with a long trip measured in hundreds of cycles, and every warp shares the same finite delivery pipe. Compare this coral route with the short register path, and watch why later acts try to reuse data instead of repeatedly crossing the wall.' }
   ];
   var SHELF_PHASE = [0, 1, 2, 4];   // shelf index -> phase it jumps to
 
@@ -688,7 +777,10 @@ document.querySelectorAll('.check').forEach(function(card,i){
     headEl.textContent = ph.head;
     l1El.textContent = ph.l1;
     l2El.textContent = ph.l2;
-    if (statusEl) { statusEl.textContent = ph.head + ' — ' + ph.l1 + ' ' + ph.l2; }
+    if (statusEl) {
+      if (statusEl.textContent !== ph.narration) { statusEl.textContent = ph.narration; }
+      statusEl.setAttribute('data-kicker', 'What to watch · ' + (i + 1) + ' / ' + PHASES.length);
+    }
   }
 
   var bar = document.getElementById('ladderBar');
@@ -698,7 +790,7 @@ document.querySelectorAll('.check').forEach(function(card,i){
   var total = bounds[bounds.length - 1];
 
   if (window.GPUScrubber && bar) {
-    ctrl = GPUScrubber.create(bar, PHASES.map(function(p, i){
+    ctrl = act04Scrubber(bar, PHASES.map(function(p, i){
       return { label: p.label, dur: p.dur, at: function(t01){ draw(t01, i); } };
     }), { loop: true, label: 'Compare five memory-access routes' });
   }
@@ -775,6 +867,26 @@ document.querySelectorAll('.check').forEach(function(card,i){
     return [1.3, 0.9 + 0.16 * n, 1.3, 2.6, 1.6];
   }
 
+  function narration(i){
+    if (i === 0) {
+      return 'We are calculating one output square, C[' + ROW + '][' + COL + '], by combining row ' + ROW +
+        ' of matrix A with column ' + COL + ' of matrix B. Global memory is the off-chip DRAM shelf on the left, so for N = ' + N +
+        ' this one output must request 2N = ' + (2 * N) + ' floating-point numbers. The pink ring identifies the output we are following; next, the inner loop will fetch and combine those values one pair at a time.';
+    }
+    if (i === 1) {
+      return 'Each inner-loop step fetches one value from A and one from B from global memory, then one multiply–add combines them into the running sum. The k counter counts completed pairs: every pair costs two global reads and buys two FLOPs, floating-point arithmetic operations. The coral dots make those trips visible; watch k rise toward ' + N + ' and notice that the arithmetic keeps asking the distant shelf for more data.';
+    }
+    if (i === 2) {
+      return 'The pink output square now has its completed dot product: ' + (2 * N) +
+        ' global reads bought ' + (2 * N) + ' FLOPs for this single value. CGMA means compute-to-global-memory-access ratio, which is 1.0 here because one multiply and one add accompany each pair of two float reads. One output is finished; next, zoom out to see the traffic multiply across the whole grid.';
+    }
+    if (i === 3) {
+      return 'The grid fills one output after another, and every new square repeats its own row-and-column fetches from global memory. Values used by one output may be needed again by another, but this naive version keeps sending them across the same long route. Watch the read counter climb toward 2N³ = ' + fmt(2 * N * N * N) +
+        ' global reads for all ' + fmt(N * N) + ' outputs.';
+    }
+    return 'The short coral bar is the arithmetic ceiling imposed by the memory pipe: 86.4 GB/s divided by 4 bytes per float can deliver 21.6 billion floats per second. At CGMA 1.0 that supports only 21.6 GFLOP/s — billion floating-point operations per second — against the chip’s 367 GFLOP/s arithmetic peak shown by the long teal bar. That gap is why reusing data matters more than simply asking the arithmetic units to run faster.';
+  }
+
   /* apply(i, t): absolute render for phase i at local progress t */
   function apply(i, t){
     var k = 0, m = 0;
@@ -835,21 +947,9 @@ document.querySelectorAll('.check').forEach(function(card,i){
     bar2.setAttribute('stroke-width', i === 4 ? 2.5 : 1);
 
     if (status) {
-      if (i === 0) {
-        status.textContent = 'Output C[' + ROW + '][' + COL + '] needs row ' + ROW +
-          ' of A and column ' + COL + ' of B \u2014 2N = ' + 2 * N + ' floats from global memory.';
-      } else if (i === 1) {
-        status.textContent = 'Inner loop: two global reads per multiply\u2013add \u00b7 k = ' + k +
-          ' of ' + N + ' \u00b7 reads ' + 2 * k + ' \u00b7 FLOPs ' + 2 * k + '.';
-      } else if (i === 2) {
-        status.textContent = 'One dot product: 2N = ' + 2 * N + ' reads bought 2N = ' + 2 * N +
-          ' FLOPs \u2014 CGMA = 1.0.';
-      } else if (i === 3) {
-        status.textContent = 'The grid refetches: ' + m + ' of ' + (N * N) + ' outputs \u00b7 ' +
-          fmt(2 * N * m) + ' global reads so far \u2014 the same rows and columns cross the bus again and again.';
-      } else {
-        status.textContent = 'Ceiling: 86.4 GB/s \u00f7 4 B = 21.6 G floats/s \u2192 at CGMA 1.0 the kernel is capped at 21.6 GFLOP/s of the 367 GFLOP/s peak.';
-      }
+      var text = narration(i);
+      if (status.textContent !== text) { status.textContent = text; }
+      status.setAttribute('data-kicker', 'What to watch · ' + (i + 1) + ' / 5');
     }
   }
 
@@ -905,7 +1005,7 @@ document.querySelectorAll('.check').forEach(function(card,i){
 
     if (ctrl) { ctrl.destroy(); ctrl = null; }
     if (window.GPUScrubber && bar) {
-      ctrl = GPUScrubber.create(bar, labels.map(function(label, i){
+      ctrl = act04Scrubber(bar, labels.map(function(label, i){
         return { label: label, dur: durs[i], at: function(t01){ apply(i, t01); } };
       }), { loop: true, label: 'Naive matmul read-flood playback' });
     }

@@ -13,6 +13,43 @@
 <body>
 <main>
 
+<style>
+  /* Act 03 only: make the existing scrubber captions teach, and make every
+     transport control understandable without changing the shared engine. */
+  .act03-transport { flex-wrap: wrap; border-radius: var(--radius-lg); }
+  .act03-transport .scrub-btn,
+  #fig-assign-controls .scrub-btn {
+    width: auto; min-width: 34px; padding: 0 11px; border-radius: 999px;
+    display: inline-flex; align-items: center; justify-content: center;
+    gap: 6px; white-space: nowrap;
+  }
+  .act03-transport .scrub-btn[aria-label="Play"]::after { content: "Play"; }
+  .act03-transport .scrub-btn[aria-label="Pause"]::after { content: "Pause"; }
+  .act03-transport .scrub-btn[aria-label="Previous phase"]::after { content: "Previous"; }
+  .act03-transport .scrub-btn[aria-label="Next phase"]::after { content: "Next"; }
+  .act03-transport .scrub-speed::before { content: "Speed "; }
+  .act03-transport .scrub-track { min-width: 110px; }
+  .act03-transport .scrub-step[aria-live="off"] { flex: 1 1 180px; }
+  .act03-narration {
+    display: block; box-sizing: border-box; margin: 12px 0 0; padding: 14px 16px;
+    border: 1px solid var(--pink); border-radius: var(--radius-lg);
+    background: var(--pink-soft); color: var(--ink);
+    font-family: var(--font-body); font-size: 15px; line-height: 1.6;
+    white-space: normal; overflow: visible; text-overflow: clip;
+  }
+  .act03-transport .act03-narration { flex: 1 0 100%; order: 5; margin-top: 4px; }
+  .act03-narration::before {
+    content: attr(data-kicker); display: block; margin-bottom: 5px;
+    color: var(--pink); font-family: var(--font-mono); font-size: 10px;
+    font-weight: 700; letter-spacing: .12em; text-transform: uppercase;
+  }
+  .act03-summary { margin: 8px 0 0; color: var(--ink-2); font-size: 12px; line-height: 1.5; }
+  @media (max-width: 620px) {
+    .act03-transport .scrub-track { flex: 1 0 100%; order: 4; margin: 4px 0; }
+    .act03-transport .scrub-step[aria-live="off"] { flex-basis: 100%; order: 5; white-space: normal; }
+  }
+</style>
+
 <!-- ============ HOOK ============ -->
 <section>
   <div class="wrap">
@@ -289,19 +326,20 @@
           </div>
           <div role="group" aria-label="Assignment phase playback" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
             <button id="fig-assign-back" class="scrub-btn" type="button" aria-label="Previous assignment phase"
-                    aria-controls="fig-assign">←</button>
+                    aria-controls="fig-assign">← Previous</button>
             <button id="fig-assign-play" class="scrub-btn" type="button" aria-label="Play assignment playback"
-                    aria-controls="fig-assign">▶</button>
+                    aria-controls="fig-assign">▶ Play</button>
             <button id="fig-assign-next" class="scrub-btn" type="button" aria-label="Next assignment phase"
-                    aria-controls="fig-assign">→</button>
+                    aria-controls="fig-assign">Next →</button>
             <label class="d-lbl-sm" for="fig-assign-phase">Assignment phase</label>
             <input id="fig-assign-phase" type="range" min="0" max="6" step="1" value="4"
-                   aria-valuetext="Phase 5 of 7: B is assigned next; D is still waiting."
+                   aria-valuetext="Phase 5 of 7: B has just been assigned; D is still waiting."
                    style="flex:1;min-width:100px;accent-color:var(--blue)">
             <output id="fig-assign-phase-label" class="d-num" for="fig-assign-phase">5 / 7</output>
           </div>
-          <p id="fig-assign-status" role="status" aria-live="polite" aria-atomic="true"
-             style="margin:0;font-size:12px;line-height:1.5;color:var(--ink-2)">B is assigned next; D is still waiting. SM 0: C, B; SM 1: A; SM 2: E. Waiting: D. Finished: none.</p>
+          <p id="fig-assign-status" class="act03-narration" role="status" aria-live="polite" aria-atomic="true"
+             data-kicker="What to watch · 5 / 7">B has just received a teal home on the SM chosen by this example’s runtime, and the blue arrow marks that newest placement. D is still waiting, while “resident” means a block has a home — not that it is necessarily executing right now. Step forward to see how D gets a slot.</p>
+          <p id="fig-assign-summary" class="act03-summary">SM 0: C, B; SM 1: A; SM 2: E. Waiting: D. Finished: none.</p>
         </div>
         <p id="fig-assign-note" style="margin:10px 0 0;font-size:12px;line-height:1.55;color:var(--ink-2)">
           Block scheduling is <strong>arbitrary</strong>, not block-ID order; these phases are one possible,
@@ -330,6 +368,7 @@
   var phaseInput=document.getElementById('fig-assign-phase');
   var phaseLabel=document.getElementById('fig-assign-phase-label');
   var status=document.getElementById('fig-assign-status');
+  var summaryEl=document.getElementById('fig-assign-summary');
   var countButtons=controls.querySelectorAll('[data-sm-count]');
   var blocks=['A','B','C','D','E'];
   var order=['C','A','E','B','D'];
@@ -369,11 +408,34 @@
     if(phase===1){return 'C is assigned first in this example.';}
     if(phase===2){return 'A is assigned next; IDs do not impose order.';}
     if(phase===3){return 'E is assigned next; earlier blocks remain resident.';}
-    if(phase===4){return 'B is assigned next; D is still waiting.';}
+    if(phase===4){return 'B has just been assigned; D is still waiting.';}
     if(phase===5){
       return count===2?'C has finished; D takes its freed slot.':'D is assigned next; the other four remain resident.';
     }
     return 'All five blocks have finished; their identities never changed.';
+  }
+  function narration(){
+    if(phase===0){
+      return 'Launch means five independent blocks — chunks of threads — are ready, but none has a home yet. An SM (streaming multiprocessor) is a mini-CPU room that hosts whole blocks; the dashed rectangles are room still available in this schematic. Press Next to watch the runtime choose C first, deliberately not A.';
+    }
+    if(phase===1){
+      return 'C has moved into SM 0, and its teal chip says “resident”: the block has a home, though it is not necessarily executing. The letter C is an identity tag, not a scheduling priority, so this arbitrary order is allowed. Watch A find a different SM next.';
+    }
+    if(phase===2){
+      return 'A now lives on SM 1 while C stays resident on SM 0; assigning A did not evict or rename C. This is why block IDs do not tell you where or when work runs. The dashed spaces still open will let E arrive next.';
+    }
+    if(phase===3){
+      return 'E takes a home on SM 2, and the earlier teal chips remain exactly where they were. Spreading independent blocks across SM rooms is how one launched grid can use more hardware without changing the program. Next, B will fill another dashed slot while D keeps waiting.';
+    }
+    if(phase===4){
+      return 'B has just received a teal home on the SM chosen by this example’s runtime, and the blue arrow marks that newest placement. D is still waiting, while “resident” means a block has a home — not that it is necessarily executing right now. Step forward to see how D gets a slot.';
+    }
+    if(phase===5){
+      return count===2
+        ? 'With only two SMs, every two-slot room was full, so D had to wait. C has now finished — its pale chip is no longer resident — and D reuses that freed space. Watch how the block letters stay fixed even as their states change.'
+        : 'D has now received the last teal home, so all five blocks are resident somewhere in this view. More available SMs gave D room without requiring C to finish first. Resident still means “has a home,” not “finished” or “certain to be executing”; step forward to see the completion state.';
+    }
+    return 'All five blocks have finished, and their pale chips say “done” rather than “resident.” Their A–E identities never changed; only the runtime’s assignments and their states did. Change the SM count or replay to compare how the same grid fits different hardware.';
   }
   function renderGrid(state){
     grid.textContent='';
@@ -445,7 +507,7 @@
     next.disabled=phase===6;
     back.style.opacity=phase===0?'.45':'1';
     next.style.opacity=phase===6?'.45':'1';
-    play.textContent=timer===null?'▶':'Ⅱ';
+    play.textContent=timer===null?'▶ Play':'Ⅱ Pause';
     play.setAttribute('aria-label',timer===null?'Play assignment playback':'Pause assignment playback');
     phaseInput.value=String(phase);
     phaseInput.setAttribute('aria-valuetext','Phase '+(phase+1)+' of 7: '+description());
@@ -468,7 +530,9 @@
     var finished=blocks.filter(function(id){return state[id]==='done';});
     var summary=details.join('; ')+'. Waiting: '+(waiting.length?waiting.join(', '):'none')+
       '. Finished: '+(finished.length?finished.join(', '):'none')+'.';
-    status.textContent=description()+' '+summary;
+    status.textContent=narration();
+    status.setAttribute('data-kicker','What to watch · '+(phase+1)+' / 7');
+    if(summaryEl){summaryEl.textContent=summary;}
     svg.setAttribute('aria-label',count+' SMs. '+description()+' '+summary+
       ' One arbitrary example; resident blocks are not necessarily executing.');
   }
@@ -710,6 +774,7 @@
       <div class="figrow">
         <div>
           <svg id="barrierSvg" class="diag" viewBox="0 0 460 260" width="100%" role="img"
+               aria-describedby="barrierStatus"
                aria-label="Barrier rendezvous inside one block: three warps of block 1 race to the pink __syncthreads() ring, arrive at different times, and the early ones are held there until the last warp arrives — then all continue together. A coral arrow toward block 2 is stopped at the block wall: blocks never synchronize mid-kernel.">
             <!-- block 1 with barrier ring -->
             <rect class="d-ctl" x="20" y="30" width="190" height="190" rx="10"/>
@@ -757,7 +822,8 @@
   <span class="tk-cm">// every thread reached the SAME</span>
   <span class="tk-cm">// barrier (uniform control flow).</span>
 }</code></pre>
-          <p id="barrierStatus" class="d-lbl-sm" style="font-size:12px;margin-top:10px" aria-live="polite">0/3 warps at the ring — racing</p>
+          <p id="barrierStatus" class="act03-narration" role="status" aria-live="polite" aria-atomic="true"
+             data-kicker="What to watch · 1 / 4">Each blue pill is one warp — a team of 32 threads — racing toward the pink ring, which marks <code>__syncthreads()</code>, a meeting point inside this block. The warps do their earlier work at different speeds, so W0 can arrive before W1 and W2. Watch what happens to that early arrival instead of letting it run ahead.</p>
           <p class="d-lbl-sm" style="font-size:12px">Hover the highlighted line ↔ the barrier ring.</p>
         </div>
       </div>
@@ -905,6 +971,79 @@ document.querySelectorAll('.check').forEach(function(card,i){
   b.addEventListener('click',function(){reveal(!card.classList.contains('open'));});
   reveal(false);
 });
+
+/* ---------- Act 03 scrubber presentation ----------
+   Page-local only: keep GPUScrubber's absolute timeline, but put words on the
+   transport, show the speed value as "Speed 1×", and make Back truly visit
+   the previous phase. With no separate narration element, the engine's own
+   stepOut becomes the pink phase panel; otherwise stepOut stays a short label
+   and the supplied status element carries the narration. */
+function act03Scrubber(container, phases, options, narrationEl){
+  var active=0, back=null, narration=narrationEl||null;
+  var bounds=[0];
+  phases.forEach(function(p){bounds.push(bounds[bounds.length-1]+p.dur);});
+  var total=bounds[bounds.length-1];
+
+  function sync(){
+    if(back){back.disabled=active===0;}
+    if(narration){narration.setAttribute('data-kicker','What to watch · '+(active+1)+' / '+phases.length);}
+  }
+  function narrate(p){
+    if(!narrationEl){return;}
+    var text=typeof p.narration==='function'?p.narration():p.narration;
+    if(text&&narrationEl.textContent!==text){narrationEl.textContent=text;}
+  }
+
+  var ctrl=GPUScrubber.create(container,phases.map(function(p,i){
+    return {
+      label:narrationEl?p.label:p.narration,
+      dur:p.dur,
+      at:function(t01,idx,g){
+        active=i;
+        if(p.at){p.at(t01,idx,g);}
+        narrate(p);
+        sync();
+      }
+    };
+  }),options);
+  if(!ctrl){return null;}
+
+  var root=ctrl.el;
+  root.classList.add('act03-transport');
+  var buttons=root.querySelectorAll('.scrub-btn');
+  back=buttons[1];
+  var forward=buttons[2];
+  if(back){back.setAttribute('aria-label','Previous phase');}
+  if(forward){forward.setAttribute('aria-label','Next phase');}
+
+  var step=root.querySelector('.scrub-step');
+  if(step){
+    if(narrationEl){
+      step.setAttribute('aria-live','off');
+    }else{
+      narration=step;
+      narration.classList.add('act03-narration');
+      narration.setAttribute('aria-atomic','true');
+    }
+  }
+
+  var speed=root.querySelector('.scrub-speed');
+  function labelSpeed(){
+    if(speed){speed.setAttribute('aria-label','Playback speed: '+speed.textContent+'. Activate to change.');}
+  }
+  if(speed){speed.addEventListener('click',labelSpeed);labelSpeed();}
+
+  if(back){
+    /* Capture before the engine's restart-current-phase handler. */
+    back.addEventListener('click',function(e){
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if(active>0){ctrl.seek(bounds[active-1]/total);}
+    },true);
+  }
+  sync();
+  return ctrl;
+}
 
 /* ---------- Fig. 3 — warp packing: N real linear thread IDs → whole warps + padding ----------
    Self-contained. Renders ceil(N/32)*32 lane positions (real = teal thread, padding = hatched),
@@ -1090,8 +1229,8 @@ document.querySelectorAll('.check').forEach(function(card,i){
   function setStatus(s){
     if (s === lastStatus) { return; }
     lastStatus = s;
-    if (statusEl) { statusEl.textContent = s; }   // in-diagram readout
-    if (liveEl) { liveEl.textContent = s; }       // mirrored for screen readers
+    if (statusEl) { statusEl.textContent = s; }   // in-diagram sub-state readout
+    /* liveEl is reserved for the four full narration phases, driven below. */
   }
 
   /* draw(t): the single source of truth — idempotent, scrub-safe */
@@ -1131,16 +1270,21 @@ document.querySelectorAll('.check').forEach(function(card,i){
 
   /* steps: [start, end] on the 0..6 timeline */
   var phases = [
-    { label:'Approach — warps arrive at different times', c0:0,   c1:1.6 },
-    { label:'Early arrivals are held at the ring',        c0:1.6, c1:3.2 },
-    { label:'Last warp arrives — 3/3 releases',           c0:3.2, c1:4.4 },
-    { label:'Released — the block continues together',    c0:4.4, c1:6   }
+    { label:'Approach — warps arrive at different times', c0:0, c1:1.6,
+      narration:'Each blue pill is one warp — a team of 32 threads — racing toward the pink ring, which marks __syncthreads(), a meeting point inside this block. The warps do their earlier work at different speeds, so W0 can arrive before W1 and W2. Watch what happens to that early arrival instead of letting it run ahead.' },
+    { label:'Early arrivals are held at the ring', c0:1.6, c1:3.2,
+      narration:'W0 has turned coral because it is parked at the barrier, not because it failed; W1 will join it while W2 is still approaching. The rule is that every thread in this block must reach the same barrier, so the early warps cannot safely run the code after it yet. Watch the counter beneath the ring climb toward 3/3.' },
+    { label:'Last warp arrives — 3/3 releases', c0:3.2, c1:4.4,
+      narration:'W2 is the last warp still making its way to the meeting point. When it arrives, the counter reaches 3/3 and the pink ring grows solid: every thread in block 1 is now known to have finished the work before the barrier. Only after that rendezvous is it safe for any warp to use the shared results and continue.' },
+    { label:'Released — the block continues together', c0:4.4, c1:6,
+      narration:'The pills turn teal and leave because the barrier has released the whole block, not just the warp that arrived last. No warp can charge ahead and read incomplete shared results from a teammate. The coral arrow at the right is deliberately stopped: this guarantee covers block 1 only, not blocks 2 or 3; rewind to compare waiting with release.' }
   ];
   var bar = document.getElementById('barrierBar');
   if (window.GPUScrubber && bar) {
-    GPUScrubber.create(bar, phases.map(function(p){
-      return { label: p.label, dur: p.c1 - p.c0, at: function(t01, i, g){ draw(g * TOTAL); } };
-    }), { loop:true, label:'Barrier rendezvous playback' });
+    act03Scrubber(bar, phases.map(function(p){
+      return { label:p.label, narration:p.narration, dur:p.c1-p.c0,
+        at:function(t01,i,g){draw(g*TOTAL);} };
+    }), { loop:true, label:'Barrier rendezvous playback' }, liveEl);
   }
   draw(0);
 })();
@@ -1261,18 +1405,23 @@ document.querySelectorAll('.check').forEach(function(card,i){
 
   /* steps: [startCycle, endCycle] per phase */
   var phases = [
-    { label:'A issues its load — one of four resident warps', c0:1, c1:2 },
-    { label:'A stalls — the scheduler selects B',              c0:2, c1:4 },
-    { label:"B's own stream progresses — C, D keep waiting",   c0:4, c1:6 },
-    { label:"A's data arrives — A is selected again",          c0:6, c1:7 },
-    { label:'the scheduler is free — C is picked this time',   c0:7, c1:8 }
+    { label:'A issues its load — one of four resident warps', c0:1, c1:2,
+      narration:'One SM — the mini-CPU room that owns warps A, B, C, and D — is selecting warp A, a team of 32 threads that receives instructions together. Each teal chip is one instruction the scheduler issues, or sends into execution, for the named warp; it does not mean four warps finish at once. A’s “load” chip asks global memory for data that its next instruction will need.' },
+    { label:'A stalls — the scheduler selects B', c0:2, c1:4,
+      narration:'A is now waiting for that data, shown by the coral hatched stretch, because its next instruction cannot run without the loaded value. The scheduler immediately selects B instead: B is another resident warp whose next instruction is ready. Watch B1 and B2 appear while A stays in place, still resident but temporarily not selected.' },
+    { label:"B's own stream progresses — C, D keep waiting", c0:4, c1:6,
+      narration:'The scheduler keeps issuing B’s own instructions, so B3 and B4 join the teal row while A’s memory request is still in flight. The blue dashed stripes on C and D mean “ready but not chosen,” not stalled or finished. This useful B work is the point of latency hiding: A’s wait has not shrunk, but the SM no longer has to sit idle through it.' },
+    { label:"A's data arrives — A is selected again", c0:6, c1:7,
+      narration:'A’s data has arrived, so the scheduler selects A again and the teal “use” chip consumes the answer to its earlier load. Switching back is cheap because A’s registers — the small storage slots holding its working values — never left the SM. Next, watch the scheduler make a free choice among the ready warps.' },
+    { label:'the scheduler is free — C is picked this time', c0:7, c1:8,
+      narration:'C is selected now simply because it is ready; nothing about the letters forces A, then B, then C forever. A, B, and D remain resident in case their next instructions can issue later. Step backward to compare the rows: different warps take turns, and their combined work covers the hole left by A’s long memory wait.' }
   ];
 
   var bar = document.getElementById('pokeBar');
   if (window.GPUScrubber && bar) {
-    GPUScrubber.create(bar, phases.map(function(p){
-      return { label: p.label, dur: p.c1 - p.c0, at: function(t01, i){
-        draw(p.c0 + t01 * (p.c1 - p.c0));
+    act03Scrubber(bar, phases.map(function(p){
+      return { label:p.label, narration:p.narration, dur:p.c1-p.c0, at:function(t01,i){
+        draw(p.c0+t01*(p.c1-p.c0));
       }};
     }), { loop:true, label:'Latency-hiding playback' });
   }
@@ -1362,16 +1511,20 @@ document.querySelectorAll('.check').forEach(function(card,i){
 
   var phases = [
     { label:'Fetch — warp W’s one instruction enters L1 / dispatch', dur:1.4,
+      narration:'Fetch means “go get the next instruction,” and the moving pink dot is one instruction for a whole warp — a team of 32 threads. Instruction L1 is a small on-chip holding area, while the long fetch/dispatch strip is the shared front desk of the SM, the mini-CPU room. Follow the dot into that desk; next, the same instruction will be issued to the arithmetic units.',
       at:function(t){ render(0, t); } },
     { label:'Issue once — 32 thread values fan out to 8 SPs, four each', dur:1.4,
+      narration:'Issue means the front desk hands the fetched instruction to the streaming processors, or SPs: the small arithmetic units drawn as eight teal boxes. In this G80-era schematic, the warp’s 32 thread values are spread four per SP over several cycles; the eight SP boxes are not eight individual warp lanes. Watch all eight blue control links light together, then step forward to open one SP.',
       at:function(t){ render(1, t); } },
     { label:'Open one SP — MAD + multiply; special ops use the SFUs', dur:1.4,
+      narration:'The pink guides open one SP so you can see what a “CUDA core” actually contains here: a multiply–add unit and a multiply unit, not a miniature whole CPU. The nearby SFUs are special function units for operations such as square roots, so they are separate from ordinary arithmetic on the SPs. Compare the enlarged unit with its original box above, then continue to the storage that feeds it.',
       at:function(t){ render(2, t); } },
     { label:'Operands — register file and block-scoped shared memory', dur:1.4,
+      narration:'The gold cards are on-chip storage for operands, the input values an instruction works on. The register file holds each thread’s private working values, while shared memory is a block-wide workbench that threads in one block can use together. Arithmetic units alone are not enough: watch how this final phase separates shared control, arithmetic, and the storage that supplies them.',
       at:function(t){ render(3, t); } }
   ];
 
-  GPUScrubber.create(bar, phases, { loop:true, label:'SM dataflow playback' });
+  act03Scrubber(bar, phases, { loop:true, label:'SM dataflow playback' });
   render(0, 0);
 })();
 </script>
