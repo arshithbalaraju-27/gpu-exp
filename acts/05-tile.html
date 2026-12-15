@@ -50,6 +50,7 @@
 </style>
 </head>
 <body>
+<main>
 <svg width="0" height="0" aria-hidden="true" style="position:absolute">
   <defs>
     <pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
@@ -880,5 +881,6 @@ document.querySelectorAll('.check').forEach(function(card,i){
   var controller=GPUScrubber.create(mount,phases.map(function(p,i){return {label:p[0],dur:i===1?2:1.4,at:function(t){draw(i,t);}};}),{loop:false,label:'Ragged-edge load, barrier, compute and store'});
 })();
 </script>
+</main>
 </body>
 </html>

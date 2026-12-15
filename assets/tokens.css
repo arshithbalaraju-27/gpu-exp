@@ -17,7 +17,7 @@
 
   --ink:        #2B2620;   /* primary text — warm near-black */
   --ink-2:      #5C544A;   /* secondary text */
-  --ink-3:      #8A8073;   /* captions, labels */
+  --ink-3:      #6B655B;   /* captions, labels (AA ≥4.5:1 on all paper grounds) */
 
   /* pastel annotation inks (functional, not decorative) */
   /* coral = expensive/slow · gold = on-chip/reuse · teal = fast/good
@@ -68,7 +68,7 @@
 
   --ink:        #EDE5D6;
   --ink-2:      #B3A78F;
-  --ink-3:      #837862;
+  --ink-3:      #9A9080;
 
   --coral:      #F07B66;
   --coral-soft: #46281F;

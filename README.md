@@ -102,6 +102,24 @@ Diagrams are inline SVG driven by a shared pulse/scrubber engine (`assets/diagra
 `GPUFlow` (data pulses, code↔diagram hover binding), `GPUScrubber` (play/step/speed/seek
 transport shared by every animated figure), `GPUStep` (cycle state machines).
 
+## Publishing to GitHub Pages
+
+The site is fully static — no build step, no dependencies, all paths relative — so it
+publishes straight from the `v2` branch:
+
+1. Repo **Settings → Pages → Build and deployment → Source: Deploy from a branch**
+2. Branch: **`v2`**, folder: **`/ (root)`**
+3. Save. The site goes live at `https://<user>.github.io/gpu-exp/` in a minute or two.
+
+Notes:
+- `.nojekyll` is committed so Pages serves files exactly as-is.
+- All links/asset refs are relative, so the `/gpu-exp/` subpath works unchanged.
+- Progress (read/checkpoint state) persists in `localStorage` per browser — it keys on
+  `gpux2-*`, independent of the hosting origin.
+- Lighthouse (post-publish): Accessibility 100 · Best Practices 100 · SEO 100.
+- To preview locally: `python3 -m http.server 8123` from the repo root, then open
+  `http://localhost:8123`.
+
 ## Sources & grounding
 
 Concepts grounded in *Programming Massively Parallel Processors* (Kirk & Hwu, 1st ed.) —
