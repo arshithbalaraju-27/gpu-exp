@@ -9,6 +9,85 @@
 <link rel="stylesheet" href="../assets/tokens.css">
 <link rel="stylesheet" href="../assets/base.css">
 <link rel="stylesheet" href="../assets/components.css">
+<style>
+  /* ---- phase narration panel (page-local; assets/diagrams.js untouched) ----
+     Pink annotation voice, matching .d-note / .kicker: the panel narrates
+     the phase the scrubber is on, updating forward, backward, and on load. */
+  .fig-narr {
+    margin: 14px 0 12px;
+    padding: 12px 16px 13px;
+    background: var(--pink-soft);
+    border-left: 4px solid var(--pink);
+    border-radius: 6px;
+  }
+  .fig-narr-k {
+    margin: 0 0 6px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .12em;
+    color: var(--pink);
+  }
+  .fig-narr-t {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.6;
+    color: var(--ink);
+    max-width: 78ch;
+  }
+
+  /* ---- transport clarity: visible text on every scrubber control ----
+     The engine renders icon-only buttons; these page-local rules add text.
+     Play/Pause text follows the engine's aria-label swap, so it survives
+     every innerHTML rewrite the engine makes. */
+  .scrub-btn.tl-play,
+  .scrub-btn.tl-back,
+  .scrub-btn.tl-fwd {
+    width: auto;
+    min-width: 34px;
+    height: 34px;
+    padding: 0 13px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .scrub-btn.tl-play svg,
+  .scrub-btn.tl-back svg,
+  .scrub-btn.tl-fwd svg { flex: none; }
+  .scrub-btn.tl-play::after,
+  .scrub-btn.tl-back::after,
+  .scrub-btn.tl-fwd::after {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .scrub-btn.tl-play {
+    background: var(--ink);
+    color: var(--paper);
+    border-color: var(--ink);
+  }
+  .scrub-btn.tl-play:hover { border-color: var(--ink); }
+  .scrub-btn.tl-play::after  { content: 'Play'; }
+  .scrub-btn.tl-play[aria-label='Pause']::after { content: 'Pause'; }
+  .scrub-btn.tl-back::after  { content: 'Restart phase'; }
+  .scrub-btn.tl-fwd::after   { content: 'Next phase'; }
+  .scrub-speed.tl-speed::before {
+    content: 'speed ';
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-3);
+  }
+  .scrub.tl::after {
+    content: 'drag the bar to jump between phases';
+    flex: none;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--ink-3);
+  }
+</style>
 </head>
 <body>
 <main>
@@ -143,6 +222,16 @@
           <text class="d-lbl-sm" x="684" y="233">That's the whole trick.</text>
         </g>
       </svg>
+      <div class="fig-narr" id="poke2-narr" role="status" aria-live="polite">
+        <p class="fig-narr-k">Phase 1 of 4</p>
+        <p class="fig-narr-t">This figure dissects one line of C — add&lt;&lt;&lt;grid,
+        block&gt;&gt;&gt;(d_a, d_b, d_c, n) — the launch. The box at the top left is the
+        kernel itself, add(): one plain function, written once. The strange triple angle
+        brackets are the execution configuration: they compute nothing, they just describe
+        the crowd you want — how many blocks, and how many threads per block. Everything
+        else is dimmed because the crowd does not exist until the launch runs; watch the
+        dashed grid on the left.</p>
+      </div>
       <div id="poke2-ui"></div>
       <figcaption>Fig. 2 — Scrub the launch: kernel → grid of 8 blocks → block 3 opens its 32
       lanes → each lane lands on the one element it owns. Block 3's threads own global
@@ -259,6 +348,16 @@
         <text id="copy-caption-title" class="d-lbl" x="48" y="310" fill="var(--gold)">1 / 5 · cudaMalloc — make room on the device</text>
         <text id="copy-caption-body" class="d-lbl-sm" x="48" y="328">Reserve d_a, d_b and d_c in device global memory; allocation does not copy the inputs.</text>
       </svg>
+      <div class="fig-narr" id="fig-copy-narr" role="status" aria-live="polite">
+        <p class="fig-narr-k">Phase 1 of 5</p>
+        <p class="fig-narr-t">Every CUDA program starts on the host — the CPU box on the left
+        drives all five steps in order. Step 1 is cudaMalloc × 3: the three gold outlines on
+        the right (d_a, d_b, d_c) are empty shelf space being reserved in the GPU’s own DRAM,
+        called device memory. Look closely: the slots are dashed and labeled “unallocated” —
+        reserving space is not filling it, and not one input byte has moved yet. The matching
+        cudaMalloc lines highlight in the host code below; watch the coral arrows cross
+        next.</p>
+      </div>
       <div id="fig-copy-ui"></div>
       <figcaption id="fig-copy-caption">Fig. 3 — Play, step, or scrub the complete vector-add journey:
       <code>cudaMalloc</code> reserves device space, coral <code>cudaMemcpy</code> pulses carry the
@@ -449,6 +548,16 @@ d_c[i] = d_a[i] + d_b[i];   <span class="tk-cm">// no guard</span></pre>
             <rect id="grd-guard-note" class="d-note" data-bind="guard" x="596" y="108" width="274" height="32" rx="4"/>
             <text class="d-lbl-sm" x="733" y="128" text-anchor="middle" pointer-events="none">one integer compare per thread — then stop</text>
           </svg>
+          <div class="fig-narr" id="fig-guard-narr" role="status" aria-live="polite">
+            <p class="fig-narr-k">Phase 4 of 4</p>
+            <p class="fig-narr-t">The final state: 100 teal threads did the real work; 28
+            dimmed, dashed threads on the right retired after failing the guard — they cost a
+            launch slot and one comparison, nothing more. Without if (i &lt; n), those 28
+            would have written past the end of d_c: out-of-bounds writes, corrupted memory,
+            silently wrong answers. Whenever a launch rounds up to whole blocks, the guard is
+            the honest price. Hover the pink if (i &lt; n) in the code above to light the
+            guard line here.</p>
+          </div>
           <div id="fig-guard-ui"></div>
           <figcaption id="fig-guard-caption">Fig. 7 — Play the guard: every launched thread
           evaluates the same <code>if (i &lt; n)</code>. Threads 0–99 pass and turn teal as they do
@@ -541,6 +650,57 @@ d_c[i] = d_a[i] + d_b[i];   <span class="tk-cm">// no guard</span></pre>
 <script src="../assets/nav.js" data-page="act" data-act="02"
         data-prev="acts/01-two-machines.html|01 · Latency vs. Throughput"
         data-next="acts/03-machine-room.html|03 · SMs, Warps &amp; Latency Hiding"></script>
+<script>
+/* Phase narration + transport labeling — page-local helpers. The shared
+   engine (assets/diagrams.js) is untouched.
+
+   gpuxNarrate wraps each timeline step's at(t01, i, g01) so a narration
+   panel repaints from the phase index on EVERY phase change — forward,
+   backward, scrub, loop-wrap, and on load (the engine renders step 0 once
+   at boot, so the first phase is narrated immediately). Narration is
+   derived absolutely from the index; no state is accumulated.
+
+   gpuxLabelTransport tags the engine's icon-only buttons with classes so
+   the page CSS above can give them visible text ("Play"/"Pause" follows
+   the engine's aria-label swap). */
+function gpuxNarrate(steps, narrEl, texts){
+  var seen = -1;
+  function paint(i){
+    if (i === seen || !narrEl || !texts || !texts[i]) return;
+    seen = i;
+    var k = narrEl.querySelector('.fig-narr-k');
+    var t = narrEl.querySelector('.fig-narr-t');
+    if (k) k.textContent = 'Phase ' + (i + 1) + ' of ' + texts.length + ' · ' +
+      String(steps[i].label || '').replace(/^\s*\d+\s*·\s*/, '');
+    if (t) t.textContent = texts[i];
+  }
+  return steps.map(function(s){
+    var orig = s.at;
+    return { label: s.label, dur: s.dur,
+      at: function(t, i){ paint(i); if (orig) orig(t, i); } };
+  });
+}
+function gpuxLabelTransport(ctrl){
+  if (!ctrl || !ctrl.el) return;
+  var btns = ctrl.el.querySelectorAll('.scrub-btn'); // [play, back, fwd]
+  if (btns[0]) btns[0].classList.add('tl-play');
+  if (btns[1]) btns[1].classList.add('tl-back');
+  if (btns[2]) btns[2].classList.add('tl-fwd');
+  var sp = ctrl.el.querySelector('.scrub-speed');
+  if (sp) {
+    sp.classList.add('tl-speed');
+    var sync = function(){
+      sp.setAttribute('aria-label', 'Playback speed, currently ' +
+        String(sp.textContent || '').trim());
+    };
+    if (window.MutationObserver) {
+      new MutationObserver(sync).observe(sp, { childList: true, characterData: true, subtree: true });
+    }
+    sync();
+  }
+  ctrl.el.classList.add('tl');
+}
+</script>
 <script>
 document.querySelectorAll('.check').forEach((card,i)=>{
   const b=card.querySelector('.check-btn'), a=card.querySelector('.check-ans');
@@ -669,13 +829,23 @@ GPUFlow.pulse('#fig-copy');
     text('copy-host-c-label',home?'h_c · result on host':'h_c · waiting for result');
   }
 
-  GPUScrubber.create(byId('fig-copy-ui'), [
+  // Phase narration for Fig. 3 — the five-phase journey in words.
+  const COPY_NARR = [
+    'Every CUDA program starts on the host — the CPU box on the left drives all five steps in order. Step 1 is cudaMalloc × 3: the three gold outlines on the right (d_a, d_b, d_c) are empty shelf space being reserved in the GPU’s own DRAM, called device memory. Look closely: the slots are dashed and labeled “unallocated” — reserving space is not filling it, and not one input byte has moved yet. The matching cudaMalloc lines highlight in the host code below; watch the coral arrows cross next.',
+    'Now the bytes actually travel: the coral arrows are cudaMemcpy calls dragging the two input arrays — h_a and h_b, which live in the host’s DRAM on the left — across the physical wire into the GPU slots d_a and d_b on the right. This crossing is genuinely slow: the two memories are separate chips, joined by a bus far narrower than the GPU’s appetite for data. The little coral dots are bytes in flight; each slot’s label flips from “unallocated” to “input copied” as its data lands. Notice d_c makes no trip in this direction — it only needs to exist, because the kernel will fill it.',
+    'The blue arrow is the launch itself — add<<<(n + 31)/32, 32>>>(d_a, d_b, d_c, n) — one line of host code that starts the kernel. The teal box lights up: every thread runs the same add() body, reading its own d_a[i] and d_b[i] straight from device memory (the host is not involved at all) and writing its sum into d_c, which turns teal as it becomes a real result. This is the only phase where computing happens — everything else is logistics. Watch the result make the return trip next.',
+    'The kernel is done and d_c holds the answers — but the CPU cannot read the GPU’s memory, so the coral arrow now runs right to left: a final cudaMemcpy carries d_c back across the slow wire into h_c on the host shelf. When it lands, h_c turns teal (“result on host”) and the host can finally print, save, or inspect the answer. Only the output makes this return trip — the inputs already served their purpose. One step remains: giving the device memory back.',
+    'Cleanup: cudaFree releases the three device slots — they fade to dashed outlines as the space is returned to the GPU for other work. Device memory is a limited resource, so a program that never frees it slowly walls off the GPU. The survivor is h_c on the host: your computed result, home at last. That is the complete five-beat rhythm of every CUDA program — allocate, copy in, compute, copy out, free — and the two coral crossings are the price of having two machines.'
+  ];
+
+  const copyCtrl = GPUScrubber.create(byId('fig-copy-ui'), gpuxNarrate([
     { label:'1 · cudaMalloc: reserve d_a, d_b, d_c', dur:2.4, at:t=>paint(0,t) },
     { label:'2 · Copy inputs HtoD — slow: bytes over the wire', dur:3.6, at:t=>paint(1,t) },
     { label:'3 · Launch add: compute on on-device data', dur:2.4, at:t=>paint(2,t) },
     { label:'4 · Copy d_c DtoH: results come home', dur:3.0, at:t=>paint(3,t) },
     { label:'5 · cudaFree: release device allocations', dur:2.0, at:t=>paint(4,t) }
-  ], { loop:true, label:'Figure 3: vector-add memory journey' });
+  ], byId('fig-copy-narr'), COPY_NARR), { loop:true, label:'Figure 3: vector-add memory journey' });
+  gpuxLabelTransport(copyCtrl);
 })();
 
 // build poke2 blocks / lanes / cells and the two 128-slot strips
@@ -858,7 +1028,14 @@ const p2pop=(open)=>{ p2blocks.forEach((b,k)=>{ if(!b) return;
   b.style.opacity=open?(k===3?1:0.55):'';
   b.style.strokeWidth=(open&&k===3)?'2.5':''; }); };
 
-GPUScrubber.create(document.getElementById('poke2-ui'), [
+// Phase narration for Fig. 2 — the launch anatomy in words.
+const POKE2_NARR = [
+  'This figure dissects one line of C — add<<<grid, block>>>(d_a, d_b, d_c, n) — the launch. The box at the top left is the kernel itself, add(): one plain function, written once. The strange triple angle brackets are the execution configuration: they compute nothing, they just describe the crowd you want — how many blocks, and how many threads per block. Everything else is dimmed because the crowd does not exist until the launch runs; watch the dashed grid on the left.',
+  'The launch breathes the crowd into being: the dashed region fills with 8 blue blocks, labeled block 0 through block 7 — that collection is the grid. A block is a group of threads the hardware schedules as one unit; grid = 8 in the launch line is what asked for eight of them. Every one of these blocks will run the exact same kernel body — the same function, copied across the whole crowd. Watch block 3 get opened for inspection.',
+  'Block 3 slides open in the teal panel: inside are its 32 threads, drawn as thin lanes lighting up one by one. A 32-thread group like this is called a warp — the squad the GPU’s hardware actually schedules (Act 03 takes you inside one). The crucial subtlety: these threads’ IDs are local — “thread 5 of block 3” — not global element numbers. Watch how each lane converts its local ID into the one array element it owns.',
+  'Each lane lands on its element: thread k of block 3 computes i = blockIdx.x × blockDim.x + threadIdx.x = 3 × 32 + k, so the squad covers global elements 96–127 — not 0–31. The pink rings spotlight lane 5: its i is 3 × 32 + 5 = 101, and its neighbor lane 6 gets 102. Every thread runs the same single line — that is SPMD, single program, multiple data — and only the computed i differs. That is the whole trick: one function, a million workers, each finding its own piece of work by arithmetic.'
+];
+const poke2Ctrl = GPUScrubber.create(document.getElementById('poke2-ui'), gpuxNarrate([
   { label:'The launch line', dur:1.6,
     at:()=>{ p2set('p2-kernel',1); p2set('p2-grid',0.2); p2set('p2-zoom',0.15);
       p2set('p2-data',0.15); p2set('p2-spmd',0); p2set('p2-ex',0); p2pop(false); } },
@@ -878,7 +1055,8 @@ GPUScrubber.create(document.getElementById('poke2-ui'), [
       p2cells.forEach((c,k)=>{ if(c) c.style.opacity=(k/32<t/0.72)?1:0.25; });
       p2set('p2-ex', t>0.72?1:0);
       p2set('p2-spmd', t>0.55?1:0); } }
-], { loop:true });
+], document.getElementById('poke2-narr'), POKE2_NARR), { loop:true });
+gpuxLabelTransport(poke2Ctrl);
 
 // Fig. 6: n = 100 block-size explorer (whole blocks, idle overhang).
 // Fig. 7: the guard — overhang threads evaluate i < n, fail, and retire.
@@ -1061,7 +1239,16 @@ GPUScrubber.create(document.getElementById('poke2-ui'), [
     ][phase];
   }
 
-  const guardCtrl=GPUScrubber.create(grdUi,[
+  // Phase narration for Fig. 7 — the guard, in words. Resting state is the
+  // final frame (see seek(1) below), so the panel opens on phase 4's text.
+  const GUARD_NARR = [
+    '128 small rectangles just came into existence — every thread the host launched: 4 whole blocks × 32 threads, even though the arrays hold only n = 100 elements. You cannot launch half a block; blocks always arrive complete, so threads 100–127 — the paler ones on the right — exist whether or not there is work for them. Right now they are all freshly launched and identical: none has run a line of kernel code yet. Watch the teal wave sweep across as each thread meets the guard.',
+    'Every thread runs the same two lines: first i = blockIdx.x * blockDim.x + threadIdx.x — “compute my own element number” — and then the pink vertical line: the guard, if (i < n). The teal wave is threads 0–99 taking that test: their i is less than n = 100, the guard passes, and each one loads its d_a[i] and d_b[i], adds them, and stores d_c[i]. The wave moves left to right — watch what happens when it reaches the pink line at element 100.',
+    'The wave has reached the overhang — threads 100 through 127, the extra threads the round-up launched. Each computes its i (100…127), meets the same pink guard, and gets the opposite answer: i < n is false. One by one they turn pale and dashed — retired: no input loads, no addition, no store, just a quick exit. That single integer comparison is the only thing standing between these threads and writing past the end of your arrays.',
+    'The final state: 100 teal threads did the real work; 28 dimmed, dashed threads on the right retired after failing the guard — they cost a launch slot and one comparison, nothing more. Without if (i < n), those 28 would have written past the end of d_c: out-of-bounds writes, corrupted memory, silently wrong answers. Whenever a launch rounds up to whole blocks, the guard is the honest price. Hover the pink if (i < n) in the code above to light the guard line here.'
+  ];
+
+  const guardCtrl=GPUScrubber.create(grdUi,gpuxNarrate([
     { label:'1 · launch: 4 blocks × 32 = 128 threads', dur:1.4,
       at:t=>paintGuard(0,t) },
     { label:'2 · threads 0–99 evaluate i < n — true, do the work', dur:2.6,
@@ -1070,7 +1257,9 @@ GPUScrubber.create(document.getElementById('poke2-ui'), [
       at:t=>paintGuard(2,t) },
     { label:'4 · retired: no loads, no add, no store', dur:1.8,
       at:t=>paintGuard(3,t) }
-  ],{ loop:true, label:'Figure 7: the guard retires the overhang threads' });
+  ],document.getElementById('fig-guard-narr'),GUARD_NARR),
+    { loop:true, label:'Figure 7: the guard retires the overhang threads' });
+  gpuxLabelTransport(guardCtrl);
   // Resting state is the informative final frame (100 teal workers, 28 dim
   // retirees); Play still rewinds to the launch, including reduced motion.
   guardCtrl.seek(1);

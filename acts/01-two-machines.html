@@ -9,6 +9,85 @@
 <link rel="stylesheet" href="../assets/tokens.css">
 <link rel="stylesheet" href="../assets/base.css">
 <link rel="stylesheet" href="../assets/components.css">
+<style>
+  /* ---- phase narration panel (page-local; assets/diagrams.js untouched) ----
+     Pink annotation voice, matching .d-note / .kicker: the panel narrates
+     the phase the scrubber is on, updating forward, backward, and on load. */
+  .fig-narr {
+    margin: 14px 0 12px;
+    padding: 12px 16px 13px;
+    background: var(--pink-soft);
+    border-left: 4px solid var(--pink);
+    border-radius: 6px;
+  }
+  .fig-narr-k {
+    margin: 0 0 6px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .12em;
+    color: var(--pink);
+  }
+  .fig-narr-t {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.6;
+    color: var(--ink);
+    max-width: 78ch;
+  }
+
+  /* ---- transport clarity: visible text on every scrubber control ----
+     The engine renders icon-only buttons; these page-local rules add text.
+     Play/Pause text follows the engine's aria-label swap, so it survives
+     every innerHTML rewrite the engine makes. */
+  .scrub-btn.tl-play,
+  .scrub-btn.tl-back,
+  .scrub-btn.tl-fwd {
+    width: auto;
+    min-width: 34px;
+    height: 34px;
+    padding: 0 13px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .scrub-btn.tl-play svg,
+  .scrub-btn.tl-back svg,
+  .scrub-btn.tl-fwd svg { flex: none; }
+  .scrub-btn.tl-play::after,
+  .scrub-btn.tl-back::after,
+  .scrub-btn.tl-fwd::after {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .scrub-btn.tl-play {
+    background: var(--ink);
+    color: var(--paper);
+    border-color: var(--ink);
+  }
+  .scrub-btn.tl-play:hover { border-color: var(--ink); }
+  .scrub-btn.tl-play::after  { content: 'Play'; }
+  .scrub-btn.tl-play[aria-label='Pause']::after { content: 'Pause'; }
+  .scrub-btn.tl-back::after  { content: 'Restart phase'; }
+  .scrub-btn.tl-fwd::after   { content: 'Next phase'; }
+  .scrub-speed.tl-speed::before {
+    content: 'speed ';
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-3);
+  }
+  .scrub.tl::after {
+    content: 'drag the bar to jump between phases';
+    flex: none;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--ink-3);
+  }
+</style>
 </head>
 <body>
 <main>
@@ -137,6 +216,15 @@
           </g>
         </g>
       </svg>
+      <div class="fig-narr" id="poke1-narr" role="status" aria-live="polite">
+        <p class="fig-narr-k">Phase 1 of 5</p>
+        <p class="fig-narr-t">Meet the CPU on the left — the machine your ordinary code runs
+        on. The coral dot walking down its pipeline (fetch → predict → cache → execute) is one
+        instruction stream: a single to-do list worked strictly top to bottom. The two boxes at
+        the top left — “control + branch predict” and “big caches” — are the silicon the CPU
+        spends to keep that one stream moving. The GPU panel on the right stays dimmed for now;
+        watch it wake up in phase 3.</p>
+      </div>
       <div id="poke1-ui"></div>
       <figcaption>Fig. 1 — A design sketch, not a timing benchmark: one sample SM holding two
       sample warps (threads 0–31 and 32–63 of a block) — a real SM hosts many more, and nothing
@@ -352,6 +440,15 @@
         <text class="d-lbl-sm" x="447" y="200" text-anchor="middle">one program; the right machine for each phase</text>
         <text class="d-lbl-sm" x="26" y="230">schematic control flow — transfer details arrive in Act 02 · Grids, Blocks &amp; Threads</text>
       </svg>
+      <div class="fig-narr" id="split-narr" role="status" aria-live="polite">
+        <p class="fig-narr-k">Phase 1 of 4</p>
+        <p class="fig-narr-t">This is the shape of every CUDA program: it alternates between
+        the host (your CPU — the blue boxes) and the device (the GPU — the grid boxes). Right
+        now the host is in its element: “prepare inputs” is ordinary, sequential C code —
+        reading files, filling arrays, making decisions. The blue arrow pointing right is the
+        hand-off: once the inputs are ready, control crosses into GRID 0. Watch the grid’s
+        thread squares light up next.</p>
+      </div>
       <div id="split-ui"></div>
       <figcaption>Fig. 3 — Heterogeneous execution (PMPP §3.2): host phases and device grids
       complement each other. The GPU is not a replacement for the CPU.</figcaption>
@@ -458,6 +555,57 @@
 <script src="../assets/nav.js" data-page="act" data-act="01"
         data-next="acts/02-launch.html|02 · Grids, Blocks &amp; Threads"></script>
 <script>
+/* Phase narration + transport labeling — page-local helpers. The shared
+   engine (assets/diagrams.js) is untouched.
+
+   gpuxNarrate wraps each timeline step's at(t01, i, g01) so a narration
+   panel repaints from the phase index on EVERY phase change — forward,
+   backward, scrub, loop-wrap, and on load (the engine renders step 0 once
+   at boot, so the first phase is narrated immediately). Narration is
+   derived absolutely from the index; no state is accumulated.
+
+   gpuxLabelTransport tags the engine's icon-only buttons with classes so
+   the page CSS above can give them visible text ("Play"/"Pause" follows
+   the engine's aria-label swap). */
+function gpuxNarrate(steps, narrEl, texts){
+  var seen = -1;
+  function paint(i){
+    if (i === seen || !narrEl || !texts || !texts[i]) return;
+    seen = i;
+    var k = narrEl.querySelector('.fig-narr-k');
+    var t = narrEl.querySelector('.fig-narr-t');
+    if (k) k.textContent = 'Phase ' + (i + 1) + ' of ' + texts.length + ' · ' +
+      String(steps[i].label || '').replace(/^\s*\d+\s*·\s*/, '');
+    if (t) t.textContent = texts[i];
+  }
+  return steps.map(function(s){
+    var orig = s.at;
+    return { label: s.label, dur: s.dur,
+      at: function(t, i){ paint(i); if (orig) orig(t, i); } };
+  });
+}
+function gpuxLabelTransport(ctrl){
+  if (!ctrl || !ctrl.el) return;
+  var btns = ctrl.el.querySelectorAll('.scrub-btn'); // [play, back, fwd]
+  if (btns[0]) btns[0].classList.add('tl-play');
+  if (btns[1]) btns[1].classList.add('tl-back');
+  if (btns[2]) btns[2].classList.add('tl-fwd');
+  var sp = ctrl.el.querySelector('.scrub-speed');
+  if (sp) {
+    sp.classList.add('tl-speed');
+    var sync = function(){
+      sp.setAttribute('aria-label', 'Playback speed, currently ' +
+        String(sp.textContent || '').trim());
+    };
+    if (window.MutationObserver) {
+      new MutationObserver(sync).observe(sp, { childList: true, characterData: true, subtree: true });
+    }
+    sync();
+  }
+  ctrl.el.classList.add('tl');
+}
+</script>
+<script>
 document.querySelectorAll('.check').forEach((card,i)=>{
   const b=card.querySelector('.check-btn'), a=card.querySelector('.check-ans');
   if(!b||!a)return;
@@ -520,7 +668,15 @@ const p1paint = (els,state)=>{ els.forEach(el=>{ if(!el) return;
 const p1stat = (id,txt,color,op)=>{ const el=document.getElementById(id); if(!el) return;
   if(el.textContent!==txt) el.textContent=txt;
   el.style.fill=color||''; el.style.opacity=(op==null?1:op); };
-GPUScrubber.create(document.getElementById('poke1-ui'), [
+// Phase narration for Fig. 1 (the “what am I looking at RIGHT NOW” voice).
+const POKE1_NARR = [
+  'Meet the CPU on the left — the machine your ordinary code runs on. The coral dot walking down its pipeline (fetch → predict → cache → execute) is one instruction stream: a single to-do list worked strictly top to bottom. The two boxes at the top left — “control + branch predict” and “big caches” — are the silicon the CPU spends to keep that one stream moving. The GPU panel on the right stays dimmed for now; watch it wake up in phase 3.',
+  'The coral dot keeps flowing because those extras earn their area: the branch predictor guesses which way each if will go so the pipeline rarely has to stop and ask, and the big caches keep likely-needed data close at hand. When a stream does have to stop and wait, that wait is called a stall — and squeezing stalls out of one instruction stream is the CPU’s whole design goal, its latency design. The pink note has the honest catch: control and cache reduce stalls, but neither box performs the arithmetic itself. Next, focus flips to the machine that makes the opposite bet.',
+  'Focus jumps to the right panel: one GPU core, called an SM (streaming multiprocessor), whose single control unit is shared by many threads. The two grids of small squares are warps — squads of 32 threads that always execute the same instruction at the same moment; warp 0 is on the left, warp 1 on the right. Warp 0 has just asked global memory (the GDDR DRAM shelf at the bottom) for data: the coral “load” arrow is that request traveling down. A DRAM round trip takes hundreds of clock cycles, so all 32 of warp 0’s lanes turn coral and stall — watch what the SM does about it.',
+  'Here is the GPU’s signature move: the SM does not sit idle with warp 0. The blue arrow now points at warp 1 — a second squad of 32 threads already resident on the same SM — and the very next cycle the SM issues warp 1’s instruction instead. Switching like this has essentially zero overhead: there is no save-and-restore ritual like a CPU context switch; the hardware just picks a squad that is ready. Warp 0’s dimmed coral lanes are still waiting on DRAM while warp 1’s teal lanes do useful work — watch the gold “data” arrow on the right of the DRAM shelf.',
+  'The gold “data” arrow is warp 0’s answer arriving from DRAM — the moment it lands, warp 0’s lanes turn teal again: the squad is ready to resume. Meanwhile warp 1 kept the SM busy for the whole wait, so the arithmetic did not sit idle even though one warp was stuck on memory. That is latency hiding: no individual thread got any faster — another thread’s work simply covered its wait. Enough ready warps and the arithmetic never idles; that is why the GPU is called a throughput machine, and why your kernel needs plenty of independent threads.'
+];
+const poke1Ctrl = GPUScrubber.create(document.getElementById('poke1-ui'), gpuxNarrate([
   { label:'CPU: control + cache optimize one stream', dur:2.2,
     at:(t)=>{ p1set('p1-cpu',1); p1set('p1-gpu',0.25); p1set('p1-dot',1);
       const d=document.getElementById('p1-dot'); if(d) d.setAttribute('cy',(74+t*150).toFixed(1));
@@ -566,7 +722,9 @@ GPUScrubber.create(document.getElementById('poke1-ui'), [
       p1stat('p1-w1stat','issuing','var(--teal)',1);
       p1set('p1-batch',1);
       p1set('p1-gpunote',0); p1set('p1-gpunote2',0); p1set('p1-gpunote3', t>0.55?1:0); } }
-], { loop:true, label:'CPU latency design vs GPU latency hiding' });
+], document.getElementById('poke1-narr'), POKE1_NARR),
+  { loop:true, label:'CPU latency design vs GPU latency hiding' });
+gpuxLabelTransport(poke1Ctrl);
 </script>
 <script>
 // --- chain vs pile ---
@@ -760,7 +918,15 @@ GPUScrubber.create(document.getElementById('poke1-ui'), [
   // Arrows march continuously; the timeline emphasises them in control-flow order.
   GPUFlow.pulse('#fig-split', { speed: 1 });
 
-  GPUScrubber.create(ui, [
+  // Phase narration for Fig. 3 — the host/device rhythm in words.
+  const SPLIT_NARR = [
+    'This is the shape of every CUDA program: it alternates between the host (your CPU — the blue boxes) and the device (the GPU — the grid boxes). Right now the host is in its element: “prepare inputs” is ordinary, sequential C code — reading files, filling arrays, making decisions. The blue arrow pointing right is the hand-off: once the inputs are ready, control crosses into GRID 0. Watch the grid’s thread squares light up next.',
+    'Control is now on the device: GRID 0 is a launched kernel — one function instantiated as many independent threads. The teal squares lighting in a wave are those threads starting together, each applying the same instruction to its own piece of the data. This is the data-parallel phase the whole arrangement exists for — the host code simply waits while it runs. Watch the arrow on the right carry the finished result back.',
+    'The kernel finished and the host resumes: the blue “consume result” box is ordinary CPU code again, using the answer — printing it, saving it, deciding what happens next. One program has now run on two machines: the GPU did the massive arithmetic; the CPU did the control-heavy bookends. Neither machine replaces the other — they cover for each other’s weaknesses. The story often loops, though: watch the return arrow at the bottom.',
+    'The loop repeats: GRID 1 is a later data-parallel phase, launched exactly the same way, running its own crowd of threads. This back-and-forth — host prepares, device computes, host consumes — is what heterogeneous computing means, and the craft of GPU programming is keeping each phase on the machine built for it. Step or play the figure again to watch the rhythm; the next act opens up the launch line itself.'
+  ];
+
+  const splitCtrl = GPUScrubber.create(ui, gpuxNarrate([
     { label:'Host: prepare inputs (ordinary CPU code)', dur:1.6, at:()=>{
       set('split-arrow-prep',1); set('split-arrow-consume',0.28); set('split-arrow-return',0.22);
       allThreads(1); glow('split-host-prep','var(--blue)'); glow('split-grid0',null); glow('split-grid1',null);
@@ -777,7 +943,9 @@ GPUScrubber.create(document.getElementById('poke1-ui'), [
       set('split-arrow-prep',0.3); set('split-arrow-consume',0.35); set('split-arrow-return',1);
       allThreads(1); glow('split-grid1','var(--teal)'); glow('split-host-consume',null); glow('split-grid0',null);
     } }
-  ], { loop:true, label:'Host/device control-flow schematic' });
+  ], document.getElementById('split-narr'), SPLIT_NARR),
+    { loop:true, label:'Host/device control-flow schematic' });
+  gpuxLabelTransport(splitCtrl);
 })();
 </script>
 </main>
