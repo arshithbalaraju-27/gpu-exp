@@ -13,6 +13,8 @@
   /* page-local figure sizing — cap rendered heights so no block dominates the scroll.
      SVGs keep their viewBox ratio (letterboxed centered); logic untouched. */
   #fig-fork { max-height: 430px; }
+  a.term { text-decoration-style: dotted; text-decoration-color: var(--pink); text-underline-offset: 2px; }
+  a.term:hover { color: var(--blue); text-decoration-style: solid; }
   #fig-loop svg.diag { max-height: 300px; }
   #fig-sweep-svg { max-height: 470px; }
   figure.fig { padding: 16px 18px 14px; }
@@ -58,16 +60,19 @@
   <div class="wrap">
     <p class="kicker">Act 06 · Warp Divergence · PMPP §6.1</p>
     <h1>One instruction, thirty-two opinions</h1>
-    <p class="lede">Thirty-two lanes, one program counter. The moment they disagree, the warp has to
+    <p class="lede">Thirty-two <a class="term" href="../atlas.html#term-lane">lanes</a>, one
+    <a class="term" href="../atlas.html#term-program-counter">program counter</a> — the hardware’s bookmark naming
+    the next instruction. The moment they disagree, the warp has to
     walk both paths itself — every other warp sails on.</p>
     <p>A warp executes <em>one instruction at a time</em> for all 32 of its lanes — one program counter
     marching thirty-two private register sets through one shared instruction stream. The book calls this
-    style <strong>SIMT</strong>, single-instruction multiple-thread: like a CPU's SIMD, one instruction
+    style <strong><a class="term" href="../atlas.html#term-simt">SIMT</a></strong>,
+    single-instruction multiple-thread: like a CPU’s <a class="term" href="../atlas.html#term-simd">SIMD</a>, one instruction
     works on many values at once, but each thread brings its own data in its own registers — nothing to
     pack, no shuffle tax. The price of that convenience is the fork: when lanes take different branches,
     the hardware can't do both at once, so it runs the paths <em>in sequence</em> — one pass for the
     threads that take the then path, another pass for those that take the else path. The book calls this
-    <strong>thread divergence</strong>, and in each pass the lanes that don't belong sit idle. The cost is
+    <strong><a class="term" href="../atlas.html#term-divergence">thread divergence</a></strong>, and in each pass the lanes that don't belong sit idle. The cost is
     real, but it is a cost to <em>this one warp</em>, not to the machine: the SM's other warps never
     notice.</p>
   </div>
@@ -82,27 +87,34 @@
       <p>Act 05 built a tiling machine out of <strong>agreement</strong>. Every thread loaded its own tile
       element, every thread waited at <code>__syncthreads()</code>, and only then did the whole block move
       to the dot-product together. That worked because, moment to moment, the threads were doing the
-      <em>same thing</em>: control flow was uniform. The block cooperates precisely because its warps march
-      in step.</p>
+      <em>same thing</em>: the <a class="term" href="../atlas.html#term-uniform-control-flow">control flow was uniform</a>.
+      The block cooperates precisely because its warps
+      <a class="term" href="../atlas.html#term-lockstep">march in lockstep</a>.</p>
       <p>Then a kernel branches on the data — <code>if (data[i] &gt; threshold)</code> — and the warp's
       compactness turns into a liability. A warp is 32 lanes sharing <strong>one program counter</strong>,
-      so the hardware fetches and issues one instruction for all of them. A CPU guesses a branch and keeps
-      its deep pipeline full; an SM of this era mostly doesn't guess, because here the "branch" isn't one
+      so the hardware fetches and issues one instruction for all of them. A CPU guesses a branch
+      (<a class="term" href="../atlas.html#term-branch-prediction">branch prediction</a>) and keeps its
+      <a class="term" href="../atlas.html#term-pipeline">deep pipeline</a> — its assembly line of instruction
+      stages — full; an SM of this era mostly doesn't guess, because here the "branch" isn't one
       history to predict but 32 independent lanes that may disagree. So the hardware does the only correct
       thing: it lets the lanes that take the then path run while masking the others, then swaps — the warp
-      walks <em>both</em> paths, one after the other. The inactive lanes are handled by <strong>predication</strong>
-      (the reason the book speaks of "prediction"): masked off, committing nothing. Execution stays correct
-      because each lane only commits its own path, and the two paths <strong>reconverge</strong> at the join
+      walks <em>both</em> paths, one after the other. The inactive lanes are handled by
+      <strong><a class="term" href="../atlas.html#term-predication">predication</a></strong>
+      (the reason the book speaks of “prediction”): <a class="term" href="../atlas.html#term-mask">masked</a> off, committing nothing. Execution stays correct
+      because each lane only commits its own path, and the two paths
+      <strong><a class="term" href="../atlas.html#term-reconvergence">reconverge</a></strong> at the join
       point before the next instruction.</p>
       <p>Two honest subtleties, because this is where the intuition usually slips. First, the bill is
       <strong>extra passes for that warp</strong> — warp time = T<sub>then</sub> + T<sub>else</sub>, up to
       2× for the same 32 lanes — and <em>not</em> a machine-wide stall. Every other warp on the SM keeps
-      issuing exactly as before. Second, <strong>agreement is free</strong>: if the predicate comes out the
+      issuing exactly as before. Second, <strong>agreement is free</strong>: if the
+      <a class="term" href="../atlas.html#term-predicate">predicate</a> comes out the
       same for all 32 lanes, there is no fork at all — one pass, indistinguishable from straight-line code.
       So we write predicates the other way, shaped so whole warps agree.</p>
       <p>That rule — one instruction, 32 lanes — will bite somewhere else next act, with the same
       geometry and a different bottleneck: memory. When a warp's lanes issue a load together, whether their
-      addresses line up decides one DRAM transaction or thirty-two. Divergence is the control-flow
+      addresses line up decides one DRAM
+      <a class="term" href="../atlas.html#term-transaction">transaction</a> or thirty-two. Divergence is the control-flow
       consequence; <a href="07-ruler.html">coalescing</a> is the memory one.</p>
     </div>
   </div>
@@ -194,7 +206,7 @@
       else path runs (coral). The warp pays T<sub>then</sub> + T<sub>else</sub> — twice the bar length of a
       warp whose lanes all agree. That extra bar lands on <em>this</em> warp alone: neighbour warp 1, whose
       lanes are uniform, keeps issuing its one pass the whole time. Masking and the join point are the book's
-      simple G80-era model; scrub back and forth freely (rendering is absolute).</figcaption>
+      simple G80-era (2006 teaching-GPU) model; scrub back and forth freely (rendering is absolute).</figcaption>
     </figure>
   </div>
 </section>

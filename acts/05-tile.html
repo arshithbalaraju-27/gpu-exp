@@ -11,6 +11,8 @@
 <link rel="stylesheet" href="../assets/components.css">
 <style>
   /* Act 05 only. Every selector is local to this page's figures or instrumentation. */
+  a.term { text-decoration-style: dotted; text-decoration-color: var(--pink); text-underline-offset: 2px; }
+  a.term:hover { color: var(--blue); text-decoration-style: solid; }
   figure.fig { padding: 16px 18px 14px; }
   figure.fig figcaption { margin-top: 10px; padding-top: 8px; }
   #fig-tile-phase { max-height: 660px; }
@@ -87,7 +89,7 @@
   <div class="wrap">
     <p class="kicker">Act 05 · Shared-Memory Tiling · PMPP Ch. 5, §5.3–5.4</p>
     <h1>Shared-Memory Tiling: make global memory rare</h1>
-    <p class="lede">Two hundred fifty-six threads walk to DRAM together, set their cargo on a little
+    <p class="lede">Two hundred fifty-six threads walk to <a class="term" href="../atlas.html#term-dram">DRAM</a> together, set their cargo on a little
     gold stage, wait for the whole company to arrive — then each staged value does sixteen jobs.</p>
     <p>Naive matrix multiplication keeps fetching overlapping rows and columns from global memory.
     Tiling turns that repetition into a choreography: stage one A tile and one B tile in
@@ -102,10 +104,13 @@
     <p class="kicker">From the last acts</p>
     <h2>The block becomes a memory-saving ensemble</h2>
     <p>Act 04 put global memory at the far, high-latency end of the hierarchy. Act 03 showed how
-    resident warps can cover a wait with other work. But latency hiding is not a license for unlimited
+    resident <a class="term" href="../atlas.html#term-warp">warps</a> can cover a wait with other work. But latency hiding is not a license for unlimited
     traffic: in square naive matmul, N² outputs each request 2N inputs, so the grid issues
-    <strong>2N³ global reads</strong>. Each FMA consumes a fresh A value and a fresh B value from DRAM;
-    bandwidth can become the ceiling long before the arithmetic units reach theirs.</p>
+    <strong>2N³ global reads</strong>. Each <a class="term" href="../atlas.html#term-fma">FMA</a> — a fused
+    multiply-add, the single a×b+c step this act counts — consumes a fresh A value and a fresh B value from
+    DRAM, and every one of those reads moves bytes:
+    <a class="term" href="../atlas.html#term-bandwidth">bandwidth</a> (bytes moved per second) can become the
+    ceiling long before the arithmetic units reach theirs.</p>
     <p>The design response is not a bigger trip to DRAM. It is a smaller, shared working set. A block
     owning a 16×16 C tile lets its 256 threads cooperatively fetch one A element and one B element each.
     The two gold 16×16 arrays cost only <strong>2 kB per block</strong>. In return, each staged element
@@ -114,8 +119,10 @@
     the book’s <em>locality</em>.</p>
     <p>The tax is coordination and capacity. One <code>__syncthreads()</code> must publish every producer’s
     value before any consumer reads; another must keep the next load from overwriting a value a slower
-    thread still needs. Shared memory is partitioned among resident blocks, so a larger footprint can
-    leave fewer warps available for latency hiding. And the guards ahead have their own fine print: all
+    thread still needs. <a class="term" href="../atlas.html#term-shared-memory">Shared memory</a> — the
+    block-private on-chip scratchpad, this act’s gold stage — is partitioned among resident blocks, so a
+    larger footprint can leave fewer warps available for
+    <a class="term" href="../atlas.html#term-latency-hiding">latency hiding</a>. And the guards ahead have their own fine print: all
     threads still meet at the barriers here, but what happens when threads <em>within one warp</em> take
     different paths through an <code>if</code>? Act 06 opens that door.</p>
   </div>
@@ -277,7 +284,8 @@
     <pre><span class="tk-kw">dim3</span> block(<span class="tk-num">16</span>, <span class="tk-num">16</span>);  <span class="tk-cm">// 256 threads = 8 warps</span>
 <span class="tk-kw">dim3</span> grid((N + <span class="tk-num">15</span>)/<span class="tk-num">16</span>, (N + <span class="tk-num">15</span>)/<span class="tk-num">16</span>);
 tiledMatmul&lt;&lt;&lt;grid, block&gt;&gt;&gt;(A, B, C, N);</pre>
-    <p>Both barriers are outside divergent conditionals. Even a thread whose load took the
+    <p>Both barriers are outside <a class="term" href="../atlas.html#term-divergence">divergent conditionals</a>
+    — a branch where lanes inside one warp disagree (Act 06). Even a thread whose load took the
     <code>else 0.0f</code> path reaches the same two barriers as every other thread in its block. The load
     guard decides <em>what enters shared memory</em>; the final store guard independently decides
     <em>whether this thread owns a real C element</em>.</p>
@@ -305,7 +313,7 @@ tiledMatmul&lt;&lt;&lt;grid, block&gt;&gt;&gt;(A, B, C, N);</pre>
             <g id="coal-addresses"></g>
             <rect class="d-note" x="24" y="276" width="852" height="38" rx="8"/>
             <text class="d-lbl-sm" x="450" y="292" text-anchor="middle">16 floats × 4 B = 64 contiguous bytes per tile row</text>
-            <text class="d-lbl-sm" x="450" y="307" text-anchor="middle">favorable for coalescing; exact transactions still depend on device, alignment and masks</text>
+            <text class="d-lbl-sm" x="450" y="307" text-anchor="middle">favorable for <a class="term" href="../atlas.html#term-coalescing">coalescing</a>; exact transactions still depend on device, alignment and masks</text>
           </svg>
         </div>
         <p id="fig-coalesce-readout" class="act05-readout" aria-live="polite">Lane 0: ty=0, tx=0 → A[row×N + m×16 + 0]. Its sixteen-lane row group requests base+0…base+15.</p>
@@ -318,8 +326,10 @@ tiledMatmul&lt;&lt;&lt;grid, block&gt;&gt;&gt;(A, B, C, N);</pre>
         tile row; tx selects neighboring K columns.</p>
         <p><strong>B:</strong> <code>B[(m*16+ty)*N + col]</code>, with <code>col=bx*16+tx</code>. Again,
         only tx changes within a row group, so addresses differ by one float.</p>
-        <p>Contiguous is not a promise of “one transaction, always.” It is the favorable access pattern
-        the hardware can consolidate.</p>
+        <p>Contiguous is not a promise of “one transaction, always.” A
+        <a class="term" href="../atlas.html#term-transaction">transaction</a> is one DRAM request the memory system
+        bills for a warp’s access — Act 07 shows how the coalescer merges them. Contiguity is only the favorable
+        access pattern the hardware can consolidate.</p>
       </aside>
     </div>
   </div>
@@ -428,10 +438,11 @@ one full interior block-phase:
   shared reads = 2 × 16 × 16 × 16  = 8,192 floats
   arithmetic   = 16 × 16 × 16 FMAs = 4,096 FMAs = 8,192 FLOPs
   CGMA         = 8,192 / 512       =    16 FLOPs per global access</code></pre>
-    <p>The book’s G80 bandwidth ceiling therefore rises from 86.4/4 = 21.6 GFLOP/s at naive CGMA 1
-    to (86.4/4)×16 = <strong>345.6 GFLOP/s</strong> at CGMA 16, close to its stated 367-GFLOP/s
-    arithmetic peak. This is an upper-bound roofline: tiling eases the global-bandwidth limit; it does
-    not guarantee measured code reaches 345.6 GFLOP/s.</p>
+    <p>The book’s G80 bandwidth ceiling therefore rises from 86.4/4 = 21.6 <a class="term" href="../atlas.html#term-gflops">GFLOP/s</a>
+    (billions of floating-point operations per second) at naive CGMA 1 to (86.4/4)×16 =
+    <strong>345.6 GFLOP/s</strong> at CGMA 16, close to its stated 367-GFLOP/s arithmetic peak. This is an
+    upper-bound <a class="term" href="../atlas.html#term-roofline">roofline</a>: tiling eases the global-bandwidth
+    limit; it does not guarantee measured code reaches 345.6 GFLOP/s.</p>
 
     <h3>Why the guarded N = 100 kernel reads 140,000 valid floats</h3>
     <p>N = 100 needs seven phases and a 7×7 output grid. The ideal expression 2N³/16 =
@@ -456,8 +467,9 @@ kernel&lt;&lt;&lt;grid, block, <span class="tk-hl">bytes</span>&gt;&gt;&gt;(A, B
     fill the shared budget. But its 768-thread cap permits only <strong>⌊768/256⌋ = 3</strong> blocks:
     this kernel is thread-slot-limited first, leaving just 6 kB of shared memory resident (registers
     must also fit). At 5 kB per block, shared capacity alone would allow ⌊16/5⌋ = 3 blocks. Fewer
-    resident blocks mean fewer warps available for latency hiding; <strong>occupancy</strong> is resident
-    warps divided by the hardware maximum.</p>
+    resident blocks mean fewer warps available for latency hiding;
+    <a class="term" href="../atlas.html#term-occupancy"><strong>occupancy</strong></a> — a term Act 08 picks up in
+    full — is resident warps divided by the hardware maximum.</p>
   </div>
 </section>
 
@@ -520,8 +532,9 @@ kernel&lt;&lt;&lt;grid, block, <span class="tk-hl">bytes</span>&gt;&gt;&gt;(A, B
     <p class="kicker">Run It</p>
     <h2>Predict the counter before the kernel proves it</h2>
     <div class="runcard">
-      <p>Use the lab’s tiled-matmul bench to vary TILE_WIDTH and inspect global reads. Start with a
-      divisible width and predict the TILE_WIDTH-fold reduction. Then try N=100 with 16-wide tiles:
+      <p>Use the lab’s tiled-matmul bench to vary <a class="term" href="../atlas.html#term-tile">TILE_WIDTH</a>
+      — the tile’s edge length, T — and inspect global reads. Start with a divisible width and predict the
+      TILE_WIDTH-fold reduction. Then try N=100 with 16-wide tiles:
       the guarded kernel makes <strong>140,000 valid reads</strong>, not the idealized 125,000. Finally,
       remove only the read guard at the ragged edge: a wrong answer need not come with a crash.</p>
       <a class="btn" href="../lab.html">Open the lab</a>
