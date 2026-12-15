@@ -56,9 +56,10 @@
     <span class="kicker">Act 03 · SMs, Warps &amp; Latency Hiding · PMPP Ch. 4 + §6.1</span>
     <h1>SMs, Warps &amp; Latency Hiding: from blocks to warps</h1>
     <p class="lede">You launched 1,024 threads. Where are they actually standing? Down one level,
-    thread blocks become tenants of streaming multiprocessors (SMs), threads roll up into warps
-    of 32, and the hardware quietly
-    juggles those warps to hide hundreds of cycles of waiting.</p>
+    thread blocks become tenants of <a class="term" href="../atlas.html#term-sm">streaming
+    multiprocessors (SMs)</a> — the GPU’s machine rooms — and threads roll up into
+    <a class="term" href="../atlas.html#term-warp">warps</a> of 32, scheduled together as squads.
+    The hardware quietly juggles those warps to hide hundreds of cycles of waiting.</p>
   </div>
 </section>
 
@@ -74,12 +75,15 @@
     <p>Here is the bet. A thread that asks global memory for data waits hundreds of cycles — if
     the room had only that one thread to work on, its execution units would sit idle almost all
     the time. So the room keeps <em>many</em> warps on call instead: groups of 32 threads that
-    live, issue, and are scheduled together as a single unit. The moment a warp starts waiting,
-    the scheduler selects another — and the switch itself costs nothing, because every thread's
+    live, <a class="term" href="../atlas.html#term-issue">issue</a> (send their next instruction
+    into execution), and are scheduled together as a single unit. The moment a warp starts waiting,
+    the <a class="term" href="../atlas.html#term-scheduler">warp scheduler</a> — the hardware that
+    chooses a ready warp — selects another. The switch itself costs nothing, because every thread's
     registers are already allocated and sitting on the SM. The wait never disappears; it gets
     <em>covered</em>. Watch it happen on the cycle ruler below.</p>
     <p>The bet has fine print, and the rest of this act reads it closely. Warps come whole —
-    a block of 48 threads occupies two of them and leaves 16 lane positions idle. The barrier
+    a block of 48 threads occupies two of them and leaves 16 <a class="term" href="../atlas.html#term-lane">lane
+    positions</a> — individual thread slots within a warp — idle. The barrier
     you'll meet stops at the block's wall: in the book's model, separate blocks can never
     synchronize mid-kernel. That restriction is not an accident to work around — it is what
     makes blocks independent, free to run in any order on any number of rooms, so the same grid
@@ -94,12 +98,14 @@
     <span class="kicker">The Poke</span>
     <h2>Eight scheduling slots inside one SM</h2>
     <p>Warp A issues a global load, then cannot issue its dependent instruction until the data
-    arrives. The scheduler leaves A resident but stops selecting it; warp B issues useful work in
-    the meantime. When A becomes ready, it can be selected again. That is <strong>latency hiding</strong>:
-    the wait still exists, but other work occupies the execution resources.</p>
+    arrives. The scheduler leaves A resident — living on the SM with its resources still assigned —
+    but stops selecting it; warp B issues useful work in the meantime. When A becomes ready, it can
+    be selected again. That is <strong>latency hiding</strong>: the wait still exists, but other
+    work occupies the execution resources.</p>
     <p class="margin-note">The ruler is deliberately compressed into eight schematic slots. It is
     <strong>not</strong> claiming that DRAM returns in six cycles — PMPP describes global-memory
-    waits in the hundreds of cycles.</p>
+    waits in the hundreds of cycles. G80 and GT200 are NVIDIA’s 2006 and 2008 GPU generations;
+    their numbers here are the book’s teaching-model limits, not universal modern-GPU specs.</p>
 
     <figure class="fig">
       <svg id="pokeSvg" class="diag" viewBox="0 0 720 356" width="100%" role="img"
@@ -577,7 +583,8 @@
         SM, the block is subdivided into warps of consecutive linear thread IDs.</p>
         <p style="margin-top:10px">Warp = <em>scheduling unit</em>, not a CUDA grid dimension and
         not an independent block. An instruction issued for the warp has up to 32 active thread
-        values; divergent paths are Act 06’s subject.</p>
+        values; <a class="term" href="../atlas.html#term-divergence">divergent paths</a> — lanes in
+        one warp taking different branches — are Act 06’s subject.</p>
       </aside>
     </div>
 
@@ -628,6 +635,13 @@
     </figure>
 
     <!-- SM INTERIOR: what a "CUDA core" actually is (book: Ch 1 §1.2, Ch 4 §4.5/Fig 4.10, Ch 5 §5.4, Ch 6 §6.3) -->
+    <p>Inside the SM, <a class="term" href="../atlas.html#term-sp">streaming processors (SPs)</a>
+    are arithmetic units: each pairs a multiply–add (MAD) unit — multiplication and addition in one
+    operation — with a multiplier, while <a class="term" href="../atlas.html#term-sfu">special
+    function units (SFUs)</a> handle square roots and transcendentals such as sine and cosine.
+    Fetch reads the next instruction, dispatch routes it to an execution unit, and the
+    <a class="term" href="../atlas.html#term-register-file">register file</a> is the SM’s finite pool
+    of private thread registers.</p>
     <div class="figrow" style="margin-top:24px">
       <figure class="fig">
         <svg id="fig-sm" class="diag" viewBox="0 0 600 330" width="100%" role="img"
@@ -863,7 +877,9 @@
         <strong class="tk-num">14</strong> available warps for full latency tolerance. Scheduling
         eight independent instructions instead gives more slack and lowers the estimate to
         <strong class="tk-num">7</strong> warps (§6.3). More instructions per thread can sometimes
-        beat more residency — occupancy is a means, not the goal.</p>
+        beat more residency — <a class="term" href="../atlas.html#term-occupancy">occupancy</a>
+        (resident warps divided by the SM’s hardware maximum, or how full its warp slots are; the
+        full bill arrives in Act 08) is a means, not the goal.</p>
       </div>
       <div>
         <h3>Linearization: x → y → z</h3>

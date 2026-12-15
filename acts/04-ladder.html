@@ -53,10 +53,11 @@
     <span class="kicker">Act 04 · The Memory Hierarchy · PMPP Ch. 5</span>
     <h1>The Memory Hierarchy: CUDA device memories</h1>
     <p class="lede">Global memory can take <strong>hundreds of cycles</strong> to answer, and
-    a naive matrix multiplication asks it for <strong>2N³ floats</strong>. CUDA’s memory types
-    put different visibility, lifetime, capacity, and speed within the programmer’s control.
-    Performance starts with knowing where each variable actually lives — and who else is
-    allowed to see it.</p>
+    a naive <a class="term" href="../atlas.html#term-matmul">matrix multiplication</a> — each output
+    combines one matrix row with one matrix column — asks it for <strong>2N³ floats</strong>.
+    CUDA’s memory types put different visibility, lifetime, capacity, and speed within the
+    programmer’s control. Performance starts with knowing where each variable actually lives — and
+    who else is allowed to see it.</p>
   </div>
 </section>
 
@@ -71,18 +72,24 @@
     eventually arrive</em>. A kernel whose every warp is dominated by global-memory traffic
     runs out of ready work to hide behind: the loads are not merely slow, they all pour
     through the same finite pipe. The scheduler can hide <em>latency</em>; it cannot conjure
-    <em>bandwidth</em>.</p>
+    <em><a class="term" href="../atlas.html#term-bandwidth">bandwidth</a></em> — the bytes that
+    pipe can deliver per second.</p>
     <p>CUDA’s answer is unusual: it hands the memory system to you. Instead of one uniform
-    memory, every variable declaration chooses a storage class — registers at the thread’s
-    fingertips, shared memory one step away for the whole block, constant memory behind a
-    small on-chip cache, and global memory out in DRAM, three rooms away. The ladder stacks
-    by distance, and distance is real. But the sharper axis is <strong>scope</strong> — who
-    is allowed to see the value. A register cannot serve the block; a block’s shared
-    allocation cannot serve the grid; only global and constant storage outlive the kernel
+    memory, every variable declaration chooses a storage class — the kind of storage selected by
+    that declaration — such as registers at the thread’s fingertips, shared memory one step away
+    for the whole block, constant memory behind a small on-chip
+    <a class="term" href="../atlas.html#term-constant-cache">constant cache</a> (a nearby holding
+    area for copied values), and global memory out in DRAM, three rooms away. The ladder stacks
+    by distance, and distance is real. But the sharper axis is
+    <strong><a class="term" href="../atlas.html#term-scope">scope</a></strong> — who is allowed to
+    see the value. A register cannot serve the block; a block’s shared allocation — its reserved
+    chunk of memory — cannot serve the grid; only global and constant storage outlive the kernel
     launch. Distance is latency; scope is the contract you sign with the declaration.</p>
     <p>The contract has fine print. Fast storage is small and private: automatic
-    <em>arrays</em> normally land in per-thread <strong>local memory</strong> — off-chip,
-    with global storage’s long delays — unless every index is a compile-time constant. The
+    <em>arrays</em> normally land in per-thread
+    <strong><a class="term" href="../atlas.html#term-local-memory">local memory</a></strong> —
+    “local” means private to one thread, not nearby; this storage is off-chip, with global
+    storage’s long delays — unless every index is a compile-time constant. The
     escape is <em>reuse</em>: stage a heavily used slice of global data in
     <code>__shared__</code> memory, synchronize its producers and consumers, and serve the
     repeated accesses on-chip. The next act turns that one move into tiled matrix
@@ -94,14 +101,16 @@
 <section class="sec-3">
   <div class="wrap">
     <span class="kicker">The Poke</span>
-    <h2>Four shelves, five routes to the ALU</h2>
-    <p>The word “ladder” compares cost and distance; it is not a claim that one value must
-    migrate through every memory type — the four shelves are independent storage choices.
-    Step through the routes. The rail on the left is the real decision axis:
-    <strong>scope</strong>, who is allowed to see the value. The dashed wall marks the SM
-    boundary: above it, storage is on-chip; below it, you are in DRAM. Constant memory sits
-    below the wall but is served through the cache that straddles it — which is why it gets
-    two routes: a hit and a miss. Click any shelf to jump straight to its route.</p>
+    <h2>Four shelves, five arithmetic routes</h2>
+    <p>The destination is the <a class="term" href="../atlas.html#term-alu">ALU</a> — the arithmetic
+    logic unit, the hardware consuming each value for a calculation. The word “ladder” compares
+    cost and distance; a “rung” is one storage choice, not a step every value must climb — the
+    four shelves are independent storage choices. Step through the routes. The rail on the left
+    is the real decision axis: <strong>scope</strong>, who is allowed to see the value. The dashed
+    wall marks the SM boundary: above it, storage is on-chip; below it, you are in DRAM. Constant
+    memory sits below the wall but is served through the cache that straddles it — which is why
+    it gets two routes: a hit (the nearby copy can answer) and a miss (the request must go farther).
+    Click any shelf to jump straight to its route.</p>
 
     <figure class="fig">
       <style>
@@ -212,9 +221,12 @@
     <span class="kicker">Ground Truth</span>
     <h2>Why the naive kernel drowns</h2>
     <p>One output element of C = A×B is a dot product: it consumes a whole row of A and a
-    whole column of B — <strong>2N floats</strong> — to produce a single number. Step through
-    one output’s inner loop, then widen N and watch the totals. The margin note holds the
-    escape hatch.</p>
+    whole column of B — <strong>2N floats</strong> — to produce a single number. The
+    <a class="term" href="../atlas.html#term-cgma">CGMA</a> — compute-to-global-memory-access
+    ratio — counts FLOPs (floating-point operations) per global-memory access, and
+    <a class="term" href="../atlas.html#term-gflops">GFLOP/s</a> means billions of FLOPs per
+    second. Step through one output’s inner loop, then widen N and watch the totals. The margin
+    note holds the escape hatch.</p>
     <div class="figrow">
       <figure class="fig" id="fig-cgma">
         <style>
@@ -301,9 +313,10 @@
         inner-loop iteration performs two global reads for one multiply and one add, so
         CGMA = 2 FLOPs / 2 accesses = 1.0. The counters are exact for the naive kernel — 2N
         reads per output, 2N³ across the grid — while the streaming dots, the fill order, and
-        the bar emphasis are schematic. The bars are a bandwidth roofline drawn at true
-        relative scale (21.6 of 367 GFLOP/s), not a measured runtime or latency
-        calculation.</figcaption>
+        the bar emphasis are schematic. The bars are a
+        <a class="term" href="../atlas.html#term-roofline">bandwidth roofline</a> — the performance
+        ceiling set by how quickly memory can feed arithmetic — drawn at true relative scale
+        (21.6 of 367 GFLOP/s), not a measured runtime or latency calculation.</figcaption>
       </figure>
       <aside class="margin-note">
         <p><strong>Reuse changes the limit.</strong> Tiled matmul stages a TILE_WIDTH×TILE_WIDTH
@@ -386,8 +399,9 @@ This is a bandwidth roofline, not a measured runtime or a latency calculation.</
             <tr>
               <td><code>float s;</code><span class="st-sub">automatic <em>scalar</em></span></td>
               <td><span class="st-chip st-teal">register</span> — on-chip, normally. Fast but
-              limited: register pressure can force spills into the thread’s local
-              allocation.</td>
+              limited: <a class="term" href="../atlas.html#term-register-pressure">register
+              pressure</a> (overlapping live values demanding scarce registers) can force spills —
+              overflow into the thread’s local allocation.</td>
               <td>one thread</td>
               <td>this kernel invocation</td>
             </tr>
