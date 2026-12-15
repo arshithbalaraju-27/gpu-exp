@@ -388,6 +388,47 @@ test('scrubber: pointer seek maps clientX onto the track; a zero-width track is 
   assert.equal(h.track.getAttribute('aria-valuenow'), '50', 'no NaN / no jump');
 });
 
+test('scrubber: opt-in prevStep makes Back leave the current phase', () => {
+  // Narration readers asked for a real previous-phase button: by default Back
+  // only restarts the current phase; prevStep:true walks back one phase when
+  // already sitting at a phase start (first press mid-phase still restarts it).
+  const h = harness([{ label: 'a', dur: 1 }, { label: 'b', dur: 1 }, { label: 'c', dur: 1 }], { prevStep: true });
+  h.btnFwd.dispatch('click'); // phase b
+  h.btnFwd.dispatch('click'); // phase c
+  h.btnBack.dispatch('click'); // at phase-c start → previous phase (b)
+  assert.equal(h.calls[h.calls.length - 1].i, 2 - 1, 'Back from a phase start must step to the previous phase');
+  assert.equal(h.calls[h.calls.length - 1].t01, 0);
+  h.ctrl.seek(0.5); // mid phase b (b spans t01 0.333–0.667)
+  h.btnBack.dispatch('click'); // mid-phase → restart current phase
+  assert.equal(h.calls[h.calls.length - 1].i, 1, 'mid-phase Back restarts the current phase');
+  assert.equal(h.calls[h.calls.length - 1].t01, 0);
+  h.btnBack.dispatch('click'); // at phase-b start → phase a
+  assert.equal(h.calls[h.calls.length - 1].i, 0);
+  h.btnBack.dispatch('click'); // at phase-a start → clamped, stays
+  assert.equal(h.calls[h.calls.length - 1].i, 0);
+});
+
+test('scrubber: onPhase fires on init, on steps, and on seeks — but not redundantly', () => {
+  const seen = [];
+  // prevStep so Back genuinely changes phase (default Back only restarts it)
+  const h = harness([{ label: 'a', dur: 1 }, { label: 'b', dur: 1 }], { prevStep: true, onPhase: (i, step) => seen.push([i, step.label]) });
+  assert.deepEqual(seen[0], [0, 'a'], 'fires once on init for the first phase');
+  h.btnFwd.dispatch('click');
+  assert.deepEqual(seen[seen.length - 1], [1, 'b'], 'fires on step-forward');
+  h.btnBack.dispatch('click');
+  assert.equal(seen[seen.length - 1][0], 0, 'fires on backward navigation');
+  h.btnBack.dispatch('click'); // at phase-a start, clamped — no phase change
+  assert.equal(seen.length, 3, 'does not refire when the phase has not changed');
+});
+
+test('scrubber: a throwing setPointerCapture never breaks pointer seeking', () => {
+  const h = harness([{ label: 'a', dur: 1 }]);
+  h.track.setPointerCapture = () => { throw new Error('detached pointer'); };
+  h.track.rect = { left: 0, top: 0, width: 100, height: 8 };
+  h.track.dispatch('pointerdown', { clientX: 50 });
+  assert.equal(h.track.getAttribute('aria-valuenow'), '50', 'seek still applied despite the capture failure');
+});
+
 test('scrubber: arrow keys nudge, space toggles, destroy unmounts and stops', () => {
   const h = harness([{ label: 'a', dur: 1 }]);
   h.track.dispatch('keydown', { key: 'ArrowRight' });

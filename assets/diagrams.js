@@ -256,6 +256,7 @@
         activeIdx = loc.i;
         stepOut.textContent = steps[loc.i].label;
         track.setAttribute('aria-valuetext', steps[loc.i].label || ('Phase ' + (loc.i + 1)));
+        if (opts.onPhase) { opts.onPhase(loc.i, steps[loc.i]); }
       }
       if (steps[loc.i].at) { steps[loc.i].at(loc.t01, loc.i, g); }
     }
@@ -339,7 +340,15 @@
     /* --- events --- */
     btnPlay.addEventListener('click', toggle);
     btnBack.addEventListener('click', function () {
-      seek(bounds[Math.max(activeIdx, 0)] / total); // start of current phase
+      /* Default: restart the current phase. With opts.prevStep, a press that
+         already sits at a phase start walks back one phase instead (looping
+         timelines wrap to the last phase), mirroring the Next button. */
+      var idx = Math.max(activeIdx, 0);
+      if (opts.prevStep && Math.abs(time - bounds[idx]) < 1e-6) {
+        idx = idx - 1;
+        if (idx < 0) { idx = opts.loop ? steps.length - 1 : 0; }
+      }
+      seek(bounds[idx] / total);
     });
     btnFwd.addEventListener('click', function () {
       var next = activeIdx + 1;
@@ -361,7 +370,11 @@
     }
     track.addEventListener('pointerdown', function (e) {
       dragging = true;
-      if (track.setPointerCapture) { track.setPointerCapture(e.pointerId); }
+      /* Chrome throws if the pointer is already released (detached pointers
+         after a tab switch); a failed capture must never kill the seek. */
+      try {
+        if (track.setPointerCapture) { track.setPointerCapture(e.pointerId); }
+      } catch (err) { /* pointer already gone — seek anyway */ }
       seekFromEvent(e);
     });
     track.addEventListener('pointermove', function (e) { if (dragging) { seekFromEvent(e); } });
