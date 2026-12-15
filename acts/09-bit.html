@@ -113,8 +113,10 @@
   <div class="wrap">
     <p class="kicker">Act 09 · Floating-Point Precision · PMPP Ch. 7</p>
     <h1>Four float32s. One exact sum. Three answers.</h1>
-    <p class="lede">Add 1, 2⁻²⁴, 2⁻²⁴, 2⁻²⁴ from left to right in float32 and every
-    half-ULP addition ties back to 1. Change only the parentheses and a small term survives:
+    <p class="lede">Add 1, 2⁻²⁴, 2⁻²⁴, 2⁻²⁴ from left to right in
+    <a class="term" href="../atlas.html#term-float32">float32</a> and every half-ULP addition
+    — a <a class="term" href="../atlas.html#term-ulp">ULP</a> is the gap between two neighboring
+    representable floats — ties back to 1. Change only the parentheses and a small term survives:
     the pairwise tree returns 1.00000011920928955078125. Reverse the list and it returns
     1.0000002384185791015625.</p>
   </div>
@@ -128,10 +130,13 @@
     <p style="max-width:66ch">Act 08 watched a fixed budget of registers decide how many warps
     could stay resident. This act watches a much older fixed budget: the 32 bits a float32 spends
     to stand in for the real numbers. IEEE 754 makes a real number into a tiny place-value machine:
-    a sign chooses the direction, a biased exponent chooses a binade, and stored mantissa bits
-    choose a rung inside it. Normal floats keep their leading 1 implicit, so 23 stored mantissa
-    bits provide a 24-bit significand. That fixed budget buys an enormous range—but most real
-    numbers land between rungs and must be rounded.</p>
+    a sign chooses the direction, a biased exponent chooses a
+    <a class="term" href="../atlas.html#term-binade">binade</a> — the interval between adjacent
+    powers of two, like [1, 2) or [2, 4) — and stored
+    <a class="term" href="../atlas.html#term-mantissa">mantissa</a> bits
+    choose a rung inside that interval. Normal floats keep their leading 1 implicit, so 23 stored
+    mantissa bits provide a 24-bit significand. That fixed budget buys an enormous range—but most
+    real numbers land between rungs and must be rounded.</p>
     <p style="max-width:66ch"><strong>Precision</strong> is the format’s bit budget;
     <strong>accuracy</strong> is the error introduced by operations. Addition aligns exponents
     before adding significands, and low-order bits can fall beyond the last stored place. Exact
@@ -211,7 +216,9 @@
       </div>
       <figcaption>Fig. 1 — The actual binary32 encoding, not a decimal approximation. For normal
       values, <code>(−1)^S × (1 + M/2²³) × 2^(E−127)</code>. With E=0 the hidden 1 disappears:
-      zero and subnormals use <code>(−1)^S × (M/2²³) × 2⁻¹²⁶</code>. The neighbor buttons move by
+      zero and <a class="term" href="../atlas.html#term-denormal">subnormals</a> (also called
+      <em>denormals</em> — the same numbers, older name) use
+      <code>(−1)^S × (M/2²³) × 2⁻¹²⁶</code>. The neighbor buttons move by
       one representable, and every decimal readout is expanded exactly from the bits.</figcaption>
     </figure>
   </div>
@@ -223,7 +230,8 @@
     <p class="kicker">Order Is Part of the Answer · Live</p>
     <h2>Same four inputs. Watch the sums split.</h2>
     <p>Every input below is rounded to float32 before any addition. Each float32 operation uses
-    <code>Math.fround(a + b)</code>: JavaScript adds in binary64, then rounds the result to
+    <code>Math.fround(a + b)</code>: JavaScript adds in binary64 (the 64-bit double format),
+    then rounds the result to
     binary32. The exact-real column is computed separately with integer arithmetic on the input
     bits—not by pretending float64 is exact.</p>
 
@@ -269,7 +277,7 @@
             <tr><th scope="row">sequential · (((a+b)+c)+d)</th><td id="order-seq-value"></td><td id="order-seq-bits"></td><td id="order-seq-diff"></td></tr>
             <tr><th scope="row">pairwise tree · (a+b)+(c+d)</th><td id="order-tree-value"></td><td id="order-tree-bits"></td><td id="order-tree-diff"></td></tr>
             <tr><th scope="row">reversed · (((d+c)+b)+a)</th><td id="order-rev-value"></td><td id="order-rev-bits"></td><td id="order-rev-diff"></td></tr>
-            <tr><th scope="row">Kahan, original order</th><td id="order-kahan-value"></td><td id="order-kahan-bits"></td><td id="order-kahan-diff"></td></tr>
+            <tr><th scope="row"><a class="term" href="../atlas.html#term-kahan-summation">Kahan</a>, original order — compensated summation that carries what each addition rounds away (Trap &amp; Fix below)</th><td id="order-kahan-value"></td><td id="order-kahan-bits"></td><td id="order-kahan-diff"></td></tr>
           </tbody>
         </table>
       </div>
@@ -282,8 +290,12 @@
 
     <aside class="margin-note">
       <p><strong>A fixed tree does not randomly change its answer.</strong> For fixed inputs, operation
-      geometry, rounding mode, and hardware, the same reduction tree is reproducible. Run-to-run drift
-      needs an order that actually varies—for example atomic accumulation or dynamic work assignment.
+      geometry, rounding mode, and hardware, the same
+      <a class="term" href="../atlas.html#term-reduction">reduction</a> tree — Act 06's tournament
+      of pairwise sums — is reproducible. Run-to-run drift
+      needs an order that actually varies—for example
+      <a class="term" href="../atlas.html#term-atomic-operation">atomic</a> accumulation (an update
+      the hardware protects from colliding writers) or dynamic work assignment.
       A parallel tree can differ from a serial loop even when both are perfectly deterministic.</p>
       <p style="margin-top:10px">PMPP’s example makes the tree more accurate, but that is not a law of
       nature. Judge an order against an exact or higher-precision reference and an application’s error
@@ -367,7 +379,7 @@
         <text class="d-lbl-sm" x="80" y="250" fill="var(--pink)">PMPP §7.4 names the upper neighbor 2.5; both neighbors are equally near.</text>
       </svg>
       <figcaption>Fig. 4 — A tie is not “no nearest number”; it is two equally near numbers.
-      IEEE round-to-nearest-even chooses the significand whose last stored bit is 0, here 1.00₂×2¹=2.0.
+      IEEE <a class="term" href="../atlas.html#term-round-to-nearest-even">round-to-nearest-even</a> chooses the significand whose last stored bit is 0, here 1.00₂×2¹=2.0.
       PMPP §7.4 discusses the same ideal sum using 2.5 as its representable choice; §7.5’s sequential
       reduction makes the small operands disappear. This page uses IEEE’s explicit tie rule.</figcaption>
     </figure>
@@ -569,7 +581,8 @@ G80 / GT200 inversion:     up to 2 ULP</code></pre>
       <p>Direct Coulomb Summation accumulates many <code>charge / distance</code> terms at every
       grid point. Act 10’s private per-thread accumulator avoids atomic races and gives each point
       an explicit addition order; the next optimizations then reuse work and change instruction
-      mixtures. The throughput numbers matter only alongside numerical validation.</p>
+      mixtures. The throughput numbers — GFLOPS, billions of floating-point operations per second —
+      matter only alongside numerical validation.</p>
       <p><a class="btn" href="10-capstone.html">Continue to Act 10 · The DCS Case Study →</a></p>
       <p style="margin-bottom:0"><a href="../lab.html">Open the Lab</a> to reproduce the float32
       reduction-order experiment and compare it with a higher-precision reference.</p>

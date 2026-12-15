@@ -19,7 +19,8 @@
     <p class="kicker">Act 10 · The DCS Case Study · PMPP Ch. 9</p>
     <h1>One kernel, nine acts: 186 → 863 GFLOPS</h1>
     <p class="lede">This is the case study the whole book has been building toward.
-    The problem is real — place ions into a protein before a molecular-dynamics run —
+    The problem is real — place ions (charged atoms) into a protein before a
+    molecular-dynamics run (a long simulation of the molecule's atoms moving) —
     and the book optimizes the same kernel, version after version, from a naive loop
     to a three-GPU pipeline. You already own every move on the ladder. Time to watch
     them cash in.</p>
@@ -33,22 +34,28 @@
     <p class="kicker">The Problem, and the Shape of the Answer</p>
     <h2>Nine lenses, one kernel</h2>
     <p style="max-width: 64ch;">Our job comes straight out of VMD — <strong>Visual Molecular
-    Dynamics</strong>: computing an <strong>electrostatic potential map</strong>,
+    Dynamics</strong>: computing an <strong>electrostatic potential map</strong> — a grid of
+    values saying how strongly a charge would be pulled toward each point —
     <code>Potential<sub>j</sub> = Σ<sub>i</sub> Charge<sub>i</sub> / r<sub>ij</sub></code>, over
     M atoms × N grid points, so we know where ions can dock (PMPP §9.1). It is
-    <em>hundreds of billions of FLOPs</em> for one realistic molecule — historically a batch job
+    <em>hundreds of billions of FLOPs</em> (floating-point operations) for one realistic molecule —
+    historically a batch job
     that we want fast enough to be interactive (L6692–6695). This is a
     <strong>throughput</strong> workload of the exact shape Act 01 described: massively parallel,
     the same tiny arithmetic repeated on different data.</p>
     <p style="max-width: 64ch;">The book's first decision sets the whole ladder: when a thread
-    finishes, does it <em>scatter</em> its atom's contribution out to every grid point (atomics,
-    conflicts, write storms), or does each thread <strong>gather</strong> all atoms into one
+    finishes, does it <em><a class="term" href="../atlas.html#term-scatter">scatter</a></em> its
+    atom's contribution out to every grid point
+    (<a class="term" href="../atlas.html#term-atomic-operation">atomics</a>,
+    conflicts, write storms), or does each thread
+    <strong><a class="term" href="../atlas.html#term-gather">gather</a></strong> all atoms into one
     output it privately owns (no atomics) (PMPP §9.2, L6774–6783)? It gathers — and from there
     the ladder is a tour of every lens you've already read. Act 02's grid decides who computes
     what. Act 03's warps are what the scheduler hides latency with. Act 04's hierarchy says which
     memory a fast kernel may touch and how often. Act 05's reuse instinct says a loaded value
     should be worked many times before it's discarded. Act 06's divergence tax says a branch is
-    not free. Act 07's coalescing rule says the fastest-changing index must run along the
+    not free. Act 07's <a class="term" href="../atlas.html#term-coalescing">coalescing</a> rule
+    says the fastest-changing index must run along the
     row. Act 08's register count decides how many blocks stay resident. Act 09's floating-point
     order decides whether the sum is even the one you meant. Every rung below names the act it
     came from — and the bill it charged.</p>
@@ -60,8 +67,13 @@
   <div class="wrap">
     <p class="kicker">The Ladder · PMPP §9.2–§9.6</p>
     <h2>Direct Coulomb Summation, rung by rung</h2>
-    <p>The same kernel, rewritten four times. Each rung adds one idea you now own; the
-    bars are the book's measured GFLOPS, and the card names the act behind each move —
+    <p>The same kernel, rewritten four times. The name
+    <a class="term" href="../atlas.html#term-direct-coulomb-summation">Direct Coulomb
+    Summation</a> — DCS, as in this act's title — says what it is: every grid point pays a
+    visit to every atom, no clever shortcuts. Each rung adds one idea you now own; the
+    bars are the book's measured
+    <a class="term" href="../atlas.html#term-gflops">GFLOPS</a> (billions of floating-point
+    operations per second), and the card names the act behind each move —
     and what that move cost. Scrub it forward and watch the bill for every fix.</p>
 
     <style>
@@ -214,7 +226,7 @@
       </svg>
       <p id="broadcastReadout" aria-live="polite" style="margin:10px 0 0;font-family:var(--font-mono);font-size:12px;color:var(--ink-2)">hover a thread — each reads the same atom element as the whole warp.</p>
       <p id="broadcastNote" style="margin:8px 0 0;font-size:12px;line-height:1.55;color:var(--ink-2)">The audit looks bad — nine FLOPs for four memory elements, under the 8:1 bar a machine wants. But all four reads are the <em>same</em> <code>atominfo[]</code> element across the warp, cached and broadcast, so the effective ratio clears 10:1 and global bandwidth never binds. This is Act 04's hierarchy (cheap cached reads) doing the work of Act 05's reuse.</p>
-      <figcaption>Fig. 2 — V1's constant-cache broadcast (PMPP §9.2). One atom element, read by a whole warp at once: the constant cache issues one broadcast instead of many DRAM trips. The gather formulation is what makes each thread's output private — no atomics.</figcaption>
+      <figcaption>Fig. 2 — V1's constant-cache <a class="term" href="../atlas.html#term-broadcast">broadcast</a> (PMPP §9.2). One atom element, read by a whole warp at once: the constant cache issues one broadcast instead of many DRAM trips. The gather formulation is what makes each thread's output private — no atomics.</figcaption>
     </figure>
 
     <!-- Fig 3: V3 coalescing + padding -->
@@ -256,7 +268,9 @@
 
     <div class="figrow" style="margin-top:24px">
       <div>
-        <p>The layout half of the fix is the padding. A half-warp coalesces only if its 16-word
+        <p>The layout half of the fix is the padding. A
+        <a class="term" href="../atlas.html#term-half-warp">half-warp</a> — 16 of a warp's 32
+        lanes, the group Act 07's memory rule bills — coalesces only if its 16-word
         run starts on a <strong>16-word boundary</strong> — so every row of the 3D energy grid
         must begin aligned, which means padding the x-dimension to a multiple of 8×16 = 128
         elements (L7084–7087). The last row of thread blocks gets up to 15 spare rows so it can't
@@ -266,7 +280,9 @@
         <strong>43% more elements</strong>; padding the whole 3D grid would cost 60%, which is
         exactly why the design walks the grid as 2D slices (L7129–7137). And one more register
         win: moving the <code>energygrid[]</code> read from the top of the kernel to the end
-        shortens the value's live range and <strong>saves eight registers</strong> (L7142–7152),
+        shortens the value's <a class="term" href="../atlas.html#term-live-range">live
+        range</a> — the stretch of code between a value's first use and its last — and
+        <strong>saves eight registers</strong> (L7142–7152),
         so more blocks fit per SM — Act 08 again.</p>
       </div>
       <aside class="margin-note">
@@ -288,8 +304,10 @@
     <p class="kicker">The Last Rung · §9.6</p>
     <h2>The rung above the kernel</h2>
     <p>The final step isn't in the kernel at all. The slice-at-a-time design was built for this:
-    the CUDA runtime requires each GPU to have its own CPU p-thread, so the CPU forms a
-    <strong>task pool</strong> where each task is one 2D slice; whenever a GPU comes free, its
+    the CUDA runtime requires each GPU to have its own CPU p-thread — a plain CPU thread, one
+    independently running stream of the host program, whose whole job is driving that GPU — so
+    the CPU forms a <strong><a class="term" href="../atlas.html#term-task-pool">task pool</a></strong>
+    where each task is one 2D slice; whenever a GPU comes free, its
     p-thread grabs the next slice, transfers it, and streams the atom chunks through that GPU's
     constant memory.</p>
 
@@ -344,7 +362,7 @@
   <div class="wrap">
     <p class="kicker">Numbers</p>
     <h2>The ladder, end to end</h2>
-<pre><code>single-core CPU (SSE3)  ·  baseline        →  V1 is already <span class="tk-num">14.8×</span> ahead; the single-GPU ladder tops out at <span class="tk-num">44×</span> (Fig. 9.10)
+<pre><code>single-core CPU (SSE3, 4-at-once math)  ·  baseline  →  V1 is already <span class="tk-num">14.8×</span> ahead; the single-GPU ladder tops out at <span class="tk-num">44×</span> (Fig. 9.10)
 V1  gather + __constant__   <span class="tk-num">186</span> GFLOPS    <span class="tk-cm">// 1 thread = 1 grid point · 18.6 B atom evals/s · L6915–6917</span>
 V2  + 4 points/thread       <span class="tk-num">259</span> GFLOPS    <span class="tk-cm">// 48 → 25 ops per 4 points · 33.4 B evals/s · L7003–7007</span>
 V3  + coalescing + padding  <span class="tk-num">291</span> GFLOPS    <span class="tk-cm">// 8 pts/thread, 128-wide rows · 39.5 B evals/s · best once slices exceed ~300 · L7140, L7157–7159</span>
@@ -425,7 +443,8 @@ GPU launch floor            <span class="tk-num">~110 ms</span>      <span class
 
     <div class="check" style="margin-bottom:16px">
       <p>Why does deferring the global store to the end of the kernel (V3) raise
-      occupancy, when the store happens after the main loop either way?</p>
+      <a class="term" href="../atlas.html#term-occupancy">occupancy</a> — the warp-per-SM
+      headcount from Act 08 — when the store happens after the main loop either way?</p>
       <button class="check-btn btn-ghost" type="button">Reveal</button>
       <div class="check-ans">
         <p>It's not about <em>when</em> — it's about <em>how long the value lives</em>.
