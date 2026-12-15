@@ -62,17 +62,18 @@
 
   /* roles list (the one-line unit roles live HERE, not in the SVG) */
   .role-list { list-style: none; padding: 0; margin: 12px 0 14px; }
-  .role-list li { padding: 9px 4px 9px 14px; border-left: 3px solid var(--line);
+  .role-list li { padding: 9px 10px; background: transparent;
                   font-size: 15px; line-height: 1.5; color: var(--ink-2);
-                  transition: border-color .15s var(--ease), background .15s var(--ease); }
-  .role-list li:hover, .role-list li:focus-visible { border-left-color: var(--pink); background: var(--paper-2); }
+                  border-radius: 8px;
+                  transition: background .15s var(--ease); }
+  .role-list li:hover, .role-list li:focus-visible { background: var(--paper-2); }
   .role-list li:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
   .role-list li strong { color: var(--ink); font-weight: 700; }
   .role-hint { font-size: 13px; color: var(--ink-3); font-style: italic; }
 
   /* notebook line under the figure (click a part, its story lands here) */
   .sel-line { margin-top: 14px; padding: 10px 14px; min-height: 44px;
-              background: var(--paper-2); border-left: 3px solid var(--pink);
+              background: var(--paper-2); border: 1px solid var(--line); border-radius: 8px;
               font-size: 15px; line-height: 1.5; color: var(--ink); }
 
   /* ink key — the color law, as printed on a lab notebook cover */

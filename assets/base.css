@@ -163,8 +163,6 @@ figcaption {
   font-size: 15px;
   line-height: 1.55;
   color: var(--ink-2);
-  border-left: 3px solid var(--pink);
-  padding-left: 14px;
 }
 
 /* ---------- .ledger — "The Trade" card ---------- */
@@ -273,7 +271,6 @@ figcaption {
 .runcard {
   background: var(--paper-2);
   border: 1px solid var(--line);
-  border-left: 4px solid var(--teal);
   border-radius: var(--radius-sm);
   padding: 20px 24px;
 }

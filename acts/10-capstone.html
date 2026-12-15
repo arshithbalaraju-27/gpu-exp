@@ -79,7 +79,7 @@
     <style>
       /* ---- Fig. 1 only (scoped) ---- */
       #ladderFig .ladder-card { background: var(--card); border: 1px solid var(--line);
-        border-left: 4px solid var(--blue); border-radius: var(--radius);
+        border-radius: var(--radius);
         padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
       #ladderFig .lc-act { align-self: flex-start; font-family: var(--font-mono);
         font-size: 11px; text-transform: uppercase; letter-spacing: .05em;
@@ -88,16 +88,16 @@
       #ladderFig .lc-tag { display: block; font-family: var(--font-mono); font-size: 10px;
         text-transform: uppercase; letter-spacing: .12em; color: var(--ink-3); margin-bottom: 3px; }
       #ladderFig .lc-idea p, #ladderFig .lc-bill p { margin: 0; }
-      #ladderFig .lc-idea { border-left: 3px solid var(--teal); padding-left: 10px; font-size: 14.5px; line-height: 1.5; }
-      #ladderFig .lc-bill  { border-left: 3px solid var(--coral); padding-left: 10px; font-size: 14px; line-height: 1.5; color: var(--ink-2); }
+      #ladderFig .lc-idea { font-size: 14.5px; line-height: 1.5; }
+      #ladderFig .lc-bill  { font-size: 14px; line-height: 1.5; color: var(--ink-2); }
       #ladderFig .lc-gain { margin: 0; font-family: var(--font-mono); font-size: 12px;
         font-weight: 600; color: var(--teal); }
       #ladderFig .lc-code { margin: 0; padding: 12px 14px; font-size: 12px; line-height: 1.55; overflow-x: auto; }
       #ladderFig .ladder-val { font-family: var(--font-mono); font-size: 15px; font-weight: 700; fill: var(--ink); }
       /* Page-local phase narration and transport labels; assets/diagrams.js stays stock. */
       .phase-narration {
-        margin:14px 0 2px; padding:13px 16px 14px; border:1px solid var(--pink);
-        border-left:4px solid var(--pink); border-radius:var(--radius-sm); background:var(--pink-soft);
+        margin:14px 0 2px; padding:13px 16px 14px; border:1px solid var(--line);
+        border-radius:var(--radius-sm); background:var(--pink-soft);
       }
       .phase-narration-kicker {
         margin:0 0 6px; color:var(--pink); font:700 11px/1.45 var(--font-mono);
