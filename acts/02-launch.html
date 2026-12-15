@@ -17,8 +17,8 @@
     margin: 14px 0 12px;
     padding: 12px 16px 13px;
     background: var(--pink-soft);
-    border-left: 4px solid var(--pink);
-    border-radius: 6px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
   }
   .fig-narr-k {
     margin: 0 0 6px;
@@ -87,6 +87,45 @@
     font-size: 10px;
     color: var(--ink-3);
   }
+
+  /* Keep long code inside its own scroller rather than widening a grid. */
+  .pair > * { min-width: 0; }
+
+  /* Beginner on-ramp: ordinary C first, its CUDA counterpart second. */
+  .beginner-compare {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+    align-items: start;
+    margin: 22px 0;
+  }
+  .beginner-compare > * { min-width: 0; }
+  .beginner-compare h3 { margin: 0 0 10px; }
+  .beginner-compare pre { margin: 0; }
+  .term-map-scroll { overflow-x: auto; margin: 18px 0 10px; }
+  .term-map {
+    width: 100%;
+    min-width: 720px;
+    border-collapse: collapse;
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  .term-map th, .term-map td {
+    padding: 11px 12px;
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px dashed var(--line-2);
+  }
+  .term-map thead th {
+    border-bottom: 2px solid var(--ink);
+    font-family: var(--font-mono);
+    font-size: 12px;
+  }
+  .term-map tbody th { font-weight: 600; }
+  .term-map tbody tr:last-child > * { border-bottom: 0; }
+  @media (max-width: 720px) {
+    .beginner-compare { grid-template-columns: 1fr; }
+  }
 </style>
 </head>
 <body>
@@ -105,42 +144,218 @@
   <div class="wrap">
     <p class="kicker">Act 02 · Grids, Blocks &amp; Threads · PMPP Ch. 3</p>
     <h1>One line of C, and a million workers show up. Who are&nbsp;they?</h1>
-    <p class="lede">CUDA is ANSI C plus a handful of extensions — <code>.cu</code> files go through
-    <code>nvcc</code>, which splits your file into host code (compiled by GCC/MSVC, run on the CPU)
-    and device code (compiled by nvcc, run on the GPU). The strangest-looking extension is the
-    launch itself — the execution configuration: <code>kernel&lt;&lt;&lt;grid, block&gt;&gt;&gt;(args)</code>. Between the triple
-    angle brackets you choose the grid and block dimensions. These “workers” are lightweight logical
-    threads, not a million physical cores; Act 03 maps them onto the hardware. This act opens the
-    launch line itself.</p>
+    <p class="lede">You already know how a C loop visits an array one element at a time.
+    <a href="../atlas.html#term-cuda">CUDA</a> — NVIDIA's tools and C/C++ extensions for running
+    work on a <a href="../atlas.html#term-gpu">GPU, or graphics processing unit</a> — lets a crowd
+    visit those elements instead. A <a href="../atlas.html#term-thread">thread</a> is one
+    lightweight software worker, not a physical core. A <a href="../atlas.html#term-block">block</a>
+    is a team of threads, and a <a href="../atlas.html#term-grid">grid</a> is all the teams created
+    together. This act starts with two computers, builds the crowd from a familiar loop, and only
+    then opens the one line of C that hires it.</p>
   </div>
 </section>
 
-<!-- ============ THE BRIDGE ============ -->
-<section>
+<!-- ============ TWO COMPUTERS ============ -->
+<section id="two-computers">
   <div class="wrap">
-    <p class="kicker">One line, two machines</p>
-    <h2>What the launch line really does</h2>
-    <p>Act 01 handed you a contract: keep the sequential control on the CPU; bring the
-    independent arithmetic to the GPU. The launch line is where you sign it — but the triple
-    angle brackets are not just program syntax for opening a second processor. They describe
-    the <strong>shape</strong> of the crowd you want: one grid, made of equally sized blocks,
-    made of threads. Every thread runs the same kernel body. There is no per-thread program
-    and no per-thread function pointer: their coordinates are how they know to touch
-    different data.</p>
-    <p>That one line also marks the boundary between two memory spaces. It is host code, and
-    the pointers you pass in must name storage on the <em>device</em>: the CPU cannot read
-    them there, and the GPU cannot follow a pointer into the CPU's ordinary memory. Before
-    the first kernel ever starts, the host allocates device space and carries the inputs
-    across. After the last one, the answers make the return trip. That transfer is not an
-    incidental detail around the kernel call — it is the physical fact that the two sides of
-    your program are separated by.</p>
-    <p>It all changes how you write the work. An ordinary loop says “go one at a time,
-    from the first element to the last.” A launch does not take on that obligation. You
-    choose whole blocks, so a short array gets rounded up to a full crowd; you derive each
-    thread's element from its coordinates; and you tell the extra threads, with one honest
-    <code>if (i &lt; n)</code>, not to do the job their coordinates would otherwise suggest.
-    Those are the three responsibilities to carry forward. Where all those lightweight
-    threads actually live inside the machine — that is the next act.</p>
+    <p class="kicker">Start here · two computers</p>
+    <h2>The CPU and GPU do not share one workbench</h2>
+    <p>Think of the CPU and its RAM as machine one, and the GPU and its own memory as machine
+    two. CUDA calls the CPU side the <a href="../atlas.html#term-host">host</a> — the part of the
+    program that runs ordinary code and organizes the work. It calls the GPU side the
+    <a href="../atlas.html#term-device">device</a> — the processor that will run the crowd. The
+    GPU's attached memory is often called VRAM; CUDA code usually calls it device memory.</p>
+    <p>A cable called PCIe joins the two machines. Crossing that cable with data is much slower
+    than reading memory already attached to the processor doing the work. More importantly, these
+    are separate memory spaces in the basic CUDA model used here: host code cannot simply read an
+    array that lives only in device memory, and device code cannot simply read an array that lives
+    only in host RAM. A pointer — a stored memory address — on one side does not make the other
+    side's ordinary array available.</p>
+
+    <figure class="fig">
+      <svg id="fig-two-computers" class="diag" viewBox="0 0 900 280" width="100%" role="img"
+           aria-label="Two-computer schematic: a CPU with host RAM on the left, a GPU with device VRAM on the right, and a slow coral PCIe cable between their separate memories. Data crosses by explicit copies."
+           aria-describedby="two-computers-caption">
+        <defs>
+          <marker id="two-arrow-coral" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M0 0 L8 4 L0 8 Z" fill="var(--coral)"/>
+          </marker>
+        </defs>
+        <text class="d-lbl" x="40" y="30">MACHINE 1 · HOST</text>
+        <text class="d-lbl" x="540" y="30">MACHINE 2 · DEVICE</text>
+
+        <rect class="d-ctl" x="40" y="48" width="320" height="168" rx="8"/>
+        <rect class="d-ctl" x="540" y="48" width="320" height="168" rx="8"/>
+        <rect x="62" y="82" width="126" height="82" rx="6" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.5"/>
+        <rect x="212" y="82" width="126" height="82" rx="6" fill="var(--card)" stroke="var(--blue)" stroke-width="1.5"/>
+        <text class="d-lbl" x="125" y="113" text-anchor="middle">CPU</text>
+        <text class="d-lbl-sm" x="125" y="136" text-anchor="middle">runs host code</text>
+        <text class="d-lbl" x="275" y="113" text-anchor="middle">RAM</text>
+        <text class="d-lbl-sm" x="275" y="136" text-anchor="middle">host arrays</text>
+        <text class="d-lbl-sm" x="200" y="192" text-anchor="middle">one processor + its own memory</text>
+
+        <rect x="562" y="82" width="126" height="82" rx="6" fill="var(--teal-soft)" stroke="var(--teal)" stroke-width="1.5"/>
+        <rect x="712" y="82" width="126" height="82" rx="6" fill="var(--card)" stroke="var(--teal)" stroke-width="1.5"/>
+        <text class="d-lbl" x="625" y="113" text-anchor="middle">GPU</text>
+        <text class="d-lbl-sm" x="625" y="136" text-anchor="middle">runs device code</text>
+        <text class="d-lbl" x="775" y="113" text-anchor="middle">VRAM</text>
+        <text class="d-lbl-sm" x="775" y="136" text-anchor="middle">device arrays</text>
+        <text class="d-lbl-sm" x="700" y="192" text-anchor="middle">another processor + separate memory</text>
+
+        <path d="M360 124 H540" fill="none" stroke="var(--coral)" stroke-width="3" marker-end="url(#two-arrow-coral)"/>
+        <path d="M540 150 H360" fill="none" stroke="var(--coral)" stroke-width="3" marker-end="url(#two-arrow-coral)"/>
+        <rect x="392" y="72" width="116" height="38" rx="5" fill="var(--paper)"/>
+        <text class="d-lbl-sm" x="450" y="87" text-anchor="middle" fill="var(--coral)">PCIe cable</text>
+        <text class="d-lbl-sm" x="450" y="102" text-anchor="middle" fill="var(--coral)">slow copies</text>
+        <text class="d-lbl-sm" x="450" y="184" text-anchor="middle">inputs →</text>
+        <text class="d-lbl-sm" x="450" y="201" text-anchor="middle">← results</text>
+
+        <rect class="d-note" x="40" y="230" width="820" height="34" rx="5"/>
+        <text class="d-lbl-sm" x="450" y="251" text-anchor="middle">Separate memories: bytes cross because the host explicitly asks for a copy.</text>
+      </svg>
+      <figcaption id="two-computers-caption"><strong>Orientation, schematic.</strong> The drawing is
+      about the memory boundary, not the physical layout of any one computer. Before device threads
+      can add two arrays, the host reserves device space and copies the inputs across. After they
+      finish, the host copies the answer back. The <a href="../atlas.html#term-launch">launch</a> is
+      the middle step: the host telling the device to start the work. Fig. 3 animates the complete
+      round trip.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ============ FROM A LOOP TO A CROWD ============ -->
+<section class="sec-2" id="from-loop">
+  <div class="wrap">
+    <p class="kicker">The paradigm shift · from a loop to a crowd</p>
+    <h2>Keep one iteration. Give every worker its own <code>i</code>.</h2>
+    <p>Here is ordinary vector addition on a CPU. One function runs the loop; the loop variable
+    <code>i</code> walks from <code>0</code> to <code>n - 1</code>, and the body adds one pair of
+    elements each time:</p>
+    <pre><span class="tk-kw">void</span> <span class="tk-fn">vecAdd</span>(<span class="tk-kw">float</span> *a, <span class="tk-kw">float</span> *b, <span class="tk-kw">float</span> *c, <span class="tk-kw">int</span> n) {
+    <span class="tk-kw">for</span> (<span class="tk-kw">int</span> i = <span class="tk-num">0</span>; i &lt; n; ++i) {
+        c[i] = a[i] + b[i];  <span class="tk-cm">// one iteration = one element</span>
+    }
+}</pre>
+    <p>CUDA keeps one iteration's arithmetic but removes this loop. The function containing that
+    arithmetic is a <a href="../atlas.html#term-kernel">kernel</a> — the function that every worker
+    in the GPU crowd will run. The <code>__global__</code> keyword is its badge: this kernel can be
+    launched from host code and run by device threads. The host hires those workers with a
+    <a href="../atlas.html#term-launch">launch line</a>, the single statement that starts the kernel
+    and states the crowd's shape.</p>
+    <p>For <code>n</code> elements, think “launch <code>n</code> logical copies of the iteration
+    body,” with the count rounded up to whole blocks — not “run one function with a hidden loop.”
+    Every thread runs the same kernel body, but each calculates its own <code>i</code> and therefore
+    touches a different element. This pattern is
+    <a href="../atlas.html#term-spmd"><strong>single program, multiple data (SPMD)</strong></a>:
+    one program, many data positions. Threads share the program; they need not reach each instruction
+    at the same moment.</p>
+    <p><strong>The for-loop's job (visiting each element) becomes the crowd's job (each member
+    claims one element).</strong> To make that claim, each thread needs a number. CUDA supplies it
+    through three built-in values rather than a loop counter:</p>
+    <ul>
+      <li><a href="../atlas.html#term-blockidx"><code>blockIdx.x</code></a> is the thread's
+      <strong>team number</strong> — which block it belongs to.</li>
+      <li><a href="../atlas.html#term-blockdim"><code>blockDim.x</code></a> is the
+      <strong>team size</strong> — how many threads every block has in this one-dimensional launch.</li>
+      <li><a href="../atlas.html#term-threadidx"><code>threadIdx.x</code></a> is the thread's
+      <strong>seat number</strong> inside its own team.</li>
+    </ul>
+    <p>The <code>.x</code> selects the first, left-to-right coordinate; these examples use only one
+    dimension. Teams and seats start at 0, just as C array positions do. Now walk one example
+    literally. For the thread in <strong>team 3, seat 5</strong>, with <strong>32 seats per team</strong>,
+    teams 0, 1 and 2 account for <code>3 × 32 = 96</code> earlier positions. Seat 5 is five positions
+    beyond that team's starting point. Its array index is therefore
+    <strong><code>3 × 32 + 5 = 96 + 5 = 101</code></strong>. The multiplication skips complete earlier
+    teams; the addition selects this thread's seat:</p>
+    <pre>element i = (team number × team size) + seat number
+          = blockIdx.x * blockDim.x + threadIdx.x</pre>
+    <p>With that arithmetic earned, the CPU loop and its CUDA replacement can sit side by side.
+    Names beginning <code>d_</code> below are a naming convention for arrays in device memory;
+    Fig. 3 below shows how they get there. The values between <code>&lt;&lt;&lt; &gt;&gt;&gt;</code>
+    are the <a href="../atlas.html#term-launch-configuration">launch configuration</a>, also called
+    the execution configuration: how many blocks, then how many threads per block.</p>
+
+    <div class="beginner-compare">
+      <div>
+        <h3>CPU · one loop supplies every <code>i</code></h3>
+        <pre><span class="tk-kw">for</span> (<span class="tk-kw">int</span> i = <span class="tk-num">0</span>; i &lt; n; ++i) {
+    c[i] = a[i] + b[i];
+}</pre>
+      </div>
+      <div>
+        <h3>GPU · every thread computes its own <code>i</code></h3>
+        <pre><span class="tk-kw">__global__</span> <span class="tk-kw">void</span> <span class="tk-fn">add</span>(<span class="tk-kw">float</span> *d_a, <span class="tk-kw">float</span> *d_b, <span class="tk-kw">float</span> *d_c, <span class="tk-kw">int</span> n) {
+    <span class="tk-kw">int</span> i = blockIdx.x * blockDim.x + threadIdx.x;
+    <span class="tk-kw">if</span> (i &lt; n) d_c[i] = d_a[i] + d_b[i];
+}
+
+<span class="tk-cm">// host code: choose the crowd, then launch</span>
+add&lt;&lt;&lt;grid, block&gt;&gt;&gt;(d_a, d_b, d_c, n);</pre>
+      </div>
+    </div>
+    <p>The launch creates whole blocks, so a data length that does not fill the last block creates
+    extra threads. The <a href="../atlas.html#term-guard"><strong>guard</strong></a>
+    <code>if (i &lt; n)</code> is the check that lets only real array positions through. Valid
+    threads add their elements; extra threads skip the addition and all array accesses. Without it,
+    they would read and write beyond the ends of the arrays.</p>
+
+    <h3>A CPU → CUDA dictionary, not a list of exact equivalents</h3>
+    <p>Use this table to hang new names on ideas you already know. Some rows are deliberate
+    approximations: a <a href="../atlas.html#term-sm">streaming multiprocessor (SM)</a> is much more
+    than one core, and <a href="../atlas.html#term-shared-memory">shared memory</a> is explicitly
+    managed scratch space rather than an automatic CPU cache. The last column says where the idea
+    gets its full explanation.</p>
+    <div class="term-map-scroll">
+      <table class="term-map">
+        <thead>
+          <tr><th scope="col">CPU idea you know</th><th scope="col">CUDA idea</th><th scope="col">Where taught</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">A <code>for</code>-loop visits elements one at a time</th>
+            <td>A <a href="../atlas.html#term-launch">kernel launch</a> creates the crowd that covers the elements</td>
+            <td>Act 02 · <a href="#from-loop">this section</a></td>
+          </tr>
+          <tr>
+            <th scope="row">A function holds one iteration's statements</th>
+            <td>A <a href="../atlas.html#term-kernel">kernel</a> is the function body every device thread runs</td>
+            <td>Act 02 · <a href="#from-loop">this section</a></td>
+          </tr>
+          <tr>
+            <th scope="row">A CPU core runs instruction streams</th>
+            <td>An <a href="../atlas.html#term-sm">SM (streaming multiprocessor)</a> is a GPU machine room containing many execution units — hardware that performs instructions; it is not one core</td>
+            <td><a href="03-machine-room.html">Act 03 · Inside the GPU machine room</a></td>
+          </tr>
+          <tr>
+            <th scope="row">RAM holds the CPU's arrays</th>
+            <td><a href="../atlas.html#term-global-memory">Device memory</a> holds the GPU-side arrays in a separate memory space</td>
+            <td>Act 02 · <a href="#two-computers">Two computers</a> and Fig. 3</td>
+          </tr>
+          <tr>
+            <th scope="row">An array in host RAM</th>
+            <td>A device buffer: an allocated array in device memory, conventionally named <code>d_a</code>, <code>d_b</code>, …</td>
+            <td>Act 02 · <a href="#fig-copy-caption">Fig. 3</a></td>
+          </tr>
+          <tr>
+            <th scope="row">A cache automatically keeps nearby copies</th>
+            <td><a href="../atlas.html#term-shared-memory">Shared memory</a> is small storage on the processor chip itself — <em>on-chip</em> — that one block's threads manage explicitly</td>
+            <td><a href="04-ladder.html">Act 04 · The Memory Ladder</a></td>
+          </tr>
+          <tr>
+            <th scope="row"><code>malloc</code> reserves host memory</th>
+            <td><a href="../atlas.html#term-cudamalloc"><code>cudaMalloc</code></a> reserves device memory; it does not copy values into it</td>
+            <td>Act 02 · <a href="#fig-copy-caption">Fig. 3</a></td>
+          </tr>
+          <tr>
+            <th scope="row"><code>memcpy</code> copies bytes</th>
+            <td><a href="../atlas.html#term-cudamemcpy"><code>cudaMemcpy</code></a> copies between host and device, with an explicit direction</td>
+            <td>Act 02 · <a href="#fig-copy-caption">Fig. 3</a></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Each underlined term also has a plain-words entry in the <a href="../atlas.html">Atlas</a>.
+    You do not need to open it to follow this act: the definition is here at first use.</p>
   </div>
 </section>
 
@@ -149,11 +364,13 @@
   <div class="wrap">
     <p class="kicker">Poke It</p>
     <h2>Anatomy of a launch</h2>
-    <p class="lede">Hover the highlighted tokens in the code — the diagram answers. Then press play
-    to watch the launch unfold: the grid expands into 8 blocks, block 3 opens to show its 32
-    threads, and each thread lands on the one element it owns. Not elements 0–31 — block 3
-    starts at 3 × 32 = 96, so its threads own elements 96–127, each computing
-    <code>i = blockIdx.x * blockDim.x + threadIdx.x</code> for itself.</p>
+    <p class="lede">Now put the launch under a microscope. Hover the highlighted words in the code
+    and the diagram answers; then press play to watch the grid expand into 8 blocks and block 3 open
+    to show its 32 threads. The drawing calls each thread's vertical strip a
+    <a href="../atlas.html#term-lane">lane</a>, meaning one thread's place. The narration also names
+    a <a href="../atlas.html#term-warp">warp</a>: a group of 32 threads that the hardware schedules
+    together, taught fully in Act 03. The arithmetic is the same one you just built — block 3 starts
+    at <code>3 × 32 = 96</code>, so its seats 0–31 own elements 96–127, and seat 5 owns 101.</p>
 
     <figure class="fig">
 <pre id="launch-code"><span class="tk-kw">__global__</span> <span class="tk-kw">void</span> <span class="tk-fn tk-hl" data-bind="kernel">add</span>(<span class="tk-kw">float</span> *<span class="tk-id tk-hl" data-bind="args">d_a</span>, <span class="tk-kw">float</span> *<span class="tk-id tk-hl" data-bind="args">d_b</span>, <span class="tk-kw">float</span> *<span class="tk-id tk-hl" data-bind="args">d_c</span>, <span class="tk-kw">int</span> <span class="tk-id tk-hl" data-bind="args">n</span>) {
@@ -246,6 +463,13 @@
   <div class="wrap">
     <p class="kicker">Before the Launch</p>
     <h2>The data has to travel</h2>
+    <p>The next figure spells out the whole journey you saw in the two-computer sketch. Names
+    beginning <code>h_</code> mark host arrays; names beginning <code>d_</code> mark device arrays.
+    The device arrays live in <a href="../atlas.html#term-global-memory">global memory</a> — the
+    large device storage available across blocks and grids in this course. Figure labels such as
+    <strong>DRAM</strong> mean dynamic random-access memory, the large memory chips attached to a
+    processor; <strong>off-chip</strong> simply means outside the main processor chip. Nothing in
+    the launch is allowed to assume that host RAM and device RAM are the same shelf.</p>
     <figure class="fig">
       <svg id="fig-copy" class="diag" viewBox="0 0 900 350" width="100%" role="img"
            aria-label="Five-phase vector-add journey: allocate device memory, copy inputs host to device, launch the kernel, copy results device to host, then free device memory"
@@ -378,10 +602,11 @@
 </span><span data-copy-phase="4"><span class="tk-fn">cudaFree</span>(d_a);
 <span class="tk-fn">cudaFree</span>(d_b);
 <span class="tk-fn">cudaFree</span>(d_c);</span></pre>
-    <p style="max-width:66ch"><code>cudaMemcpy</code> takes destination, source, byte count, and
-    direction. The host uses the same allocation size for every vector; only the input vectors need
-    the initial copy. The launch rounds the block count up, which is exactly where the overhang
-    example below comes from.</p>
+    <p style="max-width:66ch"><code>size_t</code> is an integer type used for sizes and byte counts.
+    <code>cudaMemcpy</code> takes destination, source, byte count, and direction. The host uses the
+    same allocation size for every vector; only the input vectors need the initial copy. The launch
+    rounds the block count up, which is exactly where the overhang — the extra threads beyond the
+    real elements — in the example below comes from.</p>
   </div>
 </section>
 
@@ -390,12 +615,17 @@
   <div class="wrap">
     <p class="kicker">Numbers</p>
     <h2>Computing your own index</h2>
+    <p>The 1D formula is the same team-and-seat arithmetic from above. A two-dimensional (2D)
+    matrix uses a row and a column instead of one position, so a thread computes both coordinates.
+    Here <code>N</code> is the number of columns — the width of each complete row. To turn a row
+    and column into one flat address, skip <code>Row</code> complete rows of <code>N</code> elements,
+    then count <code>Col</code> elements into the selected row:</p>
     <pre>1D   i   = blockIdx.x * blockDim.x + threadIdx.x
 
 2D   Row = blockIdx.y * blockDim.y + threadIdx.y
      Col = blockIdx.x * blockDim.x + threadIdx.x
 
-     addr = Row * N + Col               // linearized: 2D → 1D</pre>
+     addr = Row * N + Col               // one flat address: 2D → 1D</pre>
 
     <figure class="fig">
       <svg id="fig-index" class="diag" viewBox="0 0 900 170" width="100%" role="img"
@@ -414,15 +644,18 @@
 
     <p style="max-width:62ch">But <code>Row</code> and <code>Col</code> don't index anything yet.
     Device memory has no rows: <code>cudaMalloc</code> hands the kernel one linear run of floats,
-    and C lays a matrix into it <strong>row-major</strong> — all of row 0, then all of row 1, then
-    row 2 — what PMPP calls the <strong>linearized</strong> order (Fig. 3.5). The two-dimensional
-    shape exists only in your source code; the hardware never sees it.</p>
-    <p style="max-width:62ch">So every thread converts its 2D coordinate into its own 1D address
-    before touching memory: <code>M[Row * N + Col]</code>. A row is <code>N</code> floats long, so
-    stepping down one row costs <code>N</code> addresses, not one. And notice what the layout buys
-    you: threads with consecutive <code>Col</code> values own consecutive linear addresses — the
-    neighboring lanes of a warp read floats that sit side by side in DRAM. That observation is the
-    seed of <em>memory coalescing</em>; Act 07 grows the whole harvest from it.</p>
+    and C lays a matrix into it in <a href="../atlas.html#term-row-major"><strong>row-major</strong></a>
+    order — all of row 0, then all of row 1, then row 2. PMPP calls this flattened arrangement the
+    <a href="../atlas.html#term-linearization"><strong>linearized</strong></a> order (Fig. 3.5).
+    The two-dimensional shape exists in your source code; memory holds one numbered sequence.</p>
+    <p style="max-width:62ch">Picture each matrix row as an apartment floor with <code>N</code>
+    homes, then lay those floors end to end as one long street. To reach <code>Row</code>, skip
+    <code>Row × N</code> complete earlier rows; then walk <code>Col</code> homes into the selected
+    row. That is <code>M[Row * N + Col]</code>. Threads with consecutive <code>Col</code> values own
+    neighboring houses — consecutive addresses — so neighboring lanes of a warp read floats that sit
+    side by side in DRAM. This arrangement permits
+    <a href="../atlas.html#term-coalescing"><em>memory coalescing</em></a>: combining suitable nearby
+    memory accesses into fewer, larger transfers. Act 07 develops the rules.</p>
 
     <figure class="fig">
       <svg id="fig-lin" class="diag" viewBox="0 0 900 250" width="100%" role="img"
@@ -475,13 +708,17 @@
         <text class="d-lbl-sm" x="480" y="240">consecutive Col → consecutive addresses — a warp's lanes land side by side (Act 07)</text>
       </svg>
       <button type="button" id="lin-fold" class="btn-ghost" style="margin-top:10px" aria-pressed="false">Fold rows into memory →</button>
-      <figcaption id="fig-lin-caption">Fig. 5 — Row-major linearization (PMPP Fig. 3.5): C lays the
-      4×4 matrix into memory row by row, one linear run of floats. A thread at (Row 2, Col 1) does the
-      only 2D→1D arithmetic there is: <code>Row * N + Col</code>. Hover any matrix cell or memory cell
-      to light its partner and read the address; press <em>Fold rows into memory</em> to watch each row
-      land in order.</figcaption>
+      <figcaption id="fig-lin-caption">Fig. 5 — Think of each apartment floor as one matrix row.
+      Linearization lays those floors end to end as one long row of houses: all of row 0, then row 1,
+      and so on. With four houses per row, column <code>C</code> of row <code>R</code> is house number
+      <code>R × 4 + C</code>; row 2, column 1 is therefore house <code>2 × 4 + 1 = 9</code>. In general,
+      the formula is <code>Row * N + Col</code>, where <code>N</code> is the row width. This is C's
+      row-major layout (PMPP Fig. 3.5). Hover any matrix cell or memory cell to light its partner;
+      press <em>Fold rows into memory</em> to watch each row land in order.</figcaption>
     </figure>
 
+    <p>The next calculation uses <code>ceil(x)</code>, meaning “round <code>x</code> up to the next
+    whole number when there is a remainder.” A launch cannot request a fractional block:</p>
     <pre>n = 100 elements, blockDim = 32
   blocks needed    = ceil(100 / 32) = 4
   threads launched = 4 × 32        = 128
@@ -509,7 +746,11 @@
       launch round <code>n = 100</code> up to whole blocks. 32, 64 and 128 threads per block all
       launch 128 threads and leave 28 idle; 256 launches 256 and leaves 156 idle. The overhang
       threads exist and must be silenced by the guard (next panel). Block size is also a resource
-      choice — it changes how blocks fit on an SM, so occupancy follows it (<a href="08-cliff.html">Act 08 · Registers &amp; Occupancy</a>) — not just this arithmetic.</figcaption>
+      choice: it changes how blocks fit on an SM, so
+      <a href="../atlas.html#term-occupancy">occupancy</a> follows it. Occupancy means the number of
+      warps currently held on an SM divided by the maximum that SM can hold — how full its capacity
+      for ready workers is, not how busy its arithmetic units are
+      (<a href="08-cliff.html">Act 08 · Registers &amp; Occupancy</a>).</figcaption>
     </figure>
   </div>
 </section>
@@ -575,6 +816,9 @@ d_c[i] = d_a[i] + d_b[i];   <span class="tk-cm">// no guard</span></pre>
   <div class="wrap">
     <p class="kicker">Field Guide</p>
     <h2>The three qualifiers</h2>
+    <p>A <strong>qualifier</strong> is a keyword badge on a function declaration: it tells the
+    compiler where that function runs and which side may call it. You have already used
+    <code>__global__</code> on the kernel. Its two sibling badges complete the picture:</p>
     <table style="border-collapse:collapse;width:100%;font-size:16px">
       <tr style="border-bottom:2px solid var(--ink)">
         <th style="text-align:left;padding:10px 12px;font-family:var(--font-mono)">qualifier</th>
@@ -597,6 +841,11 @@ d_c[i] = d_a[i] + d_b[i];   <span class="tk-cm">// no guard</span></pre>
         <td style="padding:10px 12px">host — the default; ordinary C, which is why most functions wear no badge</td>
       </tr>
     </table>
+    <p style="margin-top:18px"><strong>Where the compiler fits.</strong> A <code>.cu</code> file is
+    one CUDA source file containing both kinds of code.
+    <a href="../atlas.html#term-nvcc"><code>nvcc</code></a> — NVIDIA's CUDA compiler driver — separates
+    host code, which goes to the ordinary host compiler and runs on the CPU, from device code, which
+    is compiled for the GPU. That split happens while building the program, not during the launch.</p>
   </div>
 </section>
 
