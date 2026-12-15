@@ -101,6 +101,46 @@
         .ctr-legend .sw-wanted { background: var(--teal); }
         .ctr-legend .sw-plain  { background: var(--paper-2); border: 1px solid var(--line-2); }
         .ctr-legend .sw-dot    { width: 8px; height: 8px; border-radius: 50%; background: var(--blue); }
+
+        /* --- transport clarity + phase narration -------------------------
+           Page-local only: the shared transport bar (assets/diagrams.js +
+           components.css) is untouched. The words on the controls are added
+           from the outside by JS, so the engine can keep repainting glyphs. */
+        #ctr-bar .scrub { flex-wrap: wrap; row-gap: 8px; border-radius: 16px; padding: 10px 12px; }
+        #ctr-bar .scrub-step { flex-basis: 100%; order: 9; white-space: normal;
+          overflow: visible; line-height: 1.45; padding-top: 2px; }
+        .gx-tr-txt { font-family: var(--font-mono); font-size: 11.5px; line-height: 1;
+          letter-spacing: .02em; }
+        .gx-scrub-wide { width: auto; padding: 0 11px; display: inline-flex;
+          align-items: center; gap: 5px; border-radius: 999px; }
+        .gx-status { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px;
+          border-radius: 999px; border: 1px solid var(--ink-3); color: var(--ink-3);
+          font-family: var(--font-mono); font-size: 10.5px; text-transform: uppercase;
+          letter-spacing: .1em; white-space: nowrap; }
+        .gx-status i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+        /* Text always --ink: pink-on-pink (2.54:1) and teal-on-teal (3.27:1)
+           would both fail AA on the light pastel grounds. The ink owns the
+           colour here; the border, panel and pips carry the annotation voice. */
+        .gx-status[data-playing="true"] { color: var(--ink); border-color: var(--teal);
+          background: var(--teal-soft); }
+        .gx-status[data-playing="true"] i { background: var(--teal);
+          animation: gx-pulse 1.1s ease-in-out infinite; }
+        @keyframes gx-pulse { 50% { opacity: .2; } }
+        @media (prefers-reduced-motion: reduce) { .gx-status[data-playing="true"] i { animation: none; } }
+        .gx-hint { margin: 8px 0 0; font-family: var(--font-mono); font-size: 11px;
+          line-height: 1.6; color: var(--ink-3); }
+        .gx-hint b { color: var(--ink-2); font-weight: 600; }
+        .gx-narr { margin: 12px 0 0; padding: 12px 14px 13px; border-radius: var(--radius-sm);
+          background: var(--pink-soft); border: 1.5px solid var(--pink); }
+        .gx-narr-k { margin: 0 0 6px; display: flex; align-items: center; gap: 10px;
+          flex-wrap: wrap; font-family: var(--font-mono); font-size: 11px;
+          text-transform: uppercase; letter-spacing: .12em; color: var(--ink); }
+        .gx-narr-t { margin: 0; font-size: 15px; line-height: 1.55; color: var(--ink);
+          max-width: 70ch; }
+        .gx-pips { display: inline-flex; gap: 4px; }
+        .gx-pips i { width: 16px; height: 4px; border-radius: 2px; background: var(--pink);
+          opacity: .3; }
+        .gx-pips i.on { opacity: 1; }
       </style>
 
       <div id="ctr-controls" role="group" aria-label="Choose the warp's access pattern"
@@ -141,6 +181,16 @@
       </svg>
 
       <div id="ctr-bar" style="margin-top:14px"></div>
+
+      <div class="gx-narr" id="ctr-narr" aria-live="polite" aria-atomic="true">
+        <p class="gx-narr-k"><span id="ctr-narr-k">row read · phase 1 of 4</span>
+          <span class="gx-pips" id="ctr-pips" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i></span></p>
+        <p class="gx-narr-t" id="ctr-narr-t">…</p>
+      </div>
+      <p class="gx-hint"><b>Pause</b> stops the animation, <b>Play</b> runs it ·
+      <b>Back</b> returns to the start of the current phase · <b>Next</b> steps one
+      phase forward · <b>Speed</b> shows its current rate (1×) and cycles 0.25× → 4× ·
+      <b>drag the track</b> to scrub anywhere.</p>
 
       <div class="ctr-legend" role="list" aria-label="Legend">
         <span role="listitem"><i class="sw sw-wanted"></i>wanted — a lane asked for these 4 B</span>
@@ -564,6 +614,130 @@ document.querySelectorAll('.check').forEach(function(card, i){
   }
   var PATTERNS = buildPatterns();
 
+  /* ---- phase narration ----------------------------------------------------
+     The readout above bills the traffic in bytes and transactions. This panel
+     is the other half: what the LANES are doing in this phase, in words, and
+     why that phase produces this bill. Each entry is looked up by PHASE INDEX,
+     so stepping backwards shows exactly the words playing forwards showed.
+     (Act 07's figures are the ones readers scrub most; the vocabulary is
+     defined in-line on first use, because "coalescer" means nothing yet.) */
+  var NARR = {
+    row: [
+      { t: 'the load instruction goes out',
+        s: 'Thirty-two lanes, one instruction. A warp is 32 threads the hardware ' +
+           'runs in lockstep — they issue together, and on this fix they all want ' +
+           'one float from memory. Nothing has been billed yet: the lane strip ' +
+           'lights because every lane has just received the same order. What this ' +
+           'load will cost is decided entirely by where those 32 lanes ask to go next.' },
+      { t: 'each lane names its address',
+        s: 'Each lane puts an address on the wire, and the 32 blue dots are those ' +
+           'requests flying down to the street. In a row read the addresses are ' +
+           'consecutive: lane 0 asks for byte 1,024, lane 1 for byte 1,028, lane 2 ' +
+           'for byte 1,032 — each lane exactly one 4-byte word right of the last. ' +
+           'Watch where the dots land: all 32 arrive inside the same teal block. A ' +
+           'transaction — the bundle of bytes DRAM actually delivers in one go — is ' +
+           '128 bytes wide, and 32 four-byte words fit in it exactly.' },
+      { t: 'the coalescer places its bet',
+        s: 'The coalescer is the hardware that inspects a warp\u2019s addresses before ' +
+           'the request leaves the chip, looking for neighbouring lanes it can fold ' +
+           'into one trip. Here it finds one unbroken 32-word run whose base sits on ' +
+           'a 16-word (64-byte) boundary, so all 32 lane requests become a single ' +
+           'transaction — the counter crawls 0 \u2192 1, not 0 \u2192 32. Nothing is ' +
+           'hatched coral in the street, because every byte that comes back belongs ' +
+           'to a lane that asked for it.' },
+      { t: 'the bill: 128 bytes, all of it used',
+        s: 'The bill is 1 transaction, 128 bytes moved, 128 bytes wanted, 0 ' +
+           'discarded — the teal wanted bar and the coral moved bar stop at the same ' +
+           'place, which is what \u201ccoalesced\u201d looks like as money. That ' +
+           'equality is the goal; the transaction count is only how we get there. ' +
+           'Watch next what the same 32 lanes do when told to step down a column: ' +
+           'same instruction, same data, every lane in a different 128-byte segment.' }
+    ],
+    column: [
+      { t: 'same instruction, a different address formula',
+        s: 'Same warp, same single load, same 32 floats wanted — only the index ' +
+           'arithmetic changed: each lane now asks for M[k\u00b7W + 2], one row ' +
+           'further down the same column. The hardware cannot tell this is a bad ' +
+           'idea; it sees 32 lanes and 32 addresses like any other load. Keep the ' +
+           'row read\u2019s bill in mind as the comparison, because everything about ' +
+           'to happen follows from one fact: the addresses are no longer neighbours.' },
+      { t: 'the addresses fan out',
+        s: 'Lane 0 wants byte 8, lane 1 byte 520, lane 2 byte 1,032 — each lane is ' +
+           '512 bytes (one whole 128-float row) past the one before. So the request ' +
+           'dots fan out across 32 different rows of the street instead of clustering ' +
+           'in one. Each dot lands in its own dashed segment, and a segment is ' +
+           'exactly one transaction\u2019s footprint: 32 words delivered, of which ' +
+           'this lane wants one.' },
+      { t: '32 transactions, 96.9% thrown away',
+        s: 'The coalescer can only merge lanes whose addresses are consecutive, and ' +
+           'these 32 are scattered across 32 separate aligned segments, so it issues ' +
+           '32 transactions — one per lane. Now the coral hatching floods each ' +
+           'segment: those are bytes DRAM sensed, delivered and nobody used. Every ' +
+           'coral-hatched block is traffic we paid for and threw away, and it stays ' +
+           'on screen so the bill never stays abstract.' },
+      { t: 'the bill: 32\u00d7 the traffic for the same 128 bytes',
+        s: 'The bill is 32 transactions, 4,096 bytes moved, 128 bytes wanted — 3,968 ' +
+           'bytes (96.9%) discarded. The coral bar is 32 times the teal wanted bar, ' +
+           'and that ratio is what leaves the machine: against the G80\u2019s 86.4 ' +
+           'GB/s global-memory ceiling, this pattern burns the bandwidth budget 32\u00d7 ' +
+           'faster than the data justifies. Same instruction, same 32 numbers ' +
+           'requested, one change of direction.' }
+    ],
+    tile: [
+      { t: 'a tile is a square read, not a line',
+        s: 'A tiled kernel does not sweep a row or a column — it loads a square of ' +
+           'the matrix so the whole block can reuse it from shared memory. This warp ' +
+           'is fetching the first two rows of a 16\u00d716 tile, with threadIdx.x ' +
+           'still running along the row. As always, nothing is billed while the ' +
+           'instruction is being issued; the address pattern decides everything.' },
+      { t: 'two runs, 448 bytes apart',
+        s: 'Lanes 0\u201315 ask for words 0\u201315 of row 0; lanes 16\u201331 ask ' +
+           'for words 0\u201315 of row 1. The dots therefore land in two blocks, not ' +
+           'one, and the street labels the gap between them: 448 bytes nobody ' +
+           'touches. Each half-warp\u2019s 16 addresses are still consecutive, though ' +
+           '— and consecutive is the property the coalescer can actually use.' },
+      { t: 'two aligned 64-byte transactions',
+        s: 'The coalescer folds each 16-word run on its own: lanes 0\u201315 become ' +
+           'one 64-byte transaction and lanes 16\u201331 become another. That is two ' +
+           'transactions where the row read needed one, which sounds like a loss — so ' +
+           'look for hatching and find none: every fetched byte is a byte a lane ' +
+           'asked for. Each run\u2019s base is 16-word aligned, which is what lets it ' +
+           'be billed as a 64-byte half-burst instead of a full 128.' },
+      { t: 'the bill: 2 transactions, zero waste',
+        s: 'The bill is 2 transactions, 128 bytes moved, 128 bytes wanted, 0 ' +
+           'discarded — the same total traffic as the row read, split across two ' +
+           'trips. Fewer transactions is a means; no discarded bytes is the end, so ' +
+           'the tile ties the row read on waste while paying one extra transaction. ' +
+           'This is the loading pattern inside the book\u2019s tiled matmul, and the ' +
+           'next figure shows why the transposed write needs shared memory to stay ' +
+           'this cheap.' }
+    ]
+  };
+
+  var narrK = document.getElementById('ctr-narr-k');
+  var narrT = document.getElementById('ctr-narr-t');
+  var narrPips = document.getElementById('ctr-pips');
+  var narrPhase = -1;
+
+  function phaseOf(g){
+    return g < P1 ? 0 : (g < P2 ? 1 : (g < P3 ? 2 : 3));
+  }
+  function narrate(phase){
+    if (phase === narrPhase) { return; }   /* once per phase, not once per frame */
+    narrPhase = phase;
+    var beat = (NARR[cur] || [])[phase] || { t: '', s: '' };
+    if (narrK) {
+      narrK.textContent = PATTERNS[cur].btn.toLowerCase() + ' · phase ' +
+        (phase + 1) + ' of 4 · ' + beat.t;
+    }
+    if (narrT) { narrT.textContent = beat.s; }
+    if (narrPips) {
+      Array.prototype.forEach.call(narrPips.children, function(d, i){
+        d.className = i === phase ? 'on' : '';
+      });
+    }
+  }
+
   /* ---- element handles ---- */
   var laneG = document.getElementById('ctr-lanes');
   var streetG = document.getElementById('ctr-street');
@@ -754,6 +928,8 @@ document.querySelectorAll('.check').forEach(function(card, i){
     var pat = PATTERNS[cur];
     var k, i;
 
+    narrate(phaseOf(g));   /* words follow the phase, forward and backward */
+
     /* lanes light left→right through phase 1 */
     for (k = 0; k < LANES; k++) {
       var on = g >= 0.12 + (k * (P1 - 0.35)) / 31;
@@ -875,6 +1051,79 @@ document.querySelectorAll('.check').forEach(function(card, i){
     ];
   }
 
+  /* ---- transport clarity (page-local) ------------------------------------
+     GPUScrubber draws icon-only round buttons plus a bare "1×" pill, and it
+     repaints the play glyph and the speed number on every state change. The
+     words are attached from OUTSIDE the engine: an observer re-labels the
+     play button after each repaint, and the speed pill keeps its rate on its
+     face while saying what it is. Nothing changes engine behaviour — if an
+     observer never fires, every control still works by its aria-label. */
+  function dressBar(host){
+    var root = host && host.querySelector('.scrub');
+    if (!root || root.getAttribute('data-gx-dressed')) { return; }
+    root.setAttribute('data-gx-dressed', '1');
+
+    var btns = root.querySelectorAll('.scrub-btn');
+    var play = btns[0], back = btns[1], fwd = btns[2];
+    var speed = root.querySelector('.scrub-speed');
+    var track = root.querySelector('.scrub-track');
+
+    /* the playing / paused chip — a visible mirror of the play button */
+    var chip = document.createElement('span');
+    chip.className = 'gx-status';
+    chip.setAttribute('aria-hidden', 'true');   /* the button already says Play/Pause */
+    chip.innerHTML = '<i></i><span></span>';
+    root.insertBefore(chip, root.firstChild);
+    var chipTxt = chip.lastChild;
+
+    function label(btn, word, title){
+      if (!btn) { return; }
+      var span = btn.querySelector('.gx-tr-txt');
+      if (!span) {
+        btn.classList.add('gx-scrub-wide');
+        span = document.createElement('span');
+        span.className = 'gx-tr-txt';
+        btn.appendChild(span);
+      }
+      if (span.textContent !== word) { span.textContent = word; }
+      if (title && btn.getAttribute('title') !== title) { btn.setAttribute('title', title); }
+    }
+
+    label(back, 'Back', 'Back to the start of this phase');
+    label(fwd, 'Next', 'Step forward one phase');
+    if (track) { track.setAttribute('title', 'Timeline position — drag or click to scrub'); }
+
+    function syncPlay(){
+      if (!play) { return; }
+      var running = play.getAttribute('aria-label') === 'Pause';
+      label(play, running ? 'Pause' : 'Play',
+        running ? 'Pause the animation' : 'Play the animation');
+      chip.setAttribute('data-playing', running ? 'true' : 'false');
+      chipTxt.textContent = running ? 'playing' : 'paused';
+    }
+
+    function syncSpeed(){
+      if (!speed) { return; }
+      var raw = (speed.textContent || '').trim() || '1×';
+      if (!/^Speed/.test(raw)) { speed.textContent = 'Speed ' + raw; }
+      var rate = raw.replace(/^Speed\s*/, '');
+      speed.setAttribute('aria-label', 'Playback speed ' + rate + ' — click to change');
+      speed.setAttribute('title', 'Playback speed ' + rate + ' — click to change');
+    }
+
+    if (window.MutationObserver) {
+      if (play) {
+        new MutationObserver(syncPlay).observe(play,
+          { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-label'] });
+      }
+      if (speed) {
+        new MutationObserver(syncSpeed).observe(speed, { childList: true, subtree: true });
+      }
+    }
+    syncPlay();
+    syncSpeed();
+  }
+
   function setPattern(key){
     cur = key;
     var pat = PATTERNS[key];
@@ -910,10 +1159,12 @@ document.querySelectorAll('.check').forEach(function(card, i){
     });
 
     lastNums = ''; domRo = ''; liveRo = ''; hoverActive = false;
+    narrPhase = -1;   /* a new pattern re-narrates from phase 1 */
     pinned = null; clearRings();
     if (ctrl) { ctrl.destroy(); }
     ctrl = GPUScrubber.create(barEl, stepsFor(pat),
       { loop: true, autoplay: true, label: 'Transaction counter playback' });
+    dressBar(barEl);   /* words on the transport, page-local */
     draw(0);
   }
 

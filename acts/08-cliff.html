@@ -71,6 +71,45 @@
     Press play. First with 10 registers per thread. Then add one.</p>
 
     <figure class="fig">
+      <style>
+        /* Scoped to this page's two narrated figures (Fig. 1 transport and
+           Fig. 2 vessel). The shared engine + components.css are untouched. */
+        #cliffScrub .scrub { flex-wrap: wrap; row-gap: 8px; border-radius: 16px; padding: 10px 12px; }
+        #cliffScrub .scrub-step { flex-basis: 100%; order: 9; white-space: normal;
+          overflow: visible; line-height: 1.45; padding-top: 2px; }
+        .gx-tr-txt { font-family: var(--font-mono); font-size: 11.5px; line-height: 1;
+          letter-spacing: .02em; }
+        .gx-scrub-wide { width: auto; padding: 0 11px; display: inline-flex;
+          align-items: center; gap: 5px; border-radius: 999px; }
+        .gx-status { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px;
+          border-radius: 999px; border: 1px solid var(--ink-3); color: var(--ink-3);
+          font-family: var(--font-mono); font-size: 10.5px; text-transform: uppercase;
+          letter-spacing: .1em; white-space: nowrap; }
+        .gx-status i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+        /* Text always --ink: pink-on-pink (2.54:1) and teal-on-teal (3.27:1)
+           would both fail AA on the light pastel grounds. The ink owns the
+           colour here; the border, panel and pips carry the annotation voice. */
+        .gx-status[data-playing="true"] { color: var(--ink); border-color: var(--teal);
+          background: var(--teal-soft); }
+        .gx-status[data-playing="true"] i { background: var(--teal);
+          animation: gx-pulse 1.1s ease-in-out infinite; }
+        @keyframes gx-pulse { 50% { opacity: .2; } }
+        @media (prefers-reduced-motion: reduce) { .gx-status[data-playing="true"] i { animation: none; } }
+        .gx-hint { margin: 8px 0 0; font-family: var(--font-mono); font-size: 11px;
+          line-height: 1.6; color: var(--ink-3); }
+        .gx-hint b { color: var(--ink-2); font-weight: 600; }
+        .gx-narr { margin: 12px 0 0; padding: 12px 14px 13px; border-radius: var(--radius-sm);
+          background: var(--pink-soft); border: 1.5px solid var(--pink); }
+        .gx-narr-k { margin: 0 0 6px; display: flex; align-items: center; gap: 10px;
+          flex-wrap: wrap; font-family: var(--font-mono); font-size: 11px;
+          text-transform: uppercase; letter-spacing: .12em; color: var(--ink); }
+        .gx-narr-t { margin: 0; font-size: 15px; line-height: 1.55; color: var(--ink);
+          max-width: 70ch; }
+        .gx-pips { display: inline-flex; gap: 4px; }
+        .gx-pips i { width: 16px; height: 4px; border-radius: 2px; background: var(--pink);
+          opacity: .3; }
+        .gx-pips i.on { opacity: 1; }
+      </style>
       <div id="cliffScrub"></div>
       <svg id="cliffSvg" class="diag" viewBox="0 0 760 300" width="100%" role="img" aria-label="Register file bar: 10 registers per thread fits 3 blocks of 256 threads; 11 registers drops to 2 blocks">
         <defs>
@@ -101,6 +140,17 @@
 
         <text class="d-lbl-sm" x="60" y="280">each slab = one resident block (256 threads) · hatched coral = registers past the end of the file</text>
       </svg>
+
+      <div class="gx-narr" id="cliff-narr" aria-live="polite" aria-atomic="true">
+        <p class="gx-narr-k"><span id="cliff-narr-k">phase 1 of 2</span>
+          <span class="gx-pips" id="cliff-pips" aria-hidden="true"><i class="on"></i><i></i></span></p>
+        <p class="gx-narr-t" id="cliff-narr-t">…</p>
+      </div>
+      <p class="gx-hint"><b>Pause</b> stops the animation, <b>Play</b> runs it ·
+      <b>Back</b> returns to the start of the current phase · <b>Next</b> steps one
+      phase forward · <b>Speed</b> shows its current rate (1×) and cycles 0.25× → 4× ·
+      <b>drag the track</b> to scrub anywhere.</p>
+
       <figcaption>Fig. 1 — The book’s worked cliff (§6.3, Fig. 6.12). 10 regs/thread → 2,560 per block → 3 fit (7,680 ≤ 8,192). 11 regs/thread → 2,816 per block → 3 would need 8,448, so the SM keeps 2 (5,632 regs) — the third block falls off. “A slight increase in resource usage can result in a dramatic reduction in parallelism”: −33% of the resident threads, one declaration later.</figcaption>
     </figure>
   </div>
@@ -233,6 +283,11 @@
             <g id="ps-marker"></g>
           </svg>
         </div>
+      </div>
+
+      <div class="gx-narr" id="pour-narr" aria-live="polite" aria-atomic="true">
+        <p class="gx-narr-k"><span id="pour-narr-k">the vessel · 256 threads × 10 regs · 2 kB shared</span></p>
+        <p class="gx-narr-t" id="pour-narr-t">…</p>
       </div>
 
       <div id="pour-flash" aria-hidden="true"></div>
@@ -730,10 +785,123 @@ document.querySelectorAll('.check').forEach(function(card, i){
   var loss    = document.getElementById('cliffLoss');
   var over    = document.getElementById('cliffOverflow');
 
+  /* ---- phase narration ---------------------------------------------------
+     Two beats, selected by PHASE INDEX, so stepping back re-reads beat 1
+     word for word. Names the parts in words: what a register is, why the
+     file is partitioned in whole blocks, and why one extra register costs a
+     whole block. ------------------------------------------------------------------ */
+  var CLAUSE = [
+    { k: '10 registers per thread',
+      s: 'Ten registers per thread — and a register is just one small 32-bit slot ' +
+         'on the chip, roughly a cycle away from the thread that owns it. A ' +
+         '256-thread block therefore books 256 \u00d7 10 = 2,560 of the SM\u2019s ' +
+         '8,192 registers, which leaves room for three whole blocks and 512 ' +
+         'registers spare. The file is partitioned a whole block at a time ' +
+         '(\u00a76.3), so those 512 spare cannot be sold off as a partial block — ' +
+         'each teal slab that appears is another resident block. Count what ' +
+         'residency buys: 3 blocks \u00d7 8 warps = 24 warps that can cover memory ' +
+         'latency. Watch what one extra register does to that number.' },
+    { k: 'one more register per thread',
+      s: 'The kernel grows by a single register per thread: 11 instead of 10. Each ' +
+         'block\u2019s reservation swells from 2,560 to 2,816 registers, and three ' +
+         'of them would need 8,448 — the hatched coral sliver past the right edge ' +
+         'is exactly the 256 registers that do not exist. The hardware does not ' +
+         'shave a block to fit; it drops one whole, so 2 \u00d7 2,816 = 5,632 ' +
+         'registers stay resident and resident threads fall 768 \u2192 512. That ' +
+         'is 33% of the parallelism gone, one declaration later: the cliff, where ' +
+         'the cost is charged in blocks, not registers.' }
+  ];
+  var cK = document.getElementById('cliff-narr-k');
+  var cT = document.getElementById('cliff-narr-t');
+  var cPips = document.getElementById('cliff-pips');
+  var cPhase = -1;
+
+  function narrateCliff(i){
+    if (i === cPhase) { return; }   /* once per phase, never per frame */
+    cPhase = i;
+    var beat = CLAUSE[i] || CLAUSE[0];
+    if (cK) { cK.textContent = 'phase ' + (i + 1) + ' of ' + CLAUSE.length + ' · ' + beat.k; }
+    if (cT) { cT.textContent = beat.s; }
+    if (cPips) {
+      Array.prototype.forEach.call(cPips.children, function(d, j){
+        d.className = j === i ? 'on' : '';
+      });
+    }
+  }
+
+  /* ---- transport clarity (page-local; the engine is not edited) ----------
+     Icon-only buttons plus a bare "1×" pill get words: Back / Next, a
+     Play↔Pause label, a playing/paused chip, and "Speed 1×" on the pill's
+     face. The engine repaints its glyphs, so observers re-attach the words. */
+  function dressBar(host){
+    var root = host && host.querySelector('.scrub');
+    if (!root || root.getAttribute('data-gx-dressed')) { return; }
+    root.setAttribute('data-gx-dressed', '1');
+
+    var btns = root.querySelectorAll('.scrub-btn');
+    var play = btns[0], back = btns[1], fwd = btns[2];
+    var speed = root.querySelector('.scrub-speed');
+    var track = root.querySelector('.scrub-track');
+
+    var chip = document.createElement('span');
+    chip.className = 'gx-status';
+    chip.setAttribute('aria-hidden', 'true');   /* the button already says Play/Pause */
+    chip.innerHTML = '<i></i><span></span>';
+    root.insertBefore(chip, root.firstChild);
+    var chipTxt = chip.lastChild;
+
+    function label(btn, word, title){
+      if (!btn) { return; }
+      var span = btn.querySelector('.gx-tr-txt');
+      if (!span) {
+        btn.classList.add('gx-scrub-wide');
+        span = document.createElement('span');
+        span.className = 'gx-tr-txt';
+        btn.appendChild(span);
+      }
+      if (span.textContent !== word) { span.textContent = word; }
+      if (title && btn.getAttribute('title') !== title) { btn.setAttribute('title', title); }
+    }
+
+    label(back, 'Back', 'Back to the start of this phase');
+    label(fwd, 'Next', 'Step forward one phase');
+    if (track) { track.setAttribute('title', 'Timeline position — drag or click to scrub'); }
+
+    function syncPlay(){
+      if (!play) { return; }
+      var running = play.getAttribute('aria-label') === 'Pause';
+      label(play, running ? 'Pause' : 'Play',
+        running ? 'Pause the animation' : 'Play the animation');
+      chip.setAttribute('data-playing', running ? 'true' : 'false');
+      chipTxt.textContent = running ? 'playing' : 'paused';
+    }
+    function syncSpeed(){
+      if (!speed) { return; }
+      var raw = (speed.textContent || '').trim() || '1×';
+      if (!/^Speed/.test(raw)) { speed.textContent = 'Speed ' + raw; }
+      var rate = raw.replace(/^Speed\s*/, '');
+      speed.setAttribute('aria-label', 'Playback speed ' + rate + ' — click to change');
+      speed.setAttribute('title', 'Playback speed ' + rate + ' — click to change');
+    }
+    if (window.MutationObserver) {
+      if (play) {
+        new MutationObserver(syncPlay).observe(play,
+          { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-label'] });
+      }
+      if (speed) {
+        new MutationObserver(syncSpeed).observe(speed, { childList: true, subtree: true });
+      }
+    }
+    syncPlay();
+    syncSpeed();
+  }
+
+
   /* widths: 2,560 regs = 200 px, 2,816 regs = 220 px */
   var steps = [
     { label: '10 regs/thread → 2,560 per block → 3 blocks fit', dur: 3,
       at: function(t){
+        narrateCliff(0);
         loss.textContent = '';
         verdict.textContent = '10 regs/thread · 2,560 regs/block';
         var shown = Math.min(3, Math.ceil(t * 3));
@@ -755,6 +923,7 @@ document.querySelectorAll('.check').forEach(function(card, i){
       } },
     { label: 'add ONE register → 11 regs/thread → the third block falls', dur: 4,
       at: function(t){
+        narrateCliff(1);
         verdict.textContent = '11 regs/thread · 2,816 regs/block';
         /* first third: widths swell from 2,560 to 2,816 */
         var w = 2560 + (2816 - 2560) * Math.min(1, t * 3);
@@ -784,6 +953,7 @@ document.querySelectorAll('.check').forEach(function(card, i){
   ];
 
   GPUScrubber.create(document.getElementById('cliffScrub'), steps, { loop:true, autoplay:true, label:'Register partition' });
+  dressBar(document.getElementById('cliffScrub'));
   GPUFlow.pulse('#prefetchSvg');
   GPUFlow.pulse('#spillSvg');
 })();
@@ -1073,6 +1243,104 @@ document.querySelectorAll('.check').forEach(function(card, i){
       ' \u00b7 limiter: ' + limiter +
       (m.B === 0 ? ' \u00b7 CANNOT RUN' : (m.starved ? ' \u00b7 latency hiding STARVED (< \u224814 warps)' : ' \u00b7 latency hiding covered (\u2265 \u224814 warps)'));
   }
+  /* ---------- narration: the same arithmetic, in words ----------------
+     Every sentence is a pure function of (threads, regs, shared), so the
+     same pour always reads the same — the panel is a readout of the model,
+     not a replay of the slider's history. It names the parts in words: a
+     block is 256 threads that must live or die together on the SM, warps
+     are what latency hiding actually spends, and the hatched block under
+     the file is the next block the hardware refuses. */
+  var narrK = $('pour-narr-k'), narrT = $('pour-narr-t');
+  var lastNarr = '';
+
+  function nextCliff(){
+    var here = warpsAt(st.regs);
+    if (here <= 0) { return null; }
+    for (var r = st.regs + 1; r <= RMAX; r++){
+      var w = warpsAt(r);
+      if (w < here) { return { r:r, from:here, to:w }; }
+    }
+    return null;
+  }
+
+  function narrate(m){
+    if (!narrT) { return; }
+    if (narrK){
+      narrK.textContent = 'the vessel · ' + st.threads + ' threads \u00d7 ' + st.regs +
+        ' regs' + (st.shared > 0 ? ' \u00b7 ' + (st.shared / 1024) + ' kB shared per block'
+                                 : ' \u00b7 no shared memory');
+    }
+    var s = [];
+
+    /* 1 — what one block costs and how many the file can seat */
+    s.push('Each block books ' + st.threads + ' threads \u00d7 ' + st.regs +
+      ' registers = ' + fmt(m.demand) + ' of the file\u2019s 8,192 entries, so the ' +
+      'register file alone would seat \u230a8,192 \u00f7 ' + fmt(m.demand) + '\u230b = ' +
+      m.regB + (m.regB === 1 ? ' block' : ' blocks') + '.');
+
+    /* 2 — why the next block is refused, in that cap's own terms */
+    if (m.B === 0){
+      s.push('Not even one block fits, so the SM hosts nothing at all and this ' +
+        'combination cannot launch \u2014 the exact bar the book\u2019s Fig. 6.16 ' +
+        'prints as \u201cCannot run\u201d.');
+    } else if (m.reason === 'regs'){
+      s.push('One more block would need ' + fmt((m.B + 1) * m.demand) + ' registers, ' +
+        fmt((m.B + 1) * m.demand - REG_FILE) + ' past the end of the file, so the SM ' +
+        'keeps ' + m.B + ' and leaves ' + fmt(REG_FILE - m.B * m.demand) +
+        ' entries it cannot use \u2014 it partitions whole blocks, never a sliver ' +
+        'of one.');
+    } else if (m.reason === 'slots'){
+      s.push('The file could hold another block, but ' + (m.B + 1) + ' \u00d7 ' +
+        st.threads + ' = ' + ((m.B + 1) * st.threads) + ' threads is past the ' +
+        'SM\u2019s 768 thread slots \u2014 so here the threading hardware, not the ' +
+        'registers, is the wall.');
+    } else if (m.reason === 'blocks'){
+      s.push('The file and the thread slots would both accept another block, but the ' +
+        'SM tracks at most 8 resident blocks at once, and this shape already fills ' +
+        'that ledger.');
+    } else {
+      s.push('The file and the slots would accept another block, but ' + (m.B + 1) +
+        ' \u00d7 ' + fmt(st.shared) + ' B = ' + fmt((m.B + 1) * st.shared) +
+        ' B is past the SM\u2019s 16,384 B of shared memory \u2014 shared memory ' +
+        'partitions by whole blocks too, so it can be the wall as well.');
+    }
+
+    /* 3 — what the resident blocks buy: warps, against Act 03's bar */
+    if (m.B === 0){
+      s.push('With nothing resident there are no warps to rotate, so a 200-cycle ' +
+        'DRAM stall is simply not covered \u2014 the load latency lands on the ' +
+        'critical path.');
+    } else if (m.starved){
+      s.push(m.B + ' blocks \u00d7 ' + m.wpb + ' warps = ' + m.warps +
+        ' resident warps, ' + (14 - m.warps) + ' short of the \u224814 warps a ' +
+        '200-cycle DRAM stall wants to hide behind, so the stall leaks through.');
+    } else {
+      s.push(m.B + ' blocks \u00d7 ' + m.wpb + ' warps = ' + m.warps +
+        ' resident warps, which clears the \u224814-warp bar with ' +
+        (m.warps - 14) + ' to spare \u2014 enough warps to rotate through one stall.');
+    }
+
+    /* 4 — what to watch next */
+    var drop = nextCliff();
+    if (m.B === 0){
+      s.push('Drag the register slider left until a block fits again: that is the ' +
+        'same cliff edge crossed backwards, and the hatched block under the file is ' +
+        'the one waiting to come back.');
+    } else if (drop){
+      s.push('Watch the staircase: the next edge sits at ' + drop.r +
+        ' registers per thread, where residency drops from ' + drop.from + ' to ' +
+        drop.to + ' warps \u2014 the hatched coral block under the file is the block ' +
+        'the file would refuse there.');
+    } else {
+      s.push('From here the file is no longer what limits you at this block shape, ' +
+        'so pouring more registers changes nothing \u2014 the staircase is flat and ' +
+        'the hatched block is being refused by a different resource.');
+    }
+
+    var out = s.join(' ');
+    if (out !== lastNarr){ lastNarr = out; narrT.textContent = out; }
+  }
+
   function echo(oldSlab, oldSeg){
     if (oldSlab){
       var e = mk('rect', { x:oldSlab.x, y:FILE_Y, width:oldSlab.w, height:FILE_H, rx:4 }, 'pour-fall');
@@ -1134,7 +1402,7 @@ document.querySelectorAll('.check').forEach(function(card, i){
       }
     }
     renderFile(m); renderMath(m); renderWarps(m); renderStairs(m);
-    updateReadout(m); updateControls();
+    updateReadout(m); updateControls(); narrate(m);
     if (withFeedback && prev){
       if (m.B < prev.B){
         var msg = 'CLIFF \u00b7 ' + prev.B + ' \u2192 ' + m.B + ' blocks \u00b7 ' +
