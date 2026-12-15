@@ -29,29 +29,35 @@
   <div class="wrap">
     <p class="kicker">From the last act</p>
     <h2>Divergence taxed control flow. Coalescing taxes addresses.</h2>
-    <p>Act 06 left the warp executing one instruction across 32 lanes — and paying
+    <p>Act 06 left the <a class="term" href="../atlas.html#term-warp">warp</a>
+    executing one instruction across 32 lanes — and paying
     whenever the lanes disagreed about <em>where to go next</em>: the hardware had to
     serialize the paths and run them one after another. This act is the same drama
     moved from the program counter to the load instruction. The lanes disagree about
     <em>where in memory to go</em> — and memory, it turns out, only sells in bulk.</p>
-    <p>A DRAM cell is a <strong>very weak capacitor</strong>: reading a stored 1 means
+    <p>A <a class="term" href="../atlas.html#term-dram">DRAM</a> cell is a
+    <strong>very weak capacitor</strong>: reading a stored 1 means
     letting it share its trickle of charge with a sensor and waiting out a slow
     detection process. Because that is so slow, DRAM cheats with parallelism — every
     time one location is touched, <strong>many consecutive locations are sensed at
     once</strong>, a rank of sensors working side by side, and the whole run is handed
-    over at high speed. The advertised bandwidth exists only for buyers in bulk. The
-    hardware&rsquo;s apology for this is the <strong>coalescer</strong>: when a warp
-    executes one load, it checks whether the lanes&rsquo; addresses are
+    over at high speed. The advertised bandwidth — bytes the memory system can deliver
+    per second — exists only for buyers in bulk. The hardware&rsquo;s apology for this
+    is the <a class="term" href="../atlas.html#term-coalescer">coalescer</a>: when a
+    warp executes one load, it checks whether the lanes&rsquo; addresses are
     <strong>consecutive</strong> — thread 0 at <em>N</em>, thread 1 at <em>N</em>+1,
     thread 2 at <em>N</em>+2 — and folds the whole run into <strong>one DRAM
-    transaction</strong>. The run&rsquo;s base must also sit on a <strong>16-word
-    (64&nbsp;B) boundary</strong>; the book flags that alignment requirement in a
+    transaction</strong> (the bundle of consecutive bytes one burst delivers). The
+    run&rsquo;s base must also sit on a <strong>16-word
+    (64&nbsp;B) boundary</strong>; the book flags that
+    <a class="term" href="../atlas.html#term-alignment">alignment</a> requirement in a
     footnote and defers the fix to Chapter 9, where padded rows become exactly that
     fix (Act&nbsp;10 pays the bill).</p>
-    <p>But walk down a <strong>column</strong> of row-major data and consecutive
+    <p>But walk down a <strong>column</strong> of
+    <a class="term" href="../atlas.html#term-row-major">row-major</a> data and consecutive
     threads sit 512&nbsp;B apart — the coalescer has nothing to merge, and a single
     instruction pays for <strong>32 separate transactions</strong>, each dragging home
-    a full burst so one lane can keep its 4&nbsp;B (Fig.&nbsp;1). Why does the row
+    a full <a class="term" href="../atlas.html#term-burst">burst</a> so one lane can keep its 4&nbsp;B (Fig.&nbsp;1). Why does the row
     direction line up at all? Because <strong>both sides of the mapping are
     linearized</strong>. Act 03 showed that threads are linearized with
     <code>threadIdx.x</code> changing fastest, and Act 02&rsquo;s flat index
@@ -61,7 +67,8 @@
     <strong>row-major in one linear address space</strong> — row 0&rsquo;s elements in
     consecutive locations, then row 1, and so on. Two linearizations that agree:
     consecutive <code>threadIdx.x</code> lanes land on consecutive linear addresses,
-    which is exactly the run the coalescer folds into one burst. Coalescing isn&rsquo;t
+    which is exactly the run the coalescer folds into one burst.
+    <a class="term" href="../atlas.html#term-coalescing">Coalescing</a> isn&rsquo;t
     a separate trick to remember — it&rsquo;s the <strong>payoff of making the thread
     order and the address order the same line</strong>. And when an algorithm won&rsquo;t
     allow the good direction, transpose through <strong>shared memory</strong>:
@@ -199,11 +206,14 @@
         <span role="listitem"><i class="sw sw-dot"></i>request in flight</span>
       </div>
       <p style="margin:10px 0 0;font-size:12px;line-height:1.55;color:var(--ink-2)">
-        Schematic G80 model, after PMPP §6.2 and Appendix&nbsp;B: a warp&rsquo;s
+        Schematic G80 model (the G80 — the 2006 NVIDIA GPU the book measures on),
+        after PMPP §6.2 and Appendix&nbsp;B: a warp&rsquo;s
         consecutive, in-sequence accesses — with the run&rsquo;s base 16-word aligned
         (§6.2, footnote&nbsp;4) — are combined into one consolidated DRAM request. Each
         transaction is billed as the aligned segment it fetches: 128&nbsp;B for a
-        full-warp run, 64&nbsp;B for an aligned half-warp run of 16 words (App.&nbsp;B:
+        full-warp run, 64&nbsp;B for an aligned run of 16 words — a
+        <a class="term" href="../atlas.html#term-half-warp">half-warp</a>, the
+        warp&rsquo;s first or second 16 lanes (App.&nbsp;B:
         Compute 1.0–1.1 transactions move 64- or 128-byte segments); an isolated access
         still pays its whole 128-B segment. Real transactions issue concurrently — the
         left-to-right billing is for display; the byte totals are the point. Later
@@ -214,7 +224,8 @@
       <figcaption>Fig. 1 — The transaction counter. One warp, one load, three access
       patterns on the same <code>Width&nbsp;=&nbsp;128</code> row-major matrix:
       a <strong>row read</strong> puts all 32 addresses inside one aligned segment
-      (1 transaction, nothing discarded); a <strong>column stride</strong> scatters
+      (1 transaction, nothing discarded); a
+      <strong>column <a class="term" href="../atlas.html#term-stride">stride</a></strong> scatters
       them 512&nbsp;B apart (32 transactions, 96.9% of the fetched bytes discarded);
       a <strong>2D tile read</strong> — the loading pattern of the book&rsquo;s tiled
       kernels (Fig.&nbsp;6.11), with <code>threadIdx.x</code> running along the row —
@@ -419,7 +430,8 @@ column stride           32 × 128 B        4,096 B    128 B   3,968 B   (96.9%)<
 <pre><code><span class="tk-kw">for</span> (<span class="tk-kw">int</span> i = <span class="tk-num">0</span>; i &lt; W; i++)
   s += M[tid*W + i];  <span class="tk-cm">// tid × W → stride W</span>
                       <span class="tk-cm">// 32 tx, every iteration</span></code></pre>
-        <p>AoS layouts (<code>struct P {x,y,z;}</code>) do this to you silently:
+        <p><a class="term" href="../atlas.html#term-array-of-structs">AoS</a>
+        (array-of-structs) layouts (<code>struct P {x,y,z;}</code>) do this to you silently:
         consecutive threads 12&nbsp;B apart, the unused fields dragged home in every
         burst.</p>
       </div>
@@ -448,7 +460,9 @@ column stride           32 × 128 B        4,096 B    128 B   3,968 B   (96.9%)<
     <h2>Can you read the bill?</h2>
 
     <div class="check">
-      <p>A grid-stride loop assigns each thread a <em>linear</em> index
+      <p>A <a class="term" href="../atlas.html#term-grid-stride-loop">grid-stride
+      loop</a> — each thread walks the array in steps as wide as the whole grid, so a
+      fixed grid covers any length — assigns each thread a <em>linear</em> index
       <code>i = blockIdx.x*blockDim.x + threadIdx.x</code> over a flat array.
       Coalesced or not?</p>
       <button class="check-btn btn-ghost" type="button">Reveal</button>

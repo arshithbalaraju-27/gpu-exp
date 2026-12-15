@@ -33,16 +33,21 @@
     with the fewest possible trips off-chip. But every trick since Act 04 has
     quietly assumed something the ladder only whispered: that a thread has
     somewhere <em>close</em> to keep its work. Registers — the top rung,
-    private to each thread, on-chip, roughly a cycle away — are that place.
+    private to each thread, on-chip, roughly a cycle away (one tick of the
+    chip&rsquo;s clock) — are that place.
     They are also the tiniest storage the machine owns.</p>
-    <p>And Act 03 made a bet that stands on them. Latency hiding needs a
-    <em>reserve</em> of resident warps: when one warp stalls on a 200-cycle
+    <p>And Act 03 made a bet that stands on them.
+    <a class="term" href="../atlas.html#term-latency-hiding">Latency hiding</a> needs a
+    <em>reserve</em> of <a class="term" href="../atlas.html#term-resident">resident</a>
+    warps: when one warp stalls (sits idle, waiting for its data) on a 200-cycle
     global load, the scheduler needs about <strong>14 more warps</strong> of
     useful work to keep the execution units fed. Where do those warps stand
-    while they wait? On the register file. A thread's registers are allocated
+    while they wait? On the <a class="term" href="../atlas.html#term-register-file">register file</a>.
+    A thread's registers are allocated
     for its entire residency — that allocation is exactly what makes switching
     between warps free. So the file is the floor of the machine room: on the
-    G80, <strong>8,192 32-bit registers per SM</strong>, shared by every
+    G80 — the 2006 NVIDIA GPU the book measures on —
+    <strong>8,192 32-bit registers per SM</strong>, shared by every
     resident block. Divide by the <strong>768 threads</strong> an SM can host
     and full residency buys each thread just <strong>10 registers</strong>.
     The SM's four pantries — registers, thread slots, block slots, shared
@@ -50,7 +55,7 @@
     time</strong> (§6.3). Residency therefore drains in blocks, not threads:
     one register past the line and a 256-thread block falls away, taking a
     third of your latency-hiding cover with it. The book's name for that step
-    is a <strong>performance cliff</strong>.</p>
+    is a <strong><a class="term" href="../atlas.html#term-performance-cliff">performance cliff</a></strong>.</p>
     <p>This act hands you the pitcher. Below, a scripted replay of the book's
     own 10-versus-11 register example; then a live vessel where you pour
     registers per thread into a block and watch residency drain, warp by
@@ -165,8 +170,11 @@
     file</strong>, <strong>768 thread slots</strong>, <strong>8 block
     slots</strong>, <strong>16 kB of shared memory</strong>. Choose a block
     shape, then pour registers per thread. Blocks resident is the smallest of
-    four caps — each one a floor() — and the warps those blocks provide are
-    what latency hiding sees. The hatched block below the file is the one
+    four caps — each one a floor() (round down: a block fits whole or not at
+    all) — and the warps those blocks provide are what latency hiding sees.
+    Their ratio to the SM&rsquo;s 24-warp maximum is
+    <a class="term" href="../atlas.html#term-occupancy">occupancy</a> — headroom,
+    not a score. The hatched block below the file is the one
     that no longer fits, and the panel on the right names exactly why. Drag
     the pink marker along the staircase, or pour with the slider, and find
     every cliff edge on the machine.</p>
@@ -297,7 +305,7 @@
       smallest of four caps, each a floor(): ⌊8,192 ÷ (threads × regs)⌋ from
       the register file, ⌊768 ÷ threads⌋ from thread slots, the 8-block-slot
       cap, and ⌊16,384 ÷ shared⌋ from shared memory (§5.4, §6.3 — the G80
-      numbers; the GT200 raises thread slots to 1,024). Warps = blocks ×
+      numbers; the GT200, its 2008 successor, raises thread slots to 1,024). Warps = blocks ×
       threads ÷ 32, drawn against the ≈14-warp latency-hiding bar from Act 03:
       a 200-cycle DRAM stall needs 200 ÷ 16 ≈ 13 warps of 16-cycle slack to
       stay covered. The default state is the book’s own 16×16 matmul block —
@@ -314,7 +322,8 @@
     <h2>Buy speed without buying registers</h2>
     <p>§6.3’s cliff has an exit that is not “use fewer registers.” The rest of
     the book’s chapter is three levers that buy speed with the registers you
-    already hold — <strong>prefetch</strong> and <strong>unrolling</strong>
+    already hold — <strong><a class="term" href="../atlas.html#term-prefetching">prefetch</a></strong>
+    and <strong><a class="term" href="../atlas.html#term-loop-unrolling">unrolling</a></strong>
     below, and <strong>thread granularity</strong> in the deep dive right
     below them.</p>
 
@@ -361,6 +370,9 @@
         the NEXT tile into registers while computing the CURRENT one from
         shared — the dot-product loop supplies the independent instructions
         between request and use, so the 200-cycle load hides inside arithmetic.
+        The tile arithmetic that fills the gap is a chain of
+        <a class="term" href="../atlas.html#term-fma">FMAs</a> — fused
+        multiply-adds, one multiply and one add collapsed into a single instruction.
         The bill, per the book: <strong>twice the shared memory and two extra
         registers</strong> — a cliff-shaped cost for a latency-shaped gain;
         stacked with 1×4 granularity it exceeds the SM’s file entirely.</figcaption>
@@ -383,7 +395,10 @@
         <figcaption>Fig. 4 — Unrolling (§6.5): the book counts one loop
         iteration of the dot-product kernel as two floating-point
         instructions against one branch, two address-arithmetic and one
-        counter update — only 1/3 of the issue stream does arithmetic, capping
+        counter update — so only 1/3 of the instructions the warp issues
+        (<a class="term" href="../atlas.html#term-issue">issue</a> — hand an
+        instruction to the execution units; one issue slot buys one instruction's
+        worth of that per-cycle budget) do arithmetic, capping
         performance at 1/3 of peak before memory is even considered. Unroll,
         and the indices become constants the compiler folds into addressing
         modes; the long FMA chain runs close to peak.</figcaption>
@@ -398,8 +413,8 @@
     <p class="kicker">Deep Dive · PMPP Ch. 6, §6.6</p>
     <h2>Thread coarsening: fewer threads, each doing more</h2>
 
-    <p>The book's name for the third lever is <strong>thread
-    granularity</strong> (§6.6 opens: "An important algorithmic decision in
+    <p>The book's name for the third lever is <strong><a class="term" href="../atlas.html#term-thread-granularity">thread
+    granularity</a></strong> (§6.6 opens: "An important algorithmic decision in
     performance tuning is the <em>granularity of threads</em>"). Granularity is
     simply <strong>how much work each thread does</strong>. The default tiling
     assigns one thread per output element; <strong>coarsening</strong> is the
@@ -465,7 +480,9 @@
     <p>§6.7 closes with the receipts, and the fine print is the real lesson.
     On the book's G80, the whole campaign — tiling, unrolling, prefetching,
     granularity — took matrix multiplication from <strong>18 to 120
-    GFLOPS</strong>. Below 16×16 tiles, neither unrolling nor prefetch helps;
+    <a class="term" href="../atlas.html#term-gflops">GFLOPS</a></strong> (billion
+    floating-point operations per second — a rate, not a total). Below 16×16 tiles,
+    neither unrolling nor prefetch helps;
     the memory system is still the limiter. At 16×16, completely unrolling the
     loop buys <strong>more than 20%</strong>. Prefetch is "very beneficial"
     for 1×1 tiling, helps little at 1×2 — and at 1×4 the prefetching kernel's
@@ -573,10 +590,12 @@
     <p class="kicker">The Safety Valve · what happens past the edge</p>
     <h2>Spill: too few registers is also a cliff</h2>
     <p>The cliff has a mirror image. Squeeze a kernel's register count below
-    what its live values need — chase occupancy by clamping registers with
+    what its live values need — the values it still has to use later — chase
+    occupancy by clamping registers with
     <code>-maxrregcount</code> or <code>__launch_bounds__</code> — and the
     compiler does not magic registers into existence. It parks the overflow
-    in per-thread <strong>local memory</strong>. "Local" sounds on-chip; it is
+    (the <a class="term" href="../atlas.html#term-spill">spill</a>) in
+    per-thread <strong><a class="term" href="../atlas.html#term-local-memory">local memory</a></strong>. "Local" sounds on-chip; it is
     not: local memory is <strong>off-chip DRAM</strong>, the bottom rung of
     Act 04's ladder wearing the fastest name in the table. The book's
     declaration model already showed the door — automatic arrays live in
