@@ -28,6 +28,28 @@
   .act05-meter.control { border-top: 3px solid var(--blue); }
   .act05-meter.compute { border-top: 3px solid var(--teal); }
   .act05-readout { margin: 10px 0 0; min-height: 44px; padding: 9px 12px; border-left: 3px solid var(--pink); background: var(--pink-soft); border-radius: 0 8px 8px 0; color: var(--ink-2); font: 12px/1.55 var(--font-mono); }
+
+  /* Phase-synced narration: prominent annotation panel, written in the kicker's pink voice.
+     The words are derived from the phase index, so scrubbing backwards narrates too. */
+  .act-narr { margin: 12px 0 0; padding: 12px 15px; border-left: 4px solid var(--pink); border-top: 1px solid var(--pink); background: var(--pink-soft); border-radius: 0 10px 10px 0; }
+  .act-narr-kicker { margin: 0 0 6px; font: 500 11px/1.4 var(--font-mono); text-transform: uppercase; letter-spacing: .13em; color: var(--pink); }
+  .act-narr-kicker b { color: var(--ink); font-weight: 700; }
+  .act-narr-text { margin: 0; color: var(--ink); font-size: 14px; line-height: 1.6; max-width: 82ch; }
+  .act-narr-text b { padding: 0 3px; border-radius: 3px; background: var(--card); font-weight: 600; }
+
+  /* Transport clarity (page-local; the shared engine is untouched). Pseudo-labels survive the
+     engine's glyph swaps, so the play button always reads "Play"/"Pause" and speed reads "speed 1×". */
+  .transport-clear { gap: 8px; }
+  .transport-clear > .scrub-btn { width: auto; min-width: 34px; padding: 0 11px; border-radius: 999px; display: inline-flex; align-items: center; gap: 6px; }
+  .transport-clear > .scrub-btn::after { font: 600 11px/1 var(--font-mono); letter-spacing: .02em; }
+  .transport-clear > .scrub-btn[aria-label="Play"]::after { content: "Play"; }
+  .transport-clear > .scrub-btn[aria-label="Pause"]::after { content: "Pause"; }
+  .transport-clear > .scrub-btn[aria-label="Back to the start of this phase"]::after { content: "phase start"; }
+  .transport-clear > .scrub-btn[aria-label="Step forward one phase"]::after { content: "next phase"; }
+  .transport-clear > .scrub-speed::before { content: "speed "; opacity: .72; }
+  @media (max-width: 520px) { /* labelled buttons wrap: keep the slider usable */
+    .transport-clear .scrub-track { order: 4; flex-basis: 100%; margin-top: 8px; }
+  }
   .act05-mathnote { margin: 8px 0 12px; color: var(--ink-2); font-size: 13px; }
   .act05-mode { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0 0 12px; }
   .act05-mode button[aria-pressed="true"] { background: var(--blue-soft); border-color: var(--blue); }
@@ -195,6 +217,11 @@
             <text class="d-lbl-sm" x="702" y="535">not one product copied into sixteen answers.</text>
           </g>
         </svg>
+      </div>
+
+      <div class="act-narr" id="tile-narr-panel">
+        <p class="act-narr-kicker" id="tile-narr-kicker">Phase 1 of 10 · <b>Load</b> — the cooperative fetch</p>
+        <p class="act-narr-text" id="tile-narr-text" role="status" aria-live="polite" aria-atomic="true">Loading phase m = 0: each thread carries one A float and one B float from the coral global-memory shelf to the gold shared-memory stage.</p>
       </div>
 
       <div class="act05-meters" role="group" aria-label="Whole-matrix traffic after completed K phases">
@@ -365,6 +392,10 @@ tiledMatmul&lt;&lt;&lt;grid, block&gt;&gt;&gt;(A, B, C, N);</pre>
           </g>
         </svg>
       </div>
+      <div class="act-narr" id="edge-narr-panel">
+        <p class="act-narr-kicker" id="edge-narr-kicker">Phase 1 of 5 · <b>Launch</b> — the tile launches whole</p>
+        <p class="act-narr-text" id="edge-narr-text" role="status" aria-live="polite" aria-atomic="true">The final 16×16 tile still launches 256 threads, even though only its top-left 4×4 corner is real data.</p>
+      </div>
       <p id="edge-status" class="act05-readout" role="status" aria-live="polite" aria-atomic="true">All 256 threads exist. Only the top-left 4×4 input corner is within the 100×100 allocation in this final tile.</p>
       <p id="edge-inspector" class="act05-readout" aria-live="polite">Guarded default: tileA[1][4] ← 0.0f. At k=4 its product contributes zero to all sixteen C-row accumulators; the four valid columns remain safe.</p>
       <div id="edge-controls"></div>
@@ -516,6 +547,13 @@ document.querySelectorAll('.check').forEach(function(card,i){
   reveal(false);
 });
 
+/* Page-local transport clarification: the engine renders bare icon glyphs; these
+   pseudo-labels name Play/Pause, the two phase-step buttons and the speed face. */
+function clarifyTransport(ctrl){
+  if(ctrl&&ctrl.el){ctrl.el.classList.add('transport-clear');}
+  return ctrl;
+}
+
 /* ---------- Fig. 1: two complete tile phases, drawn absolutely ---------- */
 (function(){
   var NS='http://www.w3.org/2000/svg';
@@ -578,6 +616,38 @@ document.querySelectorAll('.check').forEach(function(card,i){
     fanCells.push(fg);
   }
 
+  /* Phase-synced teaching narration. Absolute: the text is a pure function of the
+     phase index, so stepping or scrubbing backwards re-narrates the same words. */
+  var NARR=[
+    {k:'Phase 1 of 10 · <b>Load</b> — the cooperative fetch',
+     t:'Loading phase m = 0. Each of the 256 threads in this block (eight warps of 32 workers) walks to global memory — the big coral shelf on the left — and carries back exactly one float of A and one of B. The coral dots are those threads in transit; the gold squares they fill are shared memory, a small on-chip shelf that only this block can see. Watch the two 16×16 gold arrays fill completely before any arithmetic starts.'},
+    {k:'Phase 2 of 10 · <b>Curtain 1</b> — publish before reading',
+     t:'__syncthreads() — the block-wide curtain — drops here. Every one of the 256 threads must arrive before any thread may read a staged value, which is what makes the freshly written gold tiles visible to the whole block at once. Without it, a fast reader could grab a gold slot a slower peer has not written yet. Watch the warp count climb to 8 / 8; only then may the curtain lift.'},
+    {k:'Phase 3 of 10 · <b>Compute</b> — sixteen-way on-chip reuse',
+     t:'The curtain is open, so each thread runs its private dot product in registers (fast per-thread storage): acc += A_s[ty][k] × B_s[k][tx]. Follow the pink-outlined gold value A_s[2][k]: it was fetched from global memory once, yet all sixteen tx threads in row 2 read it — that is the “sixteen-way reuse” that makes tiling pay. Teal arrows are the partial sums landing in the C tile; the answers are still partial until all six K phases are added.'},
+    {k:'Phase 4 of 10 · <b>Curtain 2</b> — protect the stage',
+     t:'The second __syncthreads() protects the stage. The partial sums already live safely in registers, but the gold buffers are about to be refilled for the next phase. This curtain guarantees every reader has finished before any thread overwrites a slot. Same eight warps, same rendezvous — nobody is excused, and no thread can race ahead into the next load.'},
+    {k:'Phase 5 of 10 · <b>Slide</b> — m = 0 → 1',
+     t:'The first phase is retired: both curtains were crossed, so the gold buffers may now be safely overwritten. Watch the coral window step one tile to the right along A and one tile down along B. The output block (by = 2, bx = 3) and its acc registers stay exactly where they are — only the inputs move.'},
+    {k:'Phase 6 of 10 · <b>Load</b> — m = 1',
+     t:'Phase m = 1 begins. The same two small gold arrays earn a second tour of duty: fresh coral floats arrive for K columns 16–31, and no extra shared memory is needed. That reuse of one 2 kB stage, phase after phase, is the whole point of tiling — DRAM is asked for far fewer values than a naive matmul would demand. Watch the coral packets refill the exact same gold squares.'},
+    {k:'Phase 7 of 10 · <b>Curtain 1</b> — publish m = 1',
+     t:'The publishing curtain falls again. All 256 new A and B contributions must be staged, then the block-wide __syncthreads() makes them visible to every reader at once. The warp counter climbs back to 8 / 8. Notice this is the identical barrier from phase 2 — the choreography simply loops, once per K phase.'},
+    {k:'Phase 8 of 10 · <b>Compute</b> — add m = 1 to the same acc',
+     t:'Every thread folds another sixteen products into the register it already owns. These are partial sums: phase 1’s results are added on top of phase 0’s, never stored separately. The teal fan shows a gold value again serving sixteen C columns. Nothing is final until all six phases have contributed.'},
+    {k:'Phase 9 of 10 · <b>Curtain 2</b> — protect the m = 1 readers',
+     t:'The protecting curtain returns for the second phase. It waits until every reader is done, so phase 2’s loads cannot replace a gold slot while a slower thread is still reading it. This second barrier is pure bookkeeping: it does no arithmetic, yet without it the reuse that makes tiling fast would silently corrupt results.'},
+    {k:'Phase 10 of 10 · <b>Slide</b> — m = 1 → 2',
+     t:'Two of six K phases are now retired. The buffers are clear to be reused a third time, and replay wraps back to phase 1 so you can re-watch the whole dance. Check the two counters below: tiled global traffic is climbing sixteen times slower than naive — the reward for all that coordination.'}
+  ];
+  var narrKicker=$('tile-narr-kicker'),narrText=$('tile-narr-text'),lastNarrIdx=-1;
+  function narrate(idx){
+    if(idx===lastNarrIdx||!NARR[idx]){return;}
+    lastNarrIdx=idx;
+    narrKicker.innerHTML=NARR[idx].k;
+    if(narrText.textContent!==NARR[idx].t){narrText.textContent=NARR[idx].t;}
+  }
+
   var narration=$('tile-narration'),barrierLabel=$('tile-barrier-label'),warpsLabel=$('tile-warps-label');
   var status=$('tile-stage-status'),lastStatus='';
   var inspector=$('tile-inspector'),pinned=false;
@@ -617,6 +687,7 @@ document.querySelectorAll('.check').forEach(function(card,i){
   function draw(idx,t){
     /* Canonicalize float seek round-trips: absolute input means identical pixels/attributes. */
     t=Math.round(t*1000000)/1000000;
+    narrate(idx);
     var phase=idx<4?0:(idx<9?1:2);
     var loadP=0,computeP=0,accUnits=0,slideP=0;
     if(idx===0||idx===5){loadP=t;}
@@ -717,7 +788,7 @@ document.querySelectorAll('.check').forEach(function(card,i){
   }
 
   var timeline=durations.map(function(d,i){return {label:stats[i][0],dur:d,at:function(t){draw(i,t);}};});
-  GPUScrubber.create(mount,timeline,{loop:true,label:'Two tile phases: load, synchronize, compute, protect, slide'});
+  clarifyTransport(GPUScrubber.create(mount,timeline,{loop:true,label:'Two tile phases: load, synchronize, compute, protect, slide'}));
   GPUFlow.bindCode(svg,$('tile-code'));
 })();
 
@@ -802,6 +873,40 @@ document.querySelectorAll('.check').forEach(function(card,i){
     el('text',{x:612+i*44,y:391,'text-anchor':'middle','class':'d-num'},'W'+i,wg);
     edgeWarps.push(wg);
   }
+  /* Mode-aware narration: identical phase geometry, two very different lessons. */
+  var edgeGuarded=[
+    {k:'Phase 1 of 5 · <b>Launch</b> — the tile launches whole',
+     t:'Launch — the final tile still launches all 256 threads. The grid rounds 100 up to 112, so this 16×16 tile exists even though its rows and columns 96–111 run past the 100×100 matrix. Only the top-left 4×4 corner (teal outline) holds real data; the coral-hatched cells are overhang. The kernel’s first job is simply to notice that.'},
+    {k:'Phase 2 of 5 · <b>Load</b> — the guard fires',
+     t:'Load — the protagonist (tx = 4, ty = 1) asks for A column 100, one past the edge. With the guard on, row < 100 && ac < 100 is false, so the global read is skipped and the matching else writes 0.0f into that shared slot. Nothing faults — coral never reaches DRAM here; the slot is simply defined as zero.'},
+    {k:'Phase 3 of 5 · <b>Curtain</b> — nobody is excused',
+     t:'__syncthreads() still falls, guard or no guard. A thread that took the else-zero path is not excused: all eight warps, all 256 threads, must reach the barrier together. The curtain then publishes the zero-filled tile as if it were ordinary valid work.'},
+    {k:'Phase 4 of 5 · <b>Compute</b> — a zero adds nothing',
+     t:'Compute — at k = 4 the zero staged in tileA[1][4] is read by all sixteen tx threads of C row 97. A zero times anything adds nothing, so the four valid outputs stay correct while the overhang columns carry harmless zeros. This is exactly why the zero-fill belongs with the read guard.'},
+    {k:'Phase 5 of 5 · <b>Store</b> — a separate decision',
+     t:'Store — the final write is a separate decision. Only if(row < 100 && col < 100) may a thread store to C: the four valid outputs in C[97][96…99] land, and the twelve overhang positions are blocked. Read guard, zero-fill and store guard are three different jobs; all three must stay together.'}
+  ];
+  var edgeUnguarded=[
+    {k:'Phase 1 of 5 · <b>Launch</b> — the guard is removed',
+     t:'Launch — same tile, but the boundary guard is gone. The 16×16 tile still launches whole and only the top-left 4×4 corner is real data. Now nothing checks the indices, so the next steps simply compute addresses and trust them.'},
+    {k:'Phase 2 of 5 · <b>Load</b> — a wrong but allocated address',
+     t:'Load, no guard — the condition is skipped, so the flat address 97×100 + 100 = 9,800 is computed and read. It is inside the allocation — it is A[98][0] — so no fault fires. But the value belongs to the wrong place: row 97’s K column 100 should not exist. Coral now flows into the slot where a zero used to sit.'},
+    {k:'Phase 3 of 5 · <b>Curtain</b> — it publishes the mistake',
+     t:'The barrier still runs. Here is the quiet danger: synchronization orders accesses, but it does not validate indices. The curtain therefore faithfully publishes the wrong value to the entire block, in perfect lock-step.'},
+    {k:'Phase 4 of 5 · <b>Compute</b> — contamination spreads',
+     t:'Compute — tileA[1][4] now holds the wrong A[98][0]. Sixteen outputs read it, and the four that are actually valid (C[97][96…99]) silently inherit the error. No crash, no warning — just a wrong answer, which is the hardest kind of bug to notice.'},
+    {k:'Phase 5 of 5 · <b>Store</b> — writes with no guard',
+     t:'Store, no guard — all sixteen positions attempt to write. The four valid ones store contaminated results, and the twelve overhang positions write beyond C. The allocation was large enough for the bad read, but the bad answers have nowhere clean to land.'}
+  ];
+  var edgeNarrKicker=$('edge-narr-kicker'),edgeNarrText=$('edge-narr-text'),edgeLastNarrKey='';
+  function edgeNarrate(idx){
+    var key=mode+':'+idx;
+    if(key===edgeLastNarrKey){return;}
+    edgeLastNarrKey=key;
+    var n=(mode==='guarded'?edgeGuarded:edgeUnguarded)[idx];
+    edgeNarrKicker.innerHTML=n.k;
+    if(edgeNarrText.textContent!==n.t){edgeNarrText.textContent=n.t;}
+  }
   var mode='guarded',currentIdx=0,currentT=0,lastStatus='';
   var guardedBtn=$('edge-guarded'),unguardedBtn=$('edge-unguarded');
   var inspector=$('edge-inspector'),pinned=false;
@@ -832,6 +937,7 @@ document.querySelectorAll('.check').forEach(function(card,i){
     /* Match the main stage's exact-restore contract across float seek round-trips. */
     t=Math.round(t*1000000)/1000000;
     currentIdx=idx;currentT=t;
+    edgeNarrate(idx);
     var guarded=mode==='guarded',load=idx===1?t:(idx>1?1:0),barrier=idx===2,compute=idx===3?t:(idx>3?1:0),store=idx===4?t:0;
     op($('edge-load-attempt'),idx===1?.3+.7*t:(idx>1?.35:0));
     op($('edge-load-wrong'),!guarded&&idx>=1?load:0);
@@ -878,7 +984,7 @@ document.querySelectorAll('.check').forEach(function(card,i){
   }
   guardedBtn.addEventListener('click',function(){mode='guarded';guardedBtn.setAttribute('aria-pressed','true');unguardedBtn.setAttribute('aria-pressed','false');pinned=false;draw(currentIdx,currentT);inspect('zero');});
   unguardedBtn.addEventListener('click',function(){mode='unguarded';guardedBtn.setAttribute('aria-pressed','false');unguardedBtn.setAttribute('aria-pressed','true');pinned=false;draw(currentIdx,currentT);inspect('zero');});
-  var controller=GPUScrubber.create(mount,phases.map(function(p,i){return {label:p[0],dur:i===1?2:1.4,at:function(t){draw(i,t);}};}),{loop:false,label:'Ragged-edge load, barrier, compute and store'});
+  clarifyTransport(GPUScrubber.create(mount,phases.map(function(p,i){return {label:p[0],dur:i===1?2:1.4,at:function(t){draw(i,t);}};}),{loop:false,label:'Ragged-edge load, barrier, compute and store'}));
 })();
 </script>
 </main>
