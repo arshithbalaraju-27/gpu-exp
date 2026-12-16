@@ -186,7 +186,8 @@
       var n = parseInt(act, 10);
       if (isFinite(n)) {
         var readout = el('span', 'nav-act',
-          'ACT ' + (n < 10 ? '0' + n : '' + n) + '/10');
+          n === 0 ? 'PROLOGUE'
+                  : 'ACT ' + (n < 10 ? '0' + n : '' + n) + '/10');
         inner.appendChild(readout);
       }
     }

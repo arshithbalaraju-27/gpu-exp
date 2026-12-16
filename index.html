@@ -186,7 +186,7 @@
           <p class="hero-start">
             The beats follow Kirk &amp; Hwu's <strong>Programming Massively Parallel
             Processors</strong>: the premise, then one optimization per act, then a full
-            replay. Start with <a href="acts/01-two-machines.html">Act 01 · Latency vs. Throughput</a> —
+            replay. Start with <a href="acts/00-architecture.html">Act 00 · Hardware, Software &amp; the Words Between</a> —
             no GPU, no CUDA install, nothing to run until you want to.
           </p>
           <p class="hero-start" style="margin-top:12px;">
@@ -350,8 +350,8 @@ matmulTiled<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §
           <p>
             If you keep one sentence from this page: the GPU doesn't make your code
             fast — you hand it a problem shaped like thousands of independent
-            threads, <em>then</em> it's fast. Everything in the next ten acts
-            follows from that trade.
+            threads, <em>then</em> it's fast. Everything in the ten acts that follow
+            the prologue follows from that trade.
           </p>
           <p style="margin-top:14px;">
             <a href="acts/01-two-machines.html">Read Act 01 · Latency vs. Throughput →</a>
@@ -361,19 +361,27 @@ matmulTiled<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §
     </div>
   </section>
 
-  <!-- ============ THE PATH — ten acts on a spine ============ -->
+  <!-- ============ THE PATH — prologue + ten acts on a spine ============ -->
   <!-- durations are editorial estimates, not facts -->
   <section id="path">
     <div class="wrap">
       <span class="kicker">THE PATH</span>
-      <h2>Ten acts. One kernel. Then it's yours.</h2>
+      <h2>A prologue, ten acts. One kernel. Then it's yours.</h2>
       <p class="lede" style="max-width:640px; margin-top:-4px;">
         Each act is a short read with one interactive figure, one trap, and one fix —
         walking Kirk &amp; Hwu's arc in order, from the premise to the capstone replay.
         Finish an act and its share of the kernel above declassifies.
       </p>
 
-      <nav class="pathmap" aria-label="The ten acts">
+      <nav class="pathmap" aria-label="The prologue and ten acts">
+        <a class="prow" data-act-link="act00" href="acts/00-architecture.html">
+          <span class="pbody">
+            <span class="ptitle">Hardware, Software &amp; the Words Between</span>
+            <span class="ptrade" style="display:block;">CPU, GPU, SM, SP, warp — learn the words and the hierarchy before the logic.</span>
+            <span class="pmeta" style="display:block;">Act 00 · <span class="pdur">≈ 10 min read</span><span class="pread">read</span></span>
+          </span>
+          <span class="pchip" aria-hidden="true">00</span>
+        </a>
         <a class="prow" data-act-link="act01" href="acts/01-two-machines.html">
           <span class="pbody">
             <span class="ptitle">Latency vs. Throughput</span>
@@ -498,6 +506,7 @@ matmulTiled<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §
     var P = window.GPUProgress;
 
     var ACTS = [
+      { id: 'act00', n: '00' },
       { id: 'act01', n: '01' },
       { id: 'act02', n: '02' },
       { id: 'act03', n: '03' },
@@ -542,10 +551,11 @@ matmulTiled<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §
       });
     }
 
-    /* ---- die map: 16×8 cells; labeled cells = the ten acts ---- */
+    /* ---- die map: 16×8 cells; labeled cells = the prologue + ten acts ---- */
     var COLS = 16, ROWS = 8;
     /* [row, col] of each act cell, scattered like SMs on a die */
     var ACT_POS = {
+      act00: [0, 0],
       act01: [0, 1],  act02: [0, 11],
       act03: [1, 5],  act04: [1, 13],
       act05: [2, 3],  act06: [2, 9],

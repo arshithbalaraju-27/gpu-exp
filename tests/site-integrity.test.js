@@ -52,12 +52,12 @@ const SHARED = [
   'assets/progress.js',
 ];
 
-test('the shipped site is the v2 notebook: home, 10 acts, lab, atlas, map', () => {
-  assert.ok(PAGES.length >= 14, `found only ${PAGES.length} pages: ${PAGES.join(', ')}`);
+test('the shipped site is the v2 notebook: home, prologue + 10 acts, lab, atlas, map', () => {
+  assert.ok(PAGES.length >= 15, `found only ${PAGES.length} pages: ${PAGES.join(', ')}`);
   for (const page of ['index.html', 'lab.html', 'atlas.html', 'map.html']) {
     assert.ok(PAGES.includes(page), `${page} is missing`);
   }
-  for (let act = 1; act <= 10; act++) {
+  for (let act = 0; act <= 10; act++) {
     assert.ok(PAGES.some((page) => page.startsWith(`acts/${String(act).padStart(2, '0')}-`)),
       `act ${act} page is missing`);
   }

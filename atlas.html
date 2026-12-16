@@ -181,6 +181,24 @@
           <p class="term-related">Related: <a href="#term-execution-unit">Execution unit</a> · <a href="#term-sp">SP (streaming processor)</a> · <a href="#term-register">Register</a></p>
           <a class="term-act" href="acts/04-ladder.html">First taught in Act 04 · The ladder</a>
       </article>
+        <article class="term" id="term-bus" data-search="bus bus buses wiring shared corridor bytes between parts the shared wiring that carries bytes between parts of a computer — between cpu and ram, or between host and device over pcie. bandwidth is how wide the corridor is; latency is how long one trip takes. in cuda the host–device bus is the slow border every cudamemcpy crosses.">
+        <h3 class="term-title"><a href="#term-bus">Bus</a></h3>
+          <p class="term-definition">The shared wiring that carries bytes between parts of a computer — between CPU and RAM, or between host and device over PCIe. Bandwidth is how wide the corridor is; latency is how long one trip takes. In CUDA the host–device bus is the slow border every <code>cudaMemcpy</code> crosses.</p>
+          <p class="term-related">Related: <a href="#term-bandwidth">Bandwidth</a> · <a href="#term-latency">Latency</a> · <a href="#term-cudamemcpy">cudaMemcpy</a></p>
+          <a class="term-act" href="acts/00-architecture.html">First taught in Act 00 · The prologue</a>
+      </article>
+        <article class="term" id="term-memory-controller" data-search="memory controller memory-controller dram traffic gatekeeper the hardware traffic cop between a chip and its dram: it takes read and write requests from many requesters and serves them over the pins to gddr. coalescing matters because the controller speaks in bursts of consecutive bytes, not single values.">
+        <h3 class="term-title"><a href="#term-memory-controller">Memory controller</a></h3>
+          <p class="term-definition">The hardware traffic cop between a chip and its DRAM: it takes read and write requests from many requesters and serves them over the pins to GDDR. Coalescing matters because the controller speaks in bursts of consecutive bytes, not single values.</p>
+          <p class="term-related">Related: <a href="#term-gddr">GDDR</a> · <a href="#term-coalescing">Coalescing</a> · <a href="#term-transaction">Transaction</a></p>
+          <a class="term-act" href="acts/00-architecture.html">First taught in Act 00 · The prologue</a>
+      </article>
+        <article class="term" id="term-tensor-core" data-search="tensor core tensor-core matrix multiply specialist newer gpus a matrix-multiply specialist that sits beside the sps inside newer sms (far newer than the book’s 2006-era g80). it accelerates small matrix products for machine learning and scientific workloads; it is an addition to the sm’s arithmetic, not a replacement for the sps this site teaches with.">
+        <h3 class="term-title"><a href="#term-tensor-core">Tensor core</a></h3>
+          <p class="term-definition">A matrix-multiply specialist that sits beside the SPs inside newer SMs (far newer than the book’s 2006-era G80). It accelerates small matrix products for machine-learning and scientific workloads; it is an addition to the SM’s arithmetic, not a replacement for the SPs this site teaches with.</p>
+          <p class="term-related">Related: <a href="#term-sm">SM (streaming multiprocessor)</a> · <a href="#term-sp">SP (streaming processor)</a> · <a href="#term-matmul">Matrix multiplication</a></p>
+          <a class="term-act" href="acts/00-architecture.html">First taught in Act 00 · The prologue</a>
+      </article>
         <article class="term" id="term-branch-prediction" data-search="branch prediction branch-prediction branch predictor if guess control a cpu trick for guessing which way an if will go so it can keep working instead of waiting. think of a commuter guessing the usual turn at a junction. it helps one branchy instruction stream, but the g80-era gpu story relies on many warps rather than this expensive per-thread machinery.">
         <h3 class="term-title"><a href="#term-branch-prediction">Branch prediction</a></h3>
           <p class="term-definition">A CPU trick for guessing which way an <code>if</code> will go so it can keep working instead of waiting. Think of a commuter guessing the usual turn at a junction. It helps one branchy instruction stream, but the G80-era GPU story relies on many warps rather than this expensive per-thread machinery.</p>

@@ -1,0 +1,2552 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/svg+xml" href="../assets/icon.svg">
+  <script>try{var t=localStorage.getItem('gpux2-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<title>00 · Hardware, Software &amp; the Words Between — GPU Explorer</title>
+<meta name="description" content="The prologue: CPU anatomy, the GPU's SM/SP hierarchy, and how grids, blocks and threads become warps on real hardware — the vocabulary every later act assumes.">
+<link rel="stylesheet" href="../assets/tokens.css">
+<link rel="stylesheet" href="../assets/base.css">
+<link rel="stylesheet" href="../assets/components.css">
+<style>
+  /* ---- shared page-local: narration panel + placeholder shells ---- */
+  .fig-narr {
+    margin: 14px 0 12px;
+    padding: 12px 16px 13px;
+    background: var(--pink-soft);
+    border-radius: 8px;
+  }
+  .fig-narr-k {
+    margin: 0 0 6px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .12em;
+    color: var(--pink);
+  }
+  .fig-narr p { margin: 0; font-size: 14px; line-height: 1.65; color: var(--ink); }
+
+  /* vocabulary cards */
+  .vocab-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin-top: 18px; }
+  .vocab-card { background: var(--paper-2); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; }
+  .vocab-card h4 { margin: 0 0 6px; font-family: var(--font-mono); font-size: 13px; color: var(--blue); }
+  .vocab-card p { margin: 0; font-size: 13.5px; line-height: 1.6; color: var(--ink-2); }
+
+  /* checkpoint flip cards */
+  .quiz-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; margin-top: 18px; }
+  .quiz-grid details { background: var(--paper-2); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .quiz-grid summary { cursor: pointer; padding: 12px 16px; font-weight: 600; font-size: 14px; list-style: none; }
+  .quiz-grid summary::after { content: ' →'; color: var(--pink); }
+  .quiz-grid details[open] summary::after { content: ' ↓'; }
+  .quiz-grid details p { margin: 0; padding: 0 16px 14px; font-size: 13.5px; line-height: 1.65; color: var(--ink-2); border-top: 1px solid var(--line); padding-top: 12px; }
+</style>
+<style id="style-fig-cpu">
+  /* ---- Fig. 1 · the CPU floor plan (page-local; shared engine untouched) ----
+     Rooms light from a per-phase map; hover/focus paints a dashed pink halo
+     (the site's annotation ink); the bus pulses are the engine's .flow dashes. */
+  #fig-cpu .room { cursor: pointer; outline: none; }
+  #fig-cpu .room-halo {
+    fill: var(--pink-soft); fill-opacity: 0;
+    stroke: var(--pink); stroke-width: 2;
+    opacity: 0;
+    transition: opacity .18s var(--ease), fill-opacity .18s var(--ease);
+  }
+  #fig-cpu .room.on .room-halo { opacity: 1; fill-opacity: .38; }
+  #fig-cpu .room:hover .room-halo,
+  #fig-cpu .room:focus-visible .room-halo {
+    opacity: .9; fill-opacity: 0; stroke-dasharray: 5 3;
+  }
+  #fig-cpu .room-shape { transition: stroke-width .18s var(--ease); }
+  #fig-cpu .room.on .room-shape,
+  #fig-cpu .room:focus-visible .room-shape { stroke-width: 2.8; }
+
+  /* the bus reads as a road, not a room: sunken ground + dashed edges */
+  #fig-cpu .cpu-bus-road {
+    fill: var(--paper-3); stroke: var(--line-2);
+    stroke-width: 1.5; stroke-dasharray: 6 4;
+  }
+
+  /* static wires + the live overlay that re-draws the same path as a pulse */
+  #fig-cpu .cpu-wire { fill: none; stroke-width: 1.6; stroke-linecap: round; opacity: .6; }
+  #fig-cpu .cpu-dash { stroke-dasharray: 4 4; }
+  #fig-cpu .cpu-wire-lbl {
+    font-family: var(--font-mono); font-size: 9.5px;
+    letter-spacing: .02em; opacity: .9;
+  }
+  #fig-cpu .cpu-flow {
+    fill: none; stroke-width: 2.6; opacity: 0;
+    transition: opacity .16s var(--ease);
+  }
+  #fig-cpu .cpu-flow.on { opacity: .95; }
+  #fig-cpu .cpu-dot { pointer-events: none; }
+
+  /* the control unit "reads" its instruction one line at a time */
+  #fig-cpu .cpu-ctl-line { opacity: .55; fill: var(--ink-2); transition: opacity .2s var(--ease); }
+  #fig-cpu .cpu-ctl-line.on { opacity: 1; }
+
+  /* transport: every control says what it does, in words (act 01/03 pattern) */
+  #cpu-ui { margin-top: 12px; }
+  /* narrow screens: a rounded card, not a giant pill, and the phase caption
+     wraps instead of being ellipsized (act 03's transport treatment) */
+  #cpu-ui .scrub { flex-wrap: wrap; border-radius: var(--radius-lg); }
+  #cpu-ui .scrub-track { min-width: 110px; }
+  @media (max-width: 620px) {
+    #cpu-ui .scrub-track { flex: 1 0 100%; order: 4; margin: 4px 0; }
+    #cpu-ui .scrub-step { flex-basis: 100%; order: 5; white-space: normal; }
+  }
+  #cpu-ui .scrub-btn {
+    width: auto; min-width: 34px; padding: 0 13px; border-radius: 999px;
+    display: inline-flex; align-items: center; gap: 7px;
+  }
+  #cpu-ui .scrub-btn::after {
+    font-family: var(--font-mono); font-size: 12px; font-weight: 600;
+  }
+  #cpu-ui .scrub-btn[aria-label="Play"]::after  { content: 'Play'; }
+  #cpu-ui .scrub-btn[aria-label="Pause"]::after { content: 'Pause'; }
+  #cpu-ui .scrub-btn[aria-label="Previous phase"]::after { content: 'Previous phase'; }
+  #cpu-ui .scrub-btn[aria-label="Next phase"]::after     { content: 'Next phase'; }
+  #cpu-ui .scrub-btn[aria-label="Play"],
+  #cpu-ui .scrub-btn[aria-label="Pause"] {
+    background: var(--ink); color: var(--paper); border-color: var(--ink);
+  }
+  #cpu-ui .scrub-speed::before {
+    content: 'speed ';
+    font-family: var(--font-mono); font-size: 12px; font-weight: 600;
+    color: var(--ink-3);
+  }
+
+  /* the hover / tap / keyboard readout lives inside the narration panel,
+     below the phase narration, separated by a hairline */
+  #cpu-narr .fig-narr-job {
+    margin: 10px 0 0; padding-top: 9px;
+    border-top: 1px dashed var(--line-2);
+    font-size: 13px; line-height: 1.55; color: var(--ink-2);
+  }
+  #cpu-narr .fig-narr-job-k {
+    display: block; margin-bottom: 2px;
+    font-family: var(--font-mono); font-size: 10px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: .12em; color: var(--pink);
+  }
+</style>
+<!-- OWNED-BY-B: fig-gpu-zooms styles only (insert <style id="style-fig-zooms"> here) -->
+<style id="style-fig-zooms">
+  /* Fig. 2 — the GPU at three zooms. Page-local only; shared assets untouched. */
+  #fig-gpu-zooms .zoom-jump {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    margin: 12px 0 8px;
+  }
+  #fig-gpu-zooms .zoom-jump-k {
+    font-family: var(--font-mono); font-size: 11px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: .1em; color: var(--ink-3);
+    margin-right: 2px;
+  }
+  #fig-gpu-zooms .zoom-btn {
+    padding: 6px 13px; font-size: 13px; font-family: var(--font-body);
+    border-radius: 999px; cursor: pointer;
+  }
+  #fig-gpu-zooms .zoom-btn[aria-pressed="true"] {
+    background: var(--blue-soft); border-color: var(--blue); color: var(--ink);
+    font-weight: 700;
+  }
+  #fig-gpu-zooms .zoom-readout {
+    margin: 10px 0 0; padding: 10px 14px; min-height: 2.7em;
+    background: var(--paper-2); border: 1px solid var(--line);
+    border-radius: 8px; font-size: 13.5px; line-height: 1.55;
+    color: var(--ink-2);
+  }
+  /* word-labeled transport, matching the site's scrubber presentation */
+  .zoom-transport { flex-wrap: wrap; border-radius: var(--radius-lg); }
+  .zoom-transport .scrub-btn {
+    width: auto; min-width: 34px; padding: 0 11px; border-radius: 999px;
+    display: inline-flex; align-items: center; justify-content: center;
+    gap: 6px; white-space: nowrap;
+  }
+  .zoom-transport .scrub-btn svg { flex: none; }
+  .zoom-transport .scrub-btn::after {
+    font-family: var(--font-mono); font-size: 12px; font-weight: 600;
+  }
+  .zoom-transport .tl-play::after { content: "Play"; }
+  .zoom-transport .tl-play[aria-label="Pause"]::after { content: "Pause"; }
+  .zoom-transport .tl-back::after { content: "Previous phase"; }
+  .zoom-transport .tl-fwd::after { content: "Next phase"; }
+  .zoom-transport .scrub-btn:disabled {
+    opacity: .45; cursor: default; border-color: var(--line-2);
+  }
+  .zoom-transport .scrub-speed::before {
+    content: "Speed "; font-family: var(--font-mono); font-size: 12px;
+    font-weight: 600; color: var(--ink-3);
+  }
+  .zoom-transport .scrub-track { min-width: 110px; }
+  /* SVG interactivity + honesty flag */
+  #zoom-svg .zoom-hit { cursor: pointer; }
+  #zoom-svg .zoom-hit:hover > rect:first-of-type,
+  #zoom-svg .zoom-hit:focus-visible > rect:first-of-type {
+    stroke: var(--pink); stroke-width: 2.6;
+  }
+  #zoom-svg .zoom-hit:focus-visible { outline: none; }
+  #zoom-svg .zoom-flag { font-family: var(--font-body); font-size: 11.5px; font-weight: 700; fill: var(--pink); }
+  #zoom-svg .zoom-flag-sub { font-family: var(--font-body); font-size: 10.5px; fill: var(--ink-2); }
+  #zoom-svg .zoom-bus-lbl { font-family: var(--font-body); font-size: 10.5px; font-weight: 700; fill: var(--ink-2); }
+  #zoom-svg .zoom-bus-sub { font-family: var(--font-body); font-size: 10px; fill: var(--ink-3); }
+  #zoom-svg text { user-select: none; }
+</style>
+<style id="style-fig-translation">
+  /* Fig. 3 only — the launch-shape to hardware dictionary. */
+  #fig-translation .trans-head { margin: 0 0 14px; }
+  #fig-translation .trans-head h3 { margin: 0 0 6px; font-size: clamp(20px, 3vw, 28px); }
+  #fig-translation .trans-head p { margin: 0; color: var(--ink-2); font-size: 14px; line-height: 1.55; }
+  #fig-translation .trans-config {
+    display: grid; grid-template-columns: minmax(190px, .8fr) repeat(2, minmax(0, 1fr));
+    gap: 12px; align-items: stretch; margin: 0 0 14px;
+  }
+  #fig-translation .trans-launch {
+    display: flex; flex-direction: column; justify-content: center; min-width: 0;
+    padding: 12px 14px; border: 1px solid var(--blue); border-radius: 8px;
+    background: var(--blue-soft);
+  }
+  #fig-translation .trans-launch-k { font: 700 10px/1.4 var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--blue); }
+  #fig-translation .trans-code { margin-top: 5px; font: 700 13px/1.5 var(--font-mono); color: var(--ink); overflow-wrap: anywhere; }
+  #fig-translation .trans-choice { min-width: 0; margin: 0; padding: 9px 11px 11px; border: 1px solid var(--line); border-radius: 8px; }
+  #fig-translation .trans-choice legend { padding: 0 5px; font: 600 12px/1.4 var(--font-mono); color: var(--ink-2); }
+  #fig-translation .trans-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+  #fig-translation .trans-btn {
+    flex: 1 1 42px; min-height: 34px; padding: 5px 9px; border: 1px solid var(--line-2);
+    border-radius: 999px; background: var(--card); color: var(--ink); cursor: pointer;
+    font: 600 12px/1.2 var(--font-mono); font-variant-numeric: tabular-nums;
+  }
+  #fig-translation .trans-btn:hover { border-color: var(--ink); }
+  #fig-translation .trans-btn[aria-pressed="true"] { background: var(--blue-soft); border-color: var(--blue); color: var(--ink); }
+  #fig-translation .trans-btn:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  #fig-translation .trans-readout {
+    margin: 0 0 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px;
+    background: var(--paper-2); color: var(--ink); font: 600 13px/1.65 var(--font-mono);
+    font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+  }
+  #fig-translation .trans-placement { margin: 0 0 12px; color: var(--ink-2); font-size: 12px; line-height: 1.55; }
+  #fig-translation .trans-phase-map { display: flex; gap: 6px; margin: 0 0 10px; padding: 0; list-style: none; }
+  #fig-translation .trans-phase-map li {
+    flex: 1 1 0; min-width: 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px;
+    color: var(--ink-3); background: var(--paper-2); font: 600 10px/1.35 var(--font-mono); text-align: center;
+  }
+  #fig-translation .trans-phase-map li.is-past { border-color: var(--teal); color: var(--ink-2); background: var(--teal-soft); }
+  #fig-translation .trans-phase-map li.is-active { border-color: var(--pink); color: var(--ink); background: var(--pink-soft); }
+  #fig-translation .diag { max-height: 590px; }
+  #fig-translation .trans-soft { fill: var(--blue-soft); stroke: var(--blue); stroke-width: 1.5; }
+  #fig-translation .trans-card { fill: var(--paper-2); stroke: var(--line); stroke-width: 1.2; }
+  #fig-translation .trans-pad { fill: var(--coral-soft); fill: url(#trans-hatch) var(--coral-soft); stroke: var(--coral); stroke-width: 1; }
+  #fig-translation .trans-issue { fill: none; stroke: var(--blue); stroke-width: 1.5; }
+  #fig-translation .trans-muted { opacity: .48; }
+  #fig-translation .trans-transport { margin-top: 12px; }
+  #fig-translation .trans-transport .scrub { flex-wrap: wrap; border-radius: 12px; }
+  #fig-translation .trans-transport .scrub-btn {
+    width: auto; min-width: 34px; padding: 0 11px; border-radius: 999px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap;
+  }
+  #fig-translation .trans-transport .scrub-btn:disabled { cursor: default; opacity: .42; }
+  #fig-translation .trans-transport .trans-play::after { content: 'Play'; font: 600 12px var(--font-mono); }
+  #fig-translation .trans-transport .trans-play[aria-label="Pause"]::after { content: 'Pause'; }
+  #fig-translation .trans-transport .trans-prev::after { content: 'Previous phase'; font: 600 12px var(--font-mono); }
+  #fig-translation .trans-transport .trans-next::after { content: 'Next phase'; font: 600 12px var(--font-mono); }
+  #fig-translation .trans-transport .trans-speed::before { content: 'speed '; font: 600 12px var(--font-mono); }
+  #fig-translation .trans-transport .scrub-track { min-width: 110px; }
+  #fig-translation .trans-transport .scrub-step { flex: 1 1 180px; white-space: normal; overflow: visible; text-overflow: clip; }
+  #trans-narr .fig-narr-t { max-width: 90ch; }
+  #fig-translation .trans-note { margin: 10px 0 0; color: var(--ink-2); font-size: 12px; line-height: 1.55; }
+  @media (max-width: 760px) {
+    #fig-translation .trans-config { grid-template-columns: 1fr; }
+    #fig-translation .trans-phase-map { flex-wrap: wrap; }
+    #fig-translation .trans-phase-map li { flex: 1 1 42%; }
+    #fig-translation .trans-transport .scrub-track { flex: 1 0 100%; order: 4; margin: 4px 0; }
+    #fig-translation .trans-transport .scrub-step { flex-basis: 100%; order: 5; }
+  }
+</style>
+<style id="style-fig-lifecycle">
+  /* ---- #fig-lifecycle (stream D) — page-local, scoped to this figure ----
+     Transport gets visible words ("Previous phase" / "Next phase", speed
+     "1×"); .lit is GPUFlow.bindCode's hover highlight, styled for both the
+     SVG artifacts and the code lines this figure's script wraps at runtime
+     (the <pre> markup itself stays untouched — stream-neutral prose). */
+  #life-narr .fig-narr-t { max-width: 80ch; }
+
+  #life-ui .scrub-btn.tl-play,
+  #life-ui .scrub-btn.tl-back,
+  #life-ui .scrub-btn.tl-fwd {
+    width: auto; min-width: 34px; height: 34px; padding: 0 13px;
+    border-radius: 999px; display: inline-flex; align-items: center; gap: 7px;
+  }
+  #life-ui .scrub-btn.tl-play svg,
+  #life-ui .scrub-btn.tl-back svg,
+  #life-ui .scrub-btn.tl-fwd svg { flex: none; }
+  #life-ui .scrub-btn.tl-play::after,
+  #life-ui .scrub-btn.tl-back::after,
+  #life-ui .scrub-btn.tl-fwd::after {
+    font-family: var(--font-mono); font-size: 12px; font-weight: 600;
+  }
+  #life-ui .scrub-btn.tl-play { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+  #life-ui .scrub-btn.tl-play:hover { border-color: var(--ink); }
+  #life-ui .scrub-btn.tl-play::after { content: 'Play'; }
+  #life-ui .scrub-btn.tl-play[aria-label='Pause']::after { content: 'Pause'; }
+  #life-ui .scrub-btn.tl-back::after { content: 'Previous phase'; }
+  #life-ui .scrub-btn.tl-fwd::after { content: 'Next phase'; }
+  #life-ui .scrub-speed.tl-speed::before {
+    content: 'speed ';
+    font-family: var(--font-mono); font-size: 12px; font-weight: 600; color: var(--ink-3);
+  }
+  #life-ui .scrub.tl::after {
+    content: 'drag the bar to jump between phases';
+    flex: none; font-family: var(--font-mono); font-size: 10px; color: var(--ink-3);
+  }
+
+  /* bindCode hover highlight — pink on both sides of the pairing. The
+     shared .lit rule only paints strokes on the element itself, so extend
+     it to the bound groups' children (map.html precedent) and to the
+     runtime-wrapped code lines. Inline style="" beats the .d-* classes. */
+  #fig-lifecycle g.lit rect,
+  #fig-lifecycle g.lit path,
+  #fig-lifecycle rect.lit,
+  #fig-lifecycle path.lit { stroke: var(--pink) !important; stroke-width: 3 !important; }
+  #fig-lifecycle g.lit text { fill: var(--pink); }
+
+  /* the <pre> above the figure: one hoverable span per API line, wrapped
+     at runtime by this figure's script (classes arrive with the wiring) */
+  .life-code .life-ln {
+    display: block; padding: 1px 6px; margin: 0 -6px; border-radius: 4px;
+    cursor: pointer; opacity: .48;
+    transition: background .15s var(--ease), opacity .2s var(--ease);
+  }
+  .life-code .life-ln:hover,
+  .life-code .life-ln:focus-visible,
+  .life-code .life-ln.cur,
+  .life-code .life-ln.lit { opacity: 1; }
+  .life-code .life-ln:hover,
+  .life-code .life-ln:focus-visible { background: var(--paper-2); }
+  .life-code .life-ln:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+  .life-code .life-ln.cur { background: var(--pink-soft); }
+  .life-code .life-ln.lit { background: var(--pink-soft); box-shadow: inset 0 0 0 2px var(--pink); }
+</style>
+</head>
+<body>
+<main>
+  <!-- ============ HERO ============ -->
+  <header class="act-head">
+    <div class="wrap">
+      <p class="kicker">Act 00 · The Prologue · computer architecture &amp; the CUDA vocabulary</p>
+      <h1>Hardware, Software &amp; the Words Between</h1>
+      <p class="lede">Every later act uses words like <em>SM</em>, <em>warp</em>, <em>block</em>, <em>host</em> as if you
+      were born knowing them. This page is where they get introduced — slowly, in order, with pictures.
+      First we memorize the words and their crude relations; the logic behind them starts in
+      <a href="01-two-machines.html">Act 01</a>.</p>
+      <p class="hero-meta">≈ 12 min read · no code needed · everything clickable has a definition</p>
+    </div>
+  </header>
+
+  <!-- ============ THE CPU, ROOM BY ROOM ============ -->
+  <section class="sec-2">
+    <div class="wrap">
+      <span class="kicker">Where you come from</span>
+      <h2>The CPU, room by room</h2>
+      <p>Before the GPU makes sense, you need the machine you already know. A
+      <a class="term" href="../atlas.html#term-cpu">CPU</a> is a small building with a handful of very
+      capable rooms. Each room has one job, and they talk over shared corridors — the
+      <a class="term" href="../atlas.html#term-bus">bus</a>, the wiring that carries bytes between parts.</p>
+      <p>The rooms, in the order an instruction meets them:</p>
+      <ul>
+        <li><strong>Program counter (PC)</strong> — the bookmark that says <em>which instruction comes
+        next</em>. Fetch, then advance the bookmark.</li>
+        <li><strong>Instruction cache</strong> — recently-used instructions kept on-chip so the fetch
+        is usually instant.</li>
+        <li><strong>Control unit</strong> — decodes the instruction and tells every other room what to
+        do this cycle.</li>
+        <li><strong>Registers</strong> — a tiny shelf of values the CPU is working on <em>right now</em>.</li>
+        <li><strong>ALU (arithmetic logic unit)</strong> — where arithmetic actually happens: add,
+        multiply, compare.</li>
+        <li><strong>Data cache &amp; RAM</strong> — bigger, slower pantries behind the registers, reached
+        over the bus.</li>
+      </ul>
+      <p>A CPU is a <em>latency machine</em>: few rooms, deeply pipelined, obsessed with making the
+      <em>next single instruction</em> as fast as possible. Remember that phrase — Act 01 turns it into
+      the whole story.</p>
+
+      <!-- OWNED-BY-A:BEGIN (stream A edits only inside this marker) -->
+      <figure class="fig" id="fig-cpu">
+        <svg id="cpu-svg" class="diag" viewBox="0 0 900 372" width="100%" role="img"
+             aria-label="Floor plan of a CPU. A program counter and an instruction cache feed a control unit; registers sit above an ALU, a data cache sits beside it, and every room reaches off-chip RAM over the bus — the shared road drawn along the bottom. A four-phase animation fetches one instruction, decodes it, executes it, then writes the result back and advances the program counter.">
+          <defs>
+            <marker id="cpu-arrow-blue" markerWidth="7" markerHeight="7" refX="5.6" refY="3" orient="auto">
+              <path d="M0,0 L6,3 L0,6 Z" fill="var(--blue)"/>
+            </marker>
+            <marker id="cpu-arrow-teal" markerWidth="7" markerHeight="7" refX="5.6" refY="3" orient="auto">
+              <path d="M0,0 L6,3 L0,6 Z" fill="var(--teal)"/>
+            </marker>
+            <marker id="cpu-arrow-gold" markerWidth="7" markerHeight="7" refX="5.6" refY="3" orient="auto">
+              <path d="M0,0 L6,3 L0,6 Z" fill="var(--gold)"/>
+            </marker>
+          </defs>
+
+          <!-- chip outline + colour key -->
+          <g id="cpu-frame" aria-hidden="true">
+            <text class="d-lbl" x="24" y="42" font-weight="700">THE CPU — one chip, a handful of rooms</text>
+            <rect x="20" y="56" width="620" height="284" rx="14"
+                  fill="none" stroke="var(--line-2)" stroke-dasharray="7 5"/>
+            <rect x="520" y="32" width="8" height="8" rx="2" fill="var(--blue)"/>
+            <text class="d-lbl-sm" x="532" y="40">control</text>
+            <rect x="596" y="32" width="8" height="8" rx="2" fill="var(--teal)"/>
+            <text class="d-lbl-sm" x="608" y="40">fast</text>
+            <rect x="650" y="32" width="8" height="8" rx="2" fill="var(--gold)"/>
+            <text class="d-lbl-sm" x="662" y="40">on-chip cache</text>
+            <rect x="768" y="32" width="8" height="8" rx="2" fill="var(--coral)"/>
+            <text class="d-lbl-sm" x="780" y="40">slow / off-chip</text>
+          </g>
+
+          <!-- ROOMS (each one hoverable, tappable, tab-focusable) -->
+          <g id="cpu-room-pc" class="room" tabindex="0" role="button"
+             aria-label="Program counter — the bookmark that holds the address of the next instruction."
+             data-name="program counter"
+             data-job="the bookmark: a slot holding the address of the next instruction to fetch.">
+            <rect class="room-halo" x="43" y="71" width="178" height="64" rx="12"/>
+            <rect class="room-shape d-ctl" x="48" y="76" width="168" height="54" rx="9"/>
+            <text class="d-lbl" x="132" y="96" text-anchor="middle" font-weight="700">program counter</text>
+            <text class="d-lbl-sm" x="132" y="111" text-anchor="middle">PC · the bookmark</text>
+            <line x1="62" y1="122" x2="202" y2="122" stroke="var(--blue)" stroke-width="1.5" opacity=".3"/>
+            <circle id="cpu-pc-dot" cx="67" cy="122" r="3.4" fill="var(--blue)"/>
+          </g>
+
+          <g id="cpu-room-icache" class="room" tabindex="0" role="button"
+             aria-label="Instruction cache — recently used instructions kept on chip."
+             data-name="instruction cache"
+             data-job="a small on-chip cupboard of recently used instructions, so most fetches are instant.">
+            <rect class="room-halo" x="43" y="143" width="178" height="66" rx="12"/>
+            <rect class="room-shape d-box" x="48" y="148" width="168" height="56" rx="9"/>
+            <text class="d-lbl" x="132" y="170" text-anchor="middle" font-weight="700">instruction cache</text>
+            <text class="d-lbl-sm" x="132" y="186" text-anchor="middle">recent instructions, on chip</text>
+          </g>
+
+          <g id="cpu-room-registers" class="room" tabindex="0" role="button"
+             aria-label="Registers — the handful of fastest storage slots the CPU is using right now."
+             data-name="registers"
+             data-job="the handful of fastest slots, holding the values the CPU is working on right now.">
+            <rect class="room-halo" x="243" y="143" width="178" height="66" rx="12"/>
+            <rect class="room-shape d-reg" x="248" y="148" width="168" height="56" rx="9"/>
+            <text class="d-lbl" x="332" y="168" text-anchor="middle" font-weight="700">registers</text>
+            <text class="d-lbl-sm" x="332" y="182" text-anchor="middle">the handful of fastest slots</text>
+            <g fill="var(--teal-soft)" stroke="var(--teal)" stroke-width="1">
+              <rect x="268" y="189" width="13" height="9" rx="2"/><rect x="285" y="189" width="13" height="9" rx="2"/>
+              <rect x="302" y="189" width="13" height="9" rx="2"/><rect x="319" y="189" width="13" height="9" rx="2"/>
+              <rect x="336" y="189" width="13" height="9" rx="2"/><rect x="353" y="189" width="13" height="9" rx="2"/>
+              <rect x="370" y="189" width="13" height="9" rx="2"/><rect x="387" y="189" width="13" height="9" rx="2"/>
+            </g>
+          </g>
+
+          <g id="cpu-room-control" class="room" tabindex="0" role="button"
+             aria-label="Control unit — decodes the instruction and tells every other room what to do this cycle."
+             data-name="control unit"
+             data-job="decodes the instruction and tells each room what to do this cycle — the only room that decides.">
+            <rect class="room-halo" x="443" y="71" width="178" height="212" rx="12"/>
+            <rect class="room-shape d-ctl" x="448" y="76" width="168" height="202" rx="9"/>
+            <text class="d-lbl" x="532" y="106" text-anchor="middle" font-weight="700">control unit</text>
+            <text class="d-lbl-sm" x="532" y="123" text-anchor="middle">decode + command</text>
+            <line x1="466" y1="134" x2="598" y2="134" stroke="var(--blue)" stroke-width="1" opacity=".3"/>
+            <text id="cpu-ctl-l1" class="d-lbl-sm cpu-ctl-line" x="532" y="158" text-anchor="middle">reads the instruction</text>
+            <text id="cpu-ctl-l2" class="d-lbl-sm cpu-ctl-line" x="532" y="178" text-anchor="middle">works out what it means</text>
+            <text id="cpu-ctl-l3" class="d-lbl-sm cpu-ctl-line" x="532" y="198" text-anchor="middle">commands the other rooms</text>
+            <text class="d-lbl-sm" x="532" y="238" text-anchor="middle" style="fill:var(--ink-3)">the only room that decides</text>
+          </g>
+
+          <g id="cpu-room-dcache" class="room" tabindex="0" role="button"
+             aria-label="Data cache — recently used data kept on chip."
+             data-name="data cache"
+             data-job="a small on-chip shelf of recently used data; it only goes to RAM over the bus on a miss.">
+            <rect class="room-halo" x="43" y="217" width="178" height="66" rx="12"/>
+            <rect class="room-shape d-box" x="48" y="222" width="168" height="56" rx="9"/>
+            <text class="d-lbl" x="132" y="244" text-anchor="middle" font-weight="700">data cache</text>
+            <text class="d-lbl-sm" x="132" y="260" text-anchor="middle">recent data, on chip</text>
+          </g>
+
+          <g id="cpu-room-alu" class="room" tabindex="0" role="button"
+             aria-label="ALU, the arithmetic logic unit — where adding, multiplying and comparing happen."
+             data-name="ALU"
+             data-job="the arithmetic logic unit: it adds, multiplies and compares whatever values it is handed.">
+            <rect class="room-halo" x="243" y="217" width="178" height="66" rx="12"/>
+            <rect class="room-shape d-reg" x="248" y="222" width="168" height="56" rx="9"/>
+            <text class="d-lbl" x="332" y="244" text-anchor="middle" font-weight="700">ALU</text>
+            <text class="d-lbl-sm" x="332" y="260" text-anchor="middle">add · multiply · compare</text>
+          </g>
+
+          <g id="cpu-room-bus" class="room" tabindex="0" role="button"
+             aria-label="The bus — the shared road that carries addresses, instructions and data between the rooms and RAM."
+             data-name="the bus"
+             data-job="the shared road: addresses, instructions and data all ride it between the rooms and RAM.">
+            <rect class="room-halo" x="23" y="295" width="694" height="38" rx="10"/>
+            <rect class="room-shape cpu-bus-road" x="28" y="300" width="684" height="28" rx="8"/>
+            <text class="d-lbl-sm" x="380" y="313" font-weight="700" style="fill:var(--ink-2)">THE BUS — the shared road every byte rides</text>
+          </g>
+
+          <g id="cpu-room-ram" class="room" tabindex="0" role="button"
+             aria-label="RAM — off-chip main memory, large and slow to reach."
+             data-name="RAM"
+             data-job="off-chip main memory: big and cheap per byte, but far away, so reaching it costs many clock cycles.">
+            <rect class="room-halo" x="707" y="267" width="174" height="86" rx="12"/>
+            <rect class="room-shape d-shelf" x="712" y="272" width="164" height="76" rx="9"/>
+            <text class="d-lbl" x="794" y="296" text-anchor="middle" font-weight="700">RAM</text>
+            <text class="d-lbl-sm" x="794" y="314" text-anchor="middle">off-chip main memory</text>
+            <text class="d-lbl-sm" x="794" y="331" text-anchor="middle">big · slow to reach</text>
+          </g>
+
+          <!-- the four-move loop, as a human annotation (no machine state) -->
+          <g id="cpu-loop-note" aria-hidden="true">
+            <rect class="d-note" x="248" y="80" width="168" height="46" rx="8"/>
+            <text class="d-lbl-sm" x="332" y="96" text-anchor="middle">one instruction, four moves</text>
+            <text class="d-lbl-sm" x="332" y="110" text-anchor="middle">fetch → decode → execute</text>
+            <text class="d-lbl-sm" x="332" y="123" text-anchor="middle">→ write back, then repeat</text>
+          </g>
+
+          <!-- STATIC WIRING: which room connects to which -->
+          <g id="cpu-wires" aria-hidden="true">
+            <!-- PC hands its address to the instruction cache -->
+            <path class="cpu-wire" d="M 132 130 V 146" stroke="var(--blue)" marker-end="url(#cpu-arrow-blue)"/>
+            <!-- the instruction itself travels to the control unit -->
+            <path class="cpu-wire" d="M 196 148 V 139 H 444" stroke="var(--blue)" marker-end="url(#cpu-arrow-blue)"/>
+            <!-- control lines: decode, then command -->
+            <path class="cpu-wire cpu-dash" d="M 446 176 H 420" stroke="var(--blue)" marker-end="url(#cpu-arrow-blue)"/>
+            <path class="cpu-wire cpu-dash" d="M 446 250 H 420" stroke="var(--blue)" marker-end="url(#cpu-arrow-blue)"/>
+            <!-- operands down, results up -->
+            <path class="cpu-wire" d="M 332 204 V 222" stroke="var(--teal)"/>
+            <!-- ALU ↔ data cache -->
+            <path class="cpu-wire" d="M 246 250 H 220" stroke="var(--gold)"/>
+            <!-- both caches reach the bus: one tap straight down, one down the wall -->
+            <path class="cpu-wire" d="M 132 278 V 298" stroke="var(--coral)"/>
+            <path class="cpu-wire" d="M 48 176 H 36 V 298" stroke="var(--blue)"/>
+            <text class="cpu-wire-lbl" transform="rotate(-90 30 250)" x="30" y="250" text-anchor="middle"
+                  style="fill:var(--blue)">instructions</text>
+            <text class="cpu-wire-lbl" x="144" y="294" style="fill:var(--coral)">loads · stores</text>
+          </g>
+
+          <!-- LIVE PULSES: the same paths, re-drawn as running dashes -->
+          <g id="cpu-pulse-wires" aria-hidden="true">
+            <path id="cpu-fl-addr" class="flow cpu-flow" d="M 132 130 V 146" stroke="var(--blue)"/>
+            <path id="cpu-fl-fetch" class="flow cpu-flow" d="M 712 323 H 36 V 176 H 46" stroke="var(--blue)"/>
+            <path id="cpu-fl-instr" class="flow cpu-flow" d="M 196 148 V 139 H 444" stroke="var(--blue)"/>
+            <path id="cpu-fl-cmd-reg" class="flow cpu-flow" d="M 446 176 H 420" stroke="var(--blue)"/>
+            <path id="cpu-fl-cmd-alu" class="flow cpu-flow" d="M 446 250 H 420" stroke="var(--blue)"/>
+            <path id="cpu-fl-reg-alu" class="flow cpu-flow" d="M 332 204 V 222" stroke="var(--teal)"/>
+            <path id="cpu-fl-dc-alu" class="flow cpu-flow" d="M 220 250 H 246" stroke="var(--gold)"/>
+            <path id="cpu-fl-load" class="flow cpu-flow" d="M 712 323 H 132 V 280" stroke="var(--coral)"/>
+            <path id="cpu-fl-wb" class="flow cpu-flow" d="M 332 222 V 204" stroke="var(--teal)"/>
+          </g>
+
+          <!-- invisible routes the dots are measured along (getPointAtLength) -->
+          <g id="cpu-routes" fill="none" stroke="none" aria-hidden="true">
+            <path id="cpu-route-addr" d="M 132 130 V 146"/>
+            <path id="cpu-route-fetch" d="M 712 323 H 36 V 176 H 46"/>
+            <path id="cpu-route-instr" d="M 196 148 V 139 H 444"/>
+            <path id="cpu-route-load" d="M 712 323 H 132 V 280"/>
+            <path id="cpu-route-reg-alu" d="M 332 204 V 222"/>
+            <path id="cpu-route-wb" d="M 332 222 V 204"/>
+          </g>
+
+          <g id="cpu-pulses" aria-hidden="true">
+            <circle id="cpu-dot-addr" class="cpu-dot" r="4.2" fill="var(--blue)" opacity="0"/>
+            <circle id="cpu-dot-a" class="cpu-dot" r="4.6" fill="var(--blue)" opacity="0"/>
+            <circle id="cpu-dot-b" class="cpu-dot" r="3.6" fill="var(--blue)" opacity="0"/>
+            <circle id="cpu-dot-i" class="cpu-dot" r="4.6" fill="var(--blue)" opacity="0"/>
+            <circle id="cpu-dot-l1" class="cpu-dot" r="4.6" fill="var(--coral)" opacity="0"/>
+            <circle id="cpu-dot-l2" class="cpu-dot" r="3.6" fill="var(--coral)" opacity="0"/>
+            <circle id="cpu-dot-r" class="cpu-dot" r="4" fill="var(--teal)" opacity="0"/>
+            <circle id="cpu-dot-w" class="cpu-dot" r="4.6" fill="var(--teal)" opacity="0"/>
+          </g>
+
+          <text class="d-lbl-sm" x="646" y="290" style="fill:var(--coral)">off-chip →</text>
+        </svg>
+        <div id="cpu-ui"></div>
+        <figcaption>Fig. 1 — The CPU as a floor plan. The program counter holds the address of the
+        next instruction; the instruction cache keeps recent instructions on chip; the control unit
+        decodes one and commands the others; the registers and the ALU do the work; the data cache
+        stands behind them. Everything off-chip is reached over the
+        <a class="term" href="../atlas.html#term-bus">bus</a> — one shared road that every address,
+        instruction and data byte rides. Hover, tap or tab to any room for its one-line job, then
+        step the four phases to walk one instruction through fetch, decode, execute and write-back.
+        Schematic, not a specific CPU: one instruction cache, one data cache, one ALU, and one
+        instruction in flight are drawn for clarity — real chips stack several cache levels, several
+        execution units and several cores, and overlap many instructions at once. The arrows show
+        which way values travel, not the physical wires.</figcaption>
+      </figure>
+      <div id="cpu-narr" class="fig-narr" aria-live="polite">
+        <p class="fig-narr-k">Phase 1 of 4 · Fetch</p>
+        <p class="fig-narr-t">Fetch. The program counter is the CPU's bookmark: it holds the address
+        of the next instruction, and that address points into the instruction cache — a small
+        on-chip cupboard of recently used instructions. If the instruction is not in that cupboard,
+        it has to come in from off-chip RAM along the bus, the shared road drawn across the bottom
+        — and that trip is what this fetch is doing. The instruction lands in the cache, ready to
+        be read.</p>
+        <p class="fig-narr-job"><span class="fig-narr-job-k">Room readout</span><span id="cpu-job-text">Hover, tap or tab to any room — its one-line job appears here.</span></p>
+      </div>
+      <!-- OWNED-BY-A:END -->
+    </div>
+  </section>
+
+  <!-- ============ THE GPU AT THREE ZOOMS ============ -->
+  <section>
+    <div class="wrap">
+      <span class="kicker">Where you are going</span>
+      <h2>The GPU at three zooms</h2>
+      <p>Now swap the building for a campus. The sentence to memorize — it is almost the book's own
+      opening description of the hardware:</p>
+      <blockquote>
+        A CUDA-capable GPU has an <strong>array of streaming multiprocessors (SMs)</strong>. Each SM
+        contains <strong>multiple streaming processors (SPs)</strong> that <strong>share one
+        instruction cache and one control unit</strong> — and the whole chip is wired to a large,
+        high-bandwidth, off-chip <strong>GDDR DRAM</strong>, the GPU's global memory.
+      </blockquote>
+      <p>Zoom in three times and you meet each word where it lives:</p>
+      <ul>
+        <li><strong>Zoom 1 — the chip:</strong> a big rectangle labeled <em>GPU</em>, tiled with SMs,
+        sitting next to its own DRAM. The <a class="term" href="../atlas.html#term-gddr">GDDR</a> shelf
+        is what <a class="term" href="../atlas.html#term-global-memory">global memory</a> means on real
+        silicon.</li>
+        <li><strong>Zoom 2 — one SM:</strong> a small court of
+        <a class="term" href="../atlas.html#term-sp">SPs</a> sharing a single
+        <a class="term" href="../atlas.html#term-instruction-cache">instruction cache</a> and
+        <a class="term" href="../atlas.html#term-control-logic">control logic</a> — one set of orders,
+        many hands. That sharing is the entire GPU trick, and it has a name:
+        <a class="term" href="../atlas.html#term-simt">SIMT</a>. Newer GPUs (far newer than the book's
+        2006-era G80) also give each SM a few <strong>tensor cores</strong> — matrix-multiply
+        specialists that sit beside the SPs.</li>
+        <li><strong>Zoom 3 — one SP:</strong> an <a class="term" href="../atlas.html#term-alu">ALU</a>
+        in the purest sense: a pipeline that multiplies, adds, and does fused multiply-add
+        (<a class="term" href="../atlas.html#term-fma">FMA</a>). It does not decide anything — the
+        control unit upstream already decided for the whole court.</li>
+      </ul>
+
+      <!-- OWNED-BY-B:BEGIN (stream B edits only inside this marker) -->
+      <figure class="fig" id="fig-gpu-zooms">
+        <div class="fig-build" data-figure="gpu-zooms">
+          <svg id="zoom-svg" class="diag" viewBox="0 0 900 440" width="100%" role="img"
+               aria-label="Three zoom levels of a GPU. Zoom 1: the GPU chip is a rectangle holding six schematic streaming multiprocessors (SMs), all wired by a memory bus to one off-chip GDDR DRAM shelf. Zoom 2: one SM opened — one shared instruction cache and one control unit broadcast the same order down one blue control bus to eight streaming processors (SPs, the book's G80 count), alongside gold on-chip registers and shared memory and a dashed pink tensor-core note flagged as newer than the book's G80. Zoom 3: one SP opened — a small arithmetic pipeline, operands from registers through multiply, add and FMA to a result written back to registers, obeying the decoded instruction from the SM's shared control unit.">
+            <defs>
+              <marker id="zm-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--blue)"/></marker>
+              <marker id="zm-coral" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--coral)"/></marker>
+              <marker id="zm-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--teal)"/></marker>
+              <marker id="zm-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--ink-3)"/></marker>
+            </defs>
+
+            <!-- ============ ZOOM 1 · THE WHOLE GPU CHIP ============ -->
+            <g id="zoom-z1" class="zoom-scene">
+              <rect x="48" y="30" width="804" height="214" rx="14" fill="var(--paper-2)" stroke="var(--ink)" stroke-width="2"/>
+              <text class="d-lbl" x="66" y="54" style="font-weight:700">GPU — one chip</text>
+              <text class="d-lbl-sm" x="834" y="54" text-anchor="end">the whole device</text>
+
+              <!-- six SM tiles (site convention: 6 schematic SMs) -->
+              <g class="zoom-hit" data-jump="1" tabindex="0" role="button"
+                 data-tip="SM 0 — a streaming multiprocessor: a mini-CPU with its own crew of SPs, its own registers and shared memory, and one shared control unit. Click to open one SM."
+                 aria-label="SM 0 — streaming multiprocessor. Click to zoom into one SM.">
+                <rect x="66" y="72" width="114" height="146" rx="10" fill="var(--card)" stroke="var(--blue)" stroke-width="1.6"/>
+                <text class="d-lbl" x="123" y="97" text-anchor="middle" style="font-size:12.5px;font-weight:700">SM 0</text>
+                <g fill="var(--teal-soft)" stroke="var(--teal)" stroke-width="1.2">
+                  <rect x="78.5" y="113" width="17" height="16" rx="3"/><rect x="102.5" y="113" width="17" height="16" rx="3"/><rect x="126.5" y="113" width="17" height="16" rx="3"/><rect x="150.5" y="113" width="17" height="16" rx="3"/>
+                  <rect x="78.5" y="135" width="17" height="16" rx="3"/><rect x="102.5" y="135" width="17" height="16" rx="3"/><rect x="126.5" y="135" width="17" height="16" rx="3"/><rect x="150.5" y="135" width="17" height="16" rx="3"/>
+                </g>
+                <text class="d-lbl-sm" x="123" y="176" text-anchor="middle" style="font-size:10px">SPs · G80: 8*</text>
+                <text class="d-lbl-sm" x="123" y="192" text-anchor="middle" style="font-size:9.5px">mini-CPU</text>
+              </g>
+              <g class="zoom-hit" data-jump="1" tabindex="0" role="button"
+                 data-tip="SM 1 — a streaming multiprocessor: a mini-CPU with its own crew of SPs, its own registers and shared memory, and one shared control unit. Click to open one SM."
+                 aria-label="SM 1 — streaming multiprocessor. Click to zoom into one SM.">
+                <rect x="197" y="72" width="114" height="146" rx="10" fill="var(--card)" stroke="var(--blue)" stroke-width="1.6"/>
+                <text class="d-lbl" x="254" y="97" text-anchor="middle" style="font-size:12.5px;font-weight:700">SM 1</text>
+                <g fill="var(--teal-soft)" stroke="var(--teal)" stroke-width="1.2">
+                  <rect x="209.5" y="113" width="17" height="16" rx="3"/><rect x="233.5" y="113" width="17" height="16" rx="3"/><rect x="257.5" y="113" width="17" height="16" rx="3"/><rect x="281.5" y="113" width="17" height="16" rx="3"/>
+                  <rect x="209.5" y="135" width="17" height="16" rx="3"/><rect x="233.5" y="135" width="17" height="16" rx="3"/><rect x="257.5" y="135" width="17" height="16" rx="3"/><rect x="281.5" y="135" width="17" height="16" rx="3"/>
+                </g>
+                <text class="d-lbl-sm" x="254" y="176" text-anchor="middle" style="font-size:10px">SPs · G80: 8*</text>
+                <text class="d-lbl-sm" x="254" y="192" text-anchor="middle" style="font-size:9.5px">mini-CPU</text>
+              </g>
+              <g class="zoom-hit" data-jump="1" tabindex="0" role="button"
+                 data-tip="SM 2 — a streaming multiprocessor: a mini-CPU with its own crew of SPs, its own registers and shared memory, and one shared control unit. Click to open one SM."
+                 aria-label="SM 2 — streaming multiprocessor. Click to zoom into one SM.">
+                <rect x="328" y="72" width="114" height="146" rx="10" fill="var(--card)" stroke="var(--blue)" stroke-width="1.6"/>
+                <text class="d-lbl" x="385" y="97" text-anchor="middle" style="font-size:12.5px;font-weight:700">SM 2</text>
+                <g fill="var(--teal-soft)" stroke="var(--teal)" stroke-width="1.2">
+                  <rect x="340.5" y="113" width="17" height="16" rx="3"/><rect x="364.5" y="113" width="17" height="16" rx="3"/><rect x="388.5" y="113" width="17" height="16" rx="3"/><rect x="412.5" y="113" width="17" height="16" rx="3"/>
+                  <rect x="340.5" y="135" width="17" height="16" rx="3"/><rect x="364.5" y="135" width="17" height="16" rx="3"/><rect x="388.5" y="135" width="17" height="16" rx="3"/><rect x="412.5" y="135" width="17" height="16" rx="3"/>
+                </g>
+                <text class="d-lbl-sm" x="385" y="176" text-anchor="middle" style="font-size:10px">SPs · G80: 8*</text>
+                <text class="d-lbl-sm" x="385" y="192" text-anchor="middle" style="font-size:9.5px">mini-CPU</text>
+              </g>
+              <g class="zoom-hit" data-jump="1" tabindex="0" role="button"
+                 data-tip="SM 3 — a streaming multiprocessor: a mini-CPU with its own crew of SPs, its own registers and shared memory, and one shared control unit. Click to open one SM."
+                 aria-label="SM 3 — streaming multiprocessor. Click to zoom into one SM.">
+                <rect x="459" y="72" width="114" height="146" rx="10" fill="var(--card)" stroke="var(--blue)" stroke-width="1.6"/>
+                <text class="d-lbl" x="516" y="97" text-anchor="middle" style="font-size:12.5px;font-weight:700">SM 3</text>
+                <g fill="var(--teal-soft)" stroke="var(--teal)" stroke-width="1.2">
+                  <rect x="471.5" y="113" width="17" height="16" rx="3"/><rect x="495.5" y="113" width="17" height="16" rx="3"/><rect x="519.5" y="113" width="17" height="16" rx="3"/><rect x="543.5" y="113" width="17" height="16" rx="3"/>
+                  <rect x="471.5" y="135" width="17" height="16" rx="3"/><rect x="495.5" y="135" width="17" height="16" rx="3"/><rect x="519.5" y="135" width="17" height="16" rx="3"/><rect x="543.5" y="135" width="17" height="16" rx="3"/>
+                </g>
+                <text class="d-lbl-sm" x="516" y="176" text-anchor="middle" style="font-size:10px">SPs · G80: 8*</text>
+                <text class="d-lbl-sm" x="516" y="192" text-anchor="middle" style="font-size:9.5px">mini-CPU</text>
+              </g>
+              <g class="zoom-hit" data-jump="1" tabindex="0" role="button"
+                 data-tip="SM 4 — a streaming multiprocessor: a mini-CPU with its own crew of SPs, its own registers and shared memory, and one shared control unit. Click to open one SM."
+                 aria-label="SM 4 — streaming multiprocessor. Click to zoom into one SM.">
+                <rect x="590" y="72" width="114" height="146" rx="10" fill="var(--card)" stroke="var(--blue)" stroke-width="1.6"/>
+                <text class="d-lbl" x="647" y="97" text-anchor="middle" style="font-size:12.5px;font-weight:700">SM 4</text>
+                <g fill="var(--teal-soft)" stroke="var(--teal)" stroke-width="1.2">
+                  <rect x="602.5" y="113" width="17" height="16" rx="3"/><rect x="626.5" y="113" width="17" height="16" rx="3"/><rect x="650.5" y="113" width="17" height="16" rx="3"/><rect x="674.5" y="113" width="17" height="16" rx="3"/>
+                  <rect x="602.5" y="135" width="17" height="16" rx="3"/><rect x="626.5" y="135" width="17" height="16" rx="3"/><rect x="650.5" y="135" width="17" height="16" rx="3"/><rect x="674.5" y="135" width="17" height="16" rx="3"/>
+                </g>
+                <text class="d-lbl-sm" x="647" y="176" text-anchor="middle" style="font-size:10px">SPs · G80: 8*</text>
+                <text class="d-lbl-sm" x="647" y="192" text-anchor="middle" style="font-size:9.5px">mini-CPU</text>
+              </g>
+              <g class="zoom-hit" data-jump="1" tabindex="0" role="button"
+                 data-tip="SM 5 — a streaming multiprocessor: a mini-CPU with its own crew of SPs, its own registers and shared memory, and one shared control unit. Click to open one SM."
+                 aria-label="SM 5 — streaming multiprocessor. Click to zoom into one SM.">
+                <rect x="721" y="72" width="114" height="146" rx="10" fill="var(--card)" stroke="var(--blue)" stroke-width="1.6"/>
+                <text class="d-lbl" x="778" y="97" text-anchor="middle" style="font-size:12.5px;font-weight:700">SM 5</text>
+                <g fill="var(--teal-soft)" stroke="var(--teal)" stroke-width="1.2">
+                  <rect x="733.5" y="113" width="17" height="16" rx="3"/><rect x="757.5" y="113" width="17" height="16" rx="3"/><rect x="781.5" y="113" width="17" height="16" rx="3"/><rect x="805.5" y="113" width="17" height="16" rx="3"/>
+                  <rect x="733.5" y="135" width="17" height="16" rx="3"/><rect x="757.5" y="135" width="17" height="16" rx="3"/><rect x="781.5" y="135" width="17" height="16" rx="3"/><rect x="805.5" y="135" width="17" height="16" rx="3"/>
+                </g>
+                <text class="d-lbl-sm" x="778" y="176" text-anchor="middle" style="font-size:10px">SPs · G80: 8*</text>
+                <text class="d-lbl-sm" x="778" y="192" text-anchor="middle" style="font-size:9.5px">mini-CPU</text>
+              </g>
+
+              <!-- memory bus: every SM wired to the off-chip DRAM shelf -->
+              <g fill="none" stroke="var(--coral)" stroke-width="2" opacity=".85">
+                <path d="M123 218 L123 284"/><path d="M254 218 L254 284"/><path d="M385 218 L385 284"/>
+                <path d="M516 218 L516 284"/><path d="M647 218 L647 284"/><path d="M778 218 L778 284"/>
+                <path d="M123 284 L778 284"/>
+                <path d="M450 284 L450 333" marker-end="url(#zm-coral)"/>
+              </g>
+              <g id="zoom-z1-dots"></g>
+              <path d="M123 284 L778 284 M450 284 L450 333" fill="none" stroke="transparent" stroke-width="16"
+                    data-tip="The memory bus — the wiring that carries data between all the GPU's SMs and the off-chip GDDR DRAM shelf. It is wide and high-bandwidth, but every trip still costs hundreds of cycles."/>
+              <text class="zoom-bus-lbl" x="464" y="306">memory bus</text>
+              <text class="zoom-bus-sub" x="464" y="320">wide + high-bandwidth · off-chip trips are slow</text>
+
+              <!-- GDDR DRAM shelf -->
+              <g class="zoom-hit" tabindex="0"
+                 data-tip="GDDR DRAM — the GPU's off-chip global memory. Huge and high-bandwidth, shared by every SM, but slow to reach: roughly 100–800 cycles per trip."
+                 aria-label="GDDR DRAM — off-chip global memory shelf.">
+                <rect class="d-shelf" x="150" y="336" width="600" height="64" rx="10"/>
+                <text class="d-lbl" x="450" y="363" text-anchor="middle" style="font-weight:700">GDDR DRAM — off-chip global memory</text>
+                <text class="d-lbl-sm" x="450" y="382" text-anchor="middle">large · high-bandwidth · slow to reach (hundreds of cycles)</text>
+              </g>
+
+              <text class="d-lbl-sm" x="450" y="426" text-anchor="middle">*illustrative layout: 6 SMs shown; SP count per SM is implementation-specific — the book's G80 has 8 SPs per SM.</text>
+            </g>
+
+            <!-- ============ ZOOM 2 · ONE SM OPENED ============ -->
+            <g id="zoom-z2" class="zoom-scene" style="display:none">
+              <rect x="80" y="30" width="740" height="380" rx="14" fill="var(--paper-2)" stroke="var(--ink)" stroke-width="2"/>
+              <text class="d-lbl" x="98" y="54" style="font-weight:700">One SM — streaming multiprocessor</text>
+              <text class="d-lbl-sm" x="802" y="54" text-anchor="end">opened up</text>
+
+              <!-- ONE shared instruction cache + ONE shared control unit -->
+              <g class="zoom-hit" tabindex="0"
+                 data-tip="Instruction cache — ONE per SM. It holds recently used instructions, and every SP in this SM obeys the same fetched stream."
+                 aria-label="Instruction cache — one per SM, shared by all SPs.">
+                <rect class="d-ctl" x="112" y="66" width="200" height="46" rx="8"/>
+                <text class="d-lbl" x="212" y="86" text-anchor="middle" style="font-weight:700">Instruction cache</text>
+                <text class="d-lbl-sm" x="212" y="101" text-anchor="middle" style="font-size:10px">ONE per SM — shared</text>
+              </g>
+              <g class="zoom-hit" tabindex="0"
+                 data-tip="Control unit — ONE per SM. It decodes each instruction and broadcasts the same order down the blue control bus to every SP at once."
+                 aria-label="Control unit — one per SM, shared by all SPs.">
+                <rect class="d-ctl" x="342" y="66" width="240" height="46" rx="8"/>
+                <text class="d-lbl" x="462" y="86" text-anchor="middle" style="font-weight:700">Control unit</text>
+                <text class="d-lbl-sm" x="462" y="101" text-anchor="middle" style="font-size:10px">ONE per SM — decodes, then broadcasts</text>
+              </g>
+              <g class="zoom-hit" tabindex="0"
+                 data-tip="SIMT — one instruction stream (one brain) drives many SPs (many hands) in lockstep. That sharing is the whole GPU trick."
+                 aria-label="Annotation: one brain drives many hands — SIMT.">
+                <rect class="d-note" x="602" y="66" width="200" height="46" rx="8"/>
+                <text class="d-lbl" x="702" y="86" text-anchor="middle" style="font-weight:700;fill:var(--pink)">one brain → many hands</text>
+                <text class="d-lbl-sm" x="702" y="101" text-anchor="middle" style="font-size:10px">that sharing is SIMT</text>
+              </g>
+
+              <!-- eight SPs: the book's G80 count, one row so the shared bus is unmistakable -->
+              <g class="zoom-hit" data-jump="2" tabindex="0" role="button"
+                 data-tip="SP 0 — a streaming processor: an arithmetic worker that multiplies and adds. It obeys the one shared control unit and decides nothing itself. Click to open one SP."
+                 aria-label="SP 0 — streaming processor. Click to zoom into one SP.">
+                <rect class="d-reg" x="104" y="170" width="76" height="64" rx="8"/>
+                <text class="d-lbl" x="142" y="196" text-anchor="middle" style="font-size:12px;font-weight:700">SP 0</text>
+                <text class="d-lbl-sm" x="142" y="213" text-anchor="middle" style="font-size:9.5px">mul · add</text>
+              </g>
+              <g class="zoom-hit" data-jump="2" tabindex="0" role="button"
+                 data-tip="SP 1 — a streaming processor: an arithmetic worker that multiplies and adds. It obeys the one shared control unit and decides nothing itself. Click to open one SP."
+                 aria-label="SP 1 — streaming processor. Click to zoom into one SP.">
+                <rect class="d-reg" x="192" y="170" width="76" height="64" rx="8"/>
+                <text class="d-lbl" x="230" y="196" text-anchor="middle" style="font-size:12px;font-weight:700">SP 1</text>
+                <text class="d-lbl-sm" x="230" y="213" text-anchor="middle" style="font-size:9.5px">mul · add</text>
+              </g>
+              <g class="zoom-hit" data-jump="2" tabindex="0" role="button"
+                 data-tip="SP 2 — a streaming processor: an arithmetic worker that multiplies and adds. It obeys the one shared control unit and decides nothing itself. Click to open one SP."
+                 aria-label="SP 2 — streaming processor. Click to zoom into one SP.">
+                <rect class="d-reg" x="280" y="170" width="76" height="64" rx="8"/>
+                <text class="d-lbl" x="318" y="196" text-anchor="middle" style="font-size:12px;font-weight:700">SP 2</text>
+                <text class="d-lbl-sm" x="318" y="213" text-anchor="middle" style="font-size:9.5px">mul · add</text>
+              </g>
+              <g class="zoom-hit" data-jump="2" tabindex="0" role="button"
+                 data-tip="SP 3 — a streaming processor: an arithmetic worker that multiplies and adds. It obeys the one shared control unit and decides nothing itself. Click to open one SP."
+                 aria-label="SP 3 — streaming processor. Click to zoom into one SP.">
+                <rect class="d-reg" x="368" y="170" width="76" height="64" rx="8"/>
+                <text class="d-lbl" x="406" y="196" text-anchor="middle" style="font-size:12px;font-weight:700">SP 3</text>
+                <text class="d-lbl-sm" x="406" y="213" text-anchor="middle" style="font-size:9.5px">mul · add</text>
+              </g>
+              <g class="zoom-hit" data-jump="2" tabindex="0" role="button"
+                 data-tip="SP 4 — a streaming processor: an arithmetic worker that multiplies and adds. It obeys the one shared control unit and decides nothing itself. Click to open one SP."
+                 aria-label="SP 4 — streaming processor. Click to zoom into one SP.">
+                <rect class="d-reg" x="456" y="170" width="76" height="64" rx="8"/>
+                <text class="d-lbl" x="494" y="196" text-anchor="middle" style="font-size:12px;font-weight:700">SP 4</text>
+                <text class="d-lbl-sm" x="494" y="213" text-anchor="middle" style="font-size:9.5px">mul · add</text>
+              </g>
+              <g class="zoom-hit" data-jump="2" tabindex="0" role="button"
+                 data-tip="SP 5 — a streaming processor: an arithmetic worker that multiplies and adds. It obeys the one shared control unit and decides nothing itself. Click to open one SP."
+                 aria-label="SP 5 — streaming processor. Click to zoom into one SP.">
+                <rect class="d-reg" x="544" y="170" width="76" height="64" rx="8"/>
+                <text class="d-lbl" x="582" y="196" text-anchor="middle" style="font-size:12px;font-weight:700">SP 5</text>
+                <text class="d-lbl-sm" x="582" y="213" text-anchor="middle" style="font-size:9.5px">mul · add</text>
+              </g>
+              <g class="zoom-hit" data-jump="2" tabindex="0" role="button"
+                 data-tip="SP 6 — a streaming processor: an arithmetic worker that multiplies and adds. It obeys the one shared control unit and decides nothing itself. Click to open one SP."
+                 aria-label="SP 6 — streaming processor. Click to zoom into one SP.">
+                <rect class="d-reg" x="632" y="170" width="76" height="64" rx="8"/>
+                <text class="d-lbl" x="670" y="196" text-anchor="middle" style="font-size:12px;font-weight:700">SP 6</text>
+                <text class="d-lbl-sm" x="670" y="213" text-anchor="middle" style="font-size:9.5px">mul · add</text>
+              </g>
+              <g class="zoom-hit" data-jump="2" tabindex="0" role="button"
+                 data-tip="SP 7 — a streaming processor: an arithmetic worker that multiplies and adds. It obeys the one shared control unit and decides nothing itself. Click to open one SP."
+                 aria-label="SP 7 — streaming processor. Click to zoom into one SP.">
+                <rect class="d-reg" x="720" y="170" width="76" height="64" rx="8"/>
+                <text class="d-lbl" x="758" y="196" text-anchor="middle" style="font-size:12px;font-weight:700">SP 7</text>
+                <text class="d-lbl-sm" x="758" y="213" text-anchor="middle" style="font-size:9.5px">mul · add</text>
+              </g>
+
+              <!-- ONE blue control bus fanning out to every SP -->
+              <g fill="none" stroke="var(--blue)" stroke-width="2.6" stroke-linecap="round">
+                <path d="M462 112 L462 140"/>
+                <path d="M142 140 L758 140"/>
+                <path d="M142 140 L142 167" marker-end="url(#zm-blue)"/><path d="M230 140 L230 167" marker-end="url(#zm-blue)"/>
+                <path d="M318 140 L318 167" marker-end="url(#zm-blue)"/><path d="M406 140 L406 167" marker-end="url(#zm-blue)"/>
+                <path d="M494 140 L494 167" marker-end="url(#zm-blue)"/><path d="M582 140 L582 167" marker-end="url(#zm-blue)"/>
+                <path d="M670 140 L670 167" marker-end="url(#zm-blue)"/><path d="M758 140 L758 167" marker-end="url(#zm-blue)"/>
+              </g>
+              <g id="zoom-z2-dots"></g>
+              <text class="zoom-bus-lbl" x="472" y="132" style="fill:var(--blue)">one shared control bus → the same order reaches every SP</text>
+              <path d="M142 140 L758 140" fill="none" stroke="transparent" stroke-width="16"
+                    data-tip="The one shared control bus — it fans ONE decoded instruction out to every SP at once. Sharing one control unit and one instruction cache is the heart of SIMT."/>
+
+              <!-- on-chip gold storage (G80 numbers) -->
+              <g class="zoom-hit" tabindex="0"
+                 data-tip="Registers — fast on-chip (gold) storage holding each thread's working values right now. The book's G80 has 8,192 registers per SM."
+                 aria-label="Registers — on-chip storage, 8,192 per SM in the book's G80.">
+                <rect class="d-box" x="104" y="252" width="330" height="68" rx="8"/>
+                <text class="d-lbl" x="120" y="276" style="font-weight:700">Registers</text>
+                <text class="d-lbl-sm" x="120" y="294" style="font-size:10.5px">8,192 per SM in the book's G80</text>
+                <text class="d-lbl-sm" x="120" y="310" style="font-size:10px">on-chip gold: each thread's hot values</text>
+              </g>
+              <g class="zoom-hit" tabindex="0"
+                 data-tip="Shared memory — fast on-chip (gold) scratchpad shared by the threads of one block. The book's G80 has 16 kB per SM."
+                 aria-label="Shared memory — on-chip scratchpad, 16 kB per SM in the book's G80.">
+                <rect class="d-box" x="450" y="252" width="346" height="68" rx="8"/>
+                <text class="d-lbl" x="466" y="276" style="font-weight:700">Shared memory</text>
+                <text class="d-lbl-sm" x="466" y="294" style="font-size:10.5px">16 kB per SM in the book's G80 · on-chip scratchpad</text>
+                <text class="d-lbl-sm" x="466" y="310" style="font-size:10px">gold: shared by the threads of one block</text>
+              </g>
+
+              <!-- honestly flagged: tensor cores are NEWER than the book's G80 -->
+              <g class="zoom-hit" tabindex="0"
+                 data-tip="Tensor cores — matrix-multiply specialists added to much newer GPUs. They are NOT in the book's 2006-era G80; treat them as a modern bonus sitting beside the SPs."
+                 aria-label="Tensor cores — newer than the book's G80, matrix-multiply specialists.">
+                <rect class="d-note" x="104" y="336" width="692" height="56" rx="8" stroke-dasharray="5 4"/>
+                <text class="zoom-flag" x="118" y="358">Tensor cores — NEWER than the book's G80 (the 2006-era G80 had none)</text>
+                <text class="zoom-flag-sub" x="118" y="376">matrix-multiply specialists sitting beside the SPs — a modern addition, not part of the original CUDA story.</text>
+                <rect x="720" y="347" width="28" height="34" rx="6" fill="var(--pink-soft)" stroke="var(--pink)" stroke-width="1.4" stroke-dasharray="3 3"/>
+                <text class="d-num" x="734" y="368" text-anchor="middle" style="fill:var(--pink);font-size:10px">TC</text>
+                <rect x="752" y="347" width="28" height="34" rx="6" fill="var(--pink-soft)" stroke="var(--pink)" stroke-width="1.4" stroke-dasharray="3 3"/>
+                <text class="d-num" x="766" y="368" text-anchor="middle" style="fill:var(--pink);font-size:10px">TC</text>
+              </g>
+
+              <text class="d-lbl-sm" x="450" y="428" text-anchor="middle">SP count per SM is implementation-specific — this drawing uses the book's G80: 8 SPs per SM.</text>
+            </g>
+
+            <!-- ============ ZOOM 3 · ONE SP, OPENED ============ -->
+            <g id="zoom-z3" class="zoom-scene" style="display:none">
+              <!-- control comes from the SM's shared control unit -->
+              <g class="zoom-hit" tabindex="0"
+                 data-tip="The SM's shared control unit — it fetched and decoded the instruction once and handed the same order to every SP. The SP only obeys."
+                 aria-label="Instruction from the SM's shared control unit.">
+                <rect class="d-ctl" x="250" y="30" width="400" height="44" rx="8"/>
+                <text class="d-lbl" x="450" y="50" text-anchor="middle" style="font-weight:700">From the SM's shared control unit</text>
+                <text class="d-lbl-sm" x="450" y="65" text-anchor="middle" style="font-size:10px">fetched &amp; decoded once — broadcast to all SPs</text>
+              </g>
+              <path d="M450 74 L450 105" fill="none" stroke="var(--blue)" stroke-width="2.6" marker-end="url(#zm-blue)"/>
+              <text class="d-lbl-sm" x="462" y="96" style="font-size:10.5px;fill:var(--blue);font-weight:700">decoded instruction — the SP only obeys</text>
+
+              <!-- the SP itself: a small arithmetic pipeline -->
+              <rect x="110" y="108" width="560" height="210" rx="14" fill="var(--paper-2)" stroke="var(--ink)" stroke-width="2"/>
+              <text class="d-lbl" x="128" y="132" style="font-weight:700">One SP — essentially an arithmetic unit</text>
+              <text class="d-lbl-sm" x="652" y="132" text-anchor="end" style="font-size:10.5px">no decisions happen here</text>
+
+              <g class="zoom-hit" tabindex="0"
+                 data-tip="Operands — values pulled from the on-chip register file (gold) to feed the arithmetic pipeline."
+                 aria-label="Operands from registers.">
+                <rect class="d-box" x="128" y="190" width="104" height="56" rx="8"/>
+                <text class="d-lbl" x="180" y="214" text-anchor="middle" style="font-size:12px;font-weight:700">Operands</text>
+                <text class="d-lbl-sm" x="180" y="231" text-anchor="middle" style="font-size:9.5px">a, b · from registers</text>
+              </g>
+              <g class="zoom-hit" tabindex="0"
+                 data-tip="Multiplier — computes a product (×) in floating point or integer arithmetic."
+                 aria-label="Multiplier stage.">
+                <rect id="z3-mul" class="d-reg" x="258" y="190" width="96" height="56" rx="8"/>
+                <text class="d-lbl" x="306" y="216" text-anchor="middle" style="font-size:13px;font-weight:700">×  Mul</text>
+                <text class="d-lbl-sm" x="306" y="232" text-anchor="middle" style="font-size:10px">a × b</text>
+              </g>
+              <g class="zoom-hit" tabindex="0"
+                 data-tip="Adder — computes a sum (+), the other half of ordinary arithmetic."
+                 aria-label="Adder stage.">
+                <rect id="z3-add" class="d-reg" x="382" y="190" width="96" height="56" rx="8"/>
+                <text class="d-lbl" x="430" y="216" text-anchor="middle" style="font-size:13px;font-weight:700">+  Add</text>
+                <text class="d-lbl-sm" x="430" y="232" text-anchor="middle" style="font-size:10px">a + b</text>
+              </g>
+              <g class="zoom-hit" tabindex="0"
+                 data-tip="FMA (fused multiply-add) — computes a × b + c in one step with a single rounding. A favorite of GPU arithmetic."
+                 aria-label="Fused multiply-add stage.">
+                <rect id="z3-fma" class="d-reg" x="506" y="190" width="108" height="56" rx="8"/>
+                <text class="d-lbl" x="560" y="216" text-anchor="middle" style="font-size:13px;font-weight:700">FMA</text>
+                <text class="d-lbl-sm" x="560" y="232" text-anchor="middle" style="font-size:9.5px">a·b + c, one step</text>
+              </g>
+              <g class="zoom-hit" tabindex="0"
+                 data-tip="Result — written back to the on-chip registers, ready for the next instruction."
+                 aria-label="Result written back to registers.">
+                <rect id="z3-res" class="d-box" x="706" y="190" width="144" height="56" rx="8"/>
+                <text class="d-lbl" x="778" y="214" text-anchor="middle" style="font-size:12px;font-weight:700">Result</text>
+                <text class="d-lbl-sm" x="778" y="231" text-anchor="middle" style="font-size:9.5px">→ registers (on-chip)</text>
+              </g>
+
+              <g fill="none" stroke="var(--teal)" stroke-width="2.2">
+                <path d="M232 218 L255 218" marker-end="url(#zm-teal)"/>
+                <path d="M354 218 L379 218" marker-end="url(#zm-teal)"/>
+                <path d="M478 218 L503 218" marker-end="url(#zm-teal)"/>
+                <path d="M614 218 L703 218" marker-end="url(#zm-teal)"/>
+              </g>
+              <text class="d-lbl-sm" x="658" y="262" text-anchor="middle" style="font-size:10px">result leaves the SP</text>
+
+              <rect class="d-note" x="110" y="338" width="740" height="58" rx="8"/>
+              <text class="d-lbl" x="128" y="360" style="font-size:12px">An SP decides nothing — the control unit upstream already chose the order for the whole SM.</text>
+              <text class="d-lbl-sm" x="128" y="378" style="font-size:10.5px">So it stays tiny: just multipliers and adders (and an FMA fuses multiply-add into one step).</text>
+            </g>
+          </svg>
+
+          <div class="zoom-jump" role="group" aria-label="Jump directly to a zoom level">
+            <span class="zoom-jump-k">Jump to</span>
+            <button class="btn-ghost zoom-btn" type="button" data-zoom="0" aria-pressed="true" aria-controls="zoom-svg">Zoom 1 · GPU</button>
+            <button class="btn-ghost zoom-btn" type="button" data-zoom="1" aria-pressed="false" aria-controls="zoom-svg">Zoom 2 · One SM</button>
+            <button class="btn-ghost zoom-btn" type="button" data-zoom="2" aria-pressed="false" aria-controls="zoom-svg">Zoom 3 · One SP</button>
+          </div>
+          <div id="zooms-ui" class="zoom-transport"></div>
+          <p id="zooms-readout" class="zoom-readout" role="status" aria-live="polite">Hover any SM, SP or block in the diagram to see its job.</p>
+        </div>
+        <figcaption>Fig. 2 — The GPU at three zooms: the whole chip (SMs + GDDR DRAM), one SM opened (its SPs share ONE instruction cache and ONE control unit), and one SP (a small mul/add/FMA machine). Step the transport or jump with the buttons; hover any tile for its job.</figcaption>
+      </figure>
+      <div id="zooms-narr" class="fig-narr" role="status" aria-live="polite">
+        <p class="fig-narr-k">Zoom 1 of 3 · The whole chip</p>
+        <p class="fig-narr-t">Step through the three zooms.</p>
+      </div>
+      <!-- OWNED-BY-B:END -->
+
+      <aside class="margin-note">
+        <p><strong>Why share the brain?</strong> An ALU is tiny; instruction caches and control units
+        are big. Spend the silicon on dozens of ALUs per one brain and you get a machine that is
+        terrible at one instruction stream and magnificent at ten thousand identical ones. That trade
+        is Act 01's whole argument — this page just fixes the nouns.</p>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ============ THE TRANSLATION ============ -->
+  <section class="sec-3">
+    <div class="wrap">
+      <span class="kicker">The bridge</span>
+      <h2>Two worlds, one bridge: the translation</h2>
+      <p>Here is the mapping the rest of the site stands on. When you write CUDA, you speak
+      <em>software</em>; when it runs, the chip only knows <em>hardware</em>. The two columns never
+      touch directly — <strong>warps</strong> are the customs office between them.</p>
+      <table class="ledger" style="width:100%">
+        <thead><tr><th>You write (software)</th><th>It lands on (hardware)</th><th>The fine print</th></tr></thead>
+        <tbody>
+          <tr><td><strong>grid</strong> — all workers of one <a class="term" href="../atlas.html#term-kernel">kernel</a> launch</td>
+              <td>the whole GPU — every SM</td><td>one grid may span every SM on the chip</td></tr>
+          <tr><td><strong>thread block</strong> — a cooperative team of threads</td>
+              <td>one SM (never split across SMs)</td><td>several blocks can share one SM</td></tr>
+          <tr><td><strong>thread</strong> — one worker, one set of indexes</td>
+              <td>lanes of that SM's SPs, over time</td><td>32 threads = one warp, the real unit of issue</td></tr>
+          <tr><td><strong>warp</strong> — hardware's packaging of 32 threads</td>
+              <td>the thing the SM actually schedules</td><td>you never write warps; the packer writes them for you</td></tr>
+        </tbody>
+      </table>
+      <p>You declare the software side in the launch line — <code>kernel&lt;&lt;&lt;grid, block&gt;&gt;&gt;()</code> —
+      choosing how many blocks and how many threads each block holds. The hardware then does two
+      things you never see: it <strong>packs</strong> each block's threads into warps of 32 (a partial
+      block still occupies a whole warp), and it <strong>scatters</strong> the blocks onto SMs, a few
+      per SM as resources allow. Which block lands on which SM is the scheduler's choice, not yours —
+      Act 03 shows exactly how free it is.</p>
+
+      <!-- OWNED-BY-C:BEGIN (stream C edits only inside this marker) -->
+      <figure class="fig" id="fig-translation">
+        <div class="fig-build" data-figure="hw-sw-translation">
+          <div class="trans-head">
+            <h3 id="trans-title">From your launch line to their hardware</h3>
+            <p>Choose the software shape. Then follow it through the warp customs office to a schematic G80-era SM.</p>
+          </div>
+          <div class="trans-config" aria-label="Launch configuration">
+            <div class="trans-launch">
+              <span class="trans-launch-k">Your launch line · software</span>
+              <code class="trans-code" id="trans-code">kernel&lt;&lt;&lt;4, 64&gt;&gt;&gt;()</code>
+            </div>
+            <fieldset class="trans-choice">
+              <legend><code>gridDim</code> · blocks</legend>
+              <div class="trans-buttons" role="group" aria-label="gridDim: number of thread blocks">
+                <button id="trans-grid-2" class="trans-btn" type="button" data-grid="2" aria-label="gridDim = 2 blocks" aria-pressed="false" aria-controls="trans-stage trans-readout">2</button>
+                <button id="trans-grid-4" class="trans-btn" type="button" data-grid="4" aria-label="gridDim = 4 blocks" aria-pressed="true" aria-controls="trans-stage trans-readout">4</button>
+                <button id="trans-grid-8" class="trans-btn" type="button" data-grid="8" aria-label="gridDim = 8 blocks" aria-pressed="false" aria-controls="trans-stage trans-readout">8</button>
+              </div>
+            </fieldset>
+            <fieldset class="trans-choice">
+              <legend><code>blockDim</code> · threads / block</legend>
+              <div class="trans-buttons" role="group" aria-label="blockDim: threads in each block">
+                <button id="trans-block-32" class="trans-btn" type="button" data-block="32" aria-label="blockDim = 32 threads per block" aria-pressed="false" aria-controls="trans-stage trans-readout">32</button>
+                <button id="trans-block-64" class="trans-btn" type="button" data-block="64" aria-label="blockDim = 64 threads per block" aria-pressed="true" aria-controls="trans-stage trans-readout">64</button>
+                <button id="trans-block-128" class="trans-btn" type="button" data-block="128" aria-label="blockDim = 128 threads per block" aria-pressed="false" aria-controls="trans-stage trans-readout">128</button>
+                <button id="trans-block-256" class="trans-btn" type="button" data-block="256" aria-label="blockDim = 256 threads per block" aria-pressed="false" aria-controls="trans-stage trans-readout">256</button>
+              </div>
+            </fieldset>
+          </div>
+          <p id="trans-readout" class="trans-readout" role="status" aria-live="polite" aria-atomic="true">4 × 64 = 256 threads → 4 blocks × ceil(64 / 32) warps = 8 warps total</p>
+          <p id="trans-placement" class="trans-placement">A plausible assignment appears in phase 3. The runtime—not the programmer—chooses every block’s SM.</p>
+          <ol id="trans-phase-map" class="trans-phase-map" aria-label="The four translation phases">
+            <li class="is-active" data-phase-label="0" aria-current="step">1 · Draw the grid</li>
+            <li data-phase-label="1">2 · Pack warps</li>
+            <li data-phase-label="2">3 · Assign blocks</li>
+            <li data-phase-label="3">4 · Issue in one SM</li>
+          </ol>
+          <svg id="trans-stage" class="diag" viewBox="0 0 1000 560" width="100%" role="img"
+               aria-label="Phase 1 of 4: a software grid of 4 blocks, each holding 64 threads. No warps or SM assignments have been made yet."
+               aria-describedby="trans-readout trans-note trans-narr">
+            <defs>
+              <pattern id="trans-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                <rect width="7" height="7" fill="var(--coral-soft)"/>
+                <line x1="0" y1="0" x2="0" y2="7" stroke="var(--coral)" stroke-width="2" opacity=".55"/>
+              </pattern>
+              <marker id="trans-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M0 0 L10 5 L0 10 Z" fill="var(--blue)"/>
+              </marker>
+            </defs>
+            <g id="trans-stepper" aria-hidden="true"></g>
+            <g id="trans-scene-software"></g>
+            <g id="trans-scene-packer"></g>
+            <g id="trans-scene-scatter"></g>
+            <g id="trans-scene-sm"></g>
+          </svg>
+          <div id="trans-transport" class="trans-transport"></div>
+          <p id="trans-note" class="trans-note"><strong>Schematic, not a scheduling promise:</strong> six SMs are drawn for legibility (a full G80 has 16); the opened SM uses G80’s 8 SPs. Block placement is one plausible runtime choice, resident blocks are not necessarily executing, and the final view is conceptual topology—not a cycle timetable. <a href="03-machine-room.html#fig-assign">Act 03 examines arbitrary assignment in detail.</a></p>
+        </div>
+        <figcaption>Fig. 3 — From your launch line to their hardware: gridDim and blockDim become whole blocks, 32-thread warps, plausible SM homes, and finally one warp instruction shared across an SM’s SPs. Teal marks real threads/SP arithmetic, blue software/control, gold the on-chip SM, and pink the current annotation; coral hatching marks padding positions, never extra real threads.</figcaption>
+      </figure>
+      <div id="trans-narr" class="fig-narr" role="status" aria-live="polite" aria-atomic="true">
+        <p class="fig-narr-k" id="trans-narr-k">Phase 1 of 4 · Draw the software grid</p>
+        <p class="fig-narr-t" id="trans-narr-t">You choose 4 blocks and 64 threads in each block; that is 256 real threads in one grid. The grid is the whole launch, while each block is a team with its own blockIdx. Nothing has become a warp or chosen an SM yet.</p>
+      </div>
+      <!-- OWNED-BY-C:END -->
+    </div>
+  </section>
+
+  <!-- ============ THE WORDS YOU'LL MEET ============ -->
+  <section class="sec-2">
+    <div class="wrap">
+      <span class="kicker">Memorize first</span>
+      <h2>The words you'll meet, in five groups</h2>
+      <p>These are the terms every later act spends freely. Each card links to the
+      <a href="../atlas.html">Atlas</a> for the full definition. Skim them now; come back when one
+      blurs.</p>
+      <div class="vocab-grid">
+        <div class="vocab-card"><h4>host / device</h4>
+          <p>The <a class="term" href="../atlas.html#term-host">host</a> is the CPU side of your
+          computer; the <a class="term" href="../atlas.html#term-device">device</a> is the GPU. A CUDA
+          application is host code that prepares work and device code that does it.</p></div>
+        <div class="vocab-card"><h4>kernel</h4>
+          <p>The function you write to run <em>on the GPU</em>, once per thread. Marked
+          <code>__global__</code>, launched with
+          <a class="term" href="../atlas.html#term-launch"><code>&lt;&lt;&lt;&gt;&gt;&gt;</code></a>,
+          compiled by <code>nvcc</code>.</p></div>
+        <div class="vocab-card"><h4>grid · block · thread</h4>
+          <p>The software hierarchy: a <a class="term" href="../atlas.html#term-grid">grid</a> is all
+          workers of one launch; it splits into <a class="term" href="../atlas.html#term-block">thread
+          blocks</a> (teams); each block holds
+          <a class="term" href="../atlas.html#term-thread">threads</a> (workers).</p></div>
+        <div class="vocab-card"><h4>threadIdx · blockIdx · blockDim · gridDim</h4>
+          <p>Read-only variables every thread is born with: my seat
+          (<a class="term" href="../atlas.html#term-threadidx">threadIdx</a>), my team
+          (<a class="term" href="../atlas.html#term-blockidx">blockIdx</a>), team size
+          (<a class="term" href="../atlas.html#term-blockdim">blockDim</a>), number of teams
+          (<a class="term" href="../atlas.html#term-griddim">gridDim</a>).</p></div>
+        <div class="vocab-card"><h4>global memory &amp; GDDR</h4>
+          <p>The GPU's big off-chip pantry: <a class="term" href="../atlas.html#term-global-memory">global
+          memory</a>, physically the <a class="term" href="../atlas.html#term-gddr">GDDR DRAM</a> chips
+          beside the GPU. Large, shared by everyone, slow to reach.</p></div>
+        <div class="vocab-card"><h4>cudaMalloc · cudaMemcpy · cudaFree</h4>
+          <p>The host's three chores:
+          <a class="term" href="../atlas.html#term-cudamalloc">allocate</a> device memory,
+          <a class="term" href="../atlas.html#term-cudamemcpy">copy</a> data across the bus (two
+          directions), <a class="term" href="../atlas.html#term-cudafree">free</a> it at the end.</p></div>
+        <div class="vocab-card"><h4>SM · SP · warp</h4>
+          <p>The hardware hierarchy: <a class="term" href="../atlas.html#term-sm">SMs</a> hold
+          <a class="term" href="../atlas.html#term-sp">SPs</a> sharing one brain; the scheduler's unit
+          is the <a class="term" href="../atlas.html#term-warp">warp</a> — 32 threads moving in
+          lockstep.</p></div>
+        <div class="vocab-card"><h4>__syncthreads()</h4>
+          <p>The block-wide curtain: every thread in a block waits at the
+          <a class="term" href="../atlas.html#term-syncthreads">barrier</a> until all have arrived.
+          Teammates only — never across blocks.</p></div>
+        <div class="vocab-card"><h4>SIMT · SPMD</h4>
+          <p><a class="term" href="../atlas.html#term-simt">SIMT</a>: one instruction stream driving
+          many ALUs. <a class="term" href="../atlas.html#term-spmd">SPMD</a>: you write one program;
+          every thread runs its own copy on its own data.</p></div>
+        <div class="vocab-card"><h4>thread ID (the index math)</h4>
+          <p>How a thread finds its element:
+          <a class="term" href="../atlas.html#term-index-math"><code>i = blockIdx.x * blockDim.x +
+          threadIdx.x</code></a> — team number × team size + my seat. Act 02 walks it slowly.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ ONE APPLICATION, END TO END ============ -->
+  <section>
+    <div class="wrap">
+      <span class="kicker">The shape of every CUDA program</span>
+      <h2>One application, end to end</h2>
+      <p>With the nouns fixed, every CUDA program you will ever write has the same skeleton. The host
+      allocates on the device, ships data over, launches the kernel, ships results back, and cleans
+      up:</p>
+      <pre><code><span class="tk-cm">/* host code — runs on the CPU */</span>
+<span class="tk-fn">cudaMalloc</span>(&amp;d_out, N * <span class="tk-kw">sizeof</span>(<span class="tk-kw">float</span>));   <span class="tk-cm">// 1. allocate on device</span>
+<span class="tk-fn">cudaMemcpy</span>(d_out, h_in, N*<span class="tk-kw">sizeof</span>(<span class="tk-kw">float</span>), cudaMemcpyHostToDevice);  <span class="tk-cm">// 2. copy in</span>
+vecAdd&lt;&lt;&lt;grid, block&gt;&gt;&gt;(d_out, d_in, N);   <span class="tk-cm">// 3. launch — the only line on the GPU</span>
+<span class="tk-fn">cudaMemcpy</span>(h_out, d_out, N*<span class="tk-kw">sizeof</span>(<span class="tk-kw">float</span>), cudaMemcpyDeviceToHost);  <span class="tk-cm">// 4. copy out</span>
+<span class="tk-fn">cudaFree</span>(d_out);                        <span class="tk-cm">// 5. release</span></code></pre>
+
+      <!-- OWNED-BY-D:BEGIN (stream D edits only inside this marker) -->
+      <figure class="fig" id="fig-lifecycle">
+        <div class="fig-build" data-figure="cuda-lifecycle">
+          <!-- The five API calls as one journey between the two computers.
+               HOST house (CPU + RAM, blue) · the PCIe cable (coral — the slow,
+               expensive road) · DEVICE house (GPU + GDDR, teal). The scrubber
+               below walks 5 phases matching the <pre> above line for line:
+               1 cudaMalloc books a gold parcel in GDDR · 2 cudaMemcpy HtoD
+               crosses the cable · 3 kernel<<<>>> launches — a grid of tiny
+               blocks fans across the SMs · 4 cudaMemcpy DtoH crosses back ·
+               5 cudaFree releases the parcel. Every phase paints absolute
+               state from t01 (seeking backwards is free). -->
+          <svg id="lc-svg" class="diag" viewBox="0 0 900 384" width="100%" role="img"
+               aria-label="The five-call CUDA lifecycle between host and device: cudaMalloc reserves a parcel of the GPU's GDDR memory; cudaMemcpy carries the input bytes across the slow PCIe cable; the kernel launch covers the GPU's SMs with thread blocks; a second cudaMemcpy brings the results back to host RAM; cudaFree releases the parcel. Hover any code line or figure artifact to highlight its partner."
+               aria-describedby="lc-caption">
+            <defs>
+              <marker id="lc-arr-coral" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+                <path d="M0 0 L8 4 L0 8 Z" fill="var(--coral)"/>
+              </marker>
+              <marker id="lc-arr-blue" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+                <path d="M0 0 L8 4 L0 8 Z" fill="var(--blue)"/>
+              </marker>
+            </defs>
+
+            <text class="d-lbl" x="30" y="24">HOST · the CPU computer</text>
+            <text class="d-lbl" x="600" y="24">DEVICE · the GPU computer</text>
+
+            <!-- the host house: CPU + its own RAM, one memory space -->
+            <g id="lc-host">
+              <rect x="30" y="34" width="270" height="288" rx="10" fill="var(--blue-soft)" fill-opacity="0.45" stroke="var(--blue)" stroke-width="2"/>
+              <rect x="46" y="50" width="238" height="56" rx="8" class="d-ctl"/>
+              <text class="d-lbl" x="58" y="72">CPU · the host</text>
+              <text class="d-lbl-sm" x="58" y="92">runs main() — makes all five calls</text>
+              <g id="lc-ram">
+                <rect x="46" y="122" width="238" height="188" rx="8" fill="var(--card)" stroke="var(--blue)" stroke-width="1.5" stroke-dasharray="5 3"/>
+                <text class="d-lbl-sm" x="58" y="142">host RAM · the CPU's own memory</text>
+                <g id="lc-hin" data-bind="life-1">
+                  <rect id="lc-hin-box" x="62" y="152" width="206" height="56" rx="6" fill="var(--card)" stroke="var(--coral)" stroke-width="1.5"/>
+                  <text id="lc-hin-label" class="d-num" x="76" y="170">h_in · input data</text>
+                  <g id="lc-hin-cells"></g>
+                </g>
+                <g id="lc-hout" data-bind="life-3">
+                  <rect id="lc-hout-box" x="62" y="220" width="206" height="56" rx="6" fill="var(--card)" stroke="var(--ink-3)" stroke-width="1.5" stroke-dasharray="4 3"/>
+                  <text id="lc-hout-label" class="d-num" x="76" y="238">h_out · waiting for result</text>
+                  <g id="lc-hout-cells"></g>
+                </g>
+                <text class="d-lbl-sm" x="58" y="298" opacity="0.75">the GPU can never read this shelf</text>
+              </g>
+            </g>
+
+            <!-- the device house: GPU (SM array) + its own GDDR -->
+            <g id="lc-device">
+              <rect x="600" y="34" width="270" height="288" rx="10" fill="var(--teal-soft)" fill-opacity="0.45" stroke="var(--teal)" stroke-width="2"/>
+              <g id="lc-gpu">
+                <rect x="616" y="50" width="238" height="104" rx="8" fill="var(--card)" stroke="var(--teal)" stroke-width="1.5"/>
+                <text class="d-lbl" x="628" y="70">GPU · the device</text>
+                <text class="d-lbl-sm" x="844" y="70" text-anchor="end">an array of SMs</text>
+                <g id="lc-sms">
+                  <rect id="lc-sm0" class="d-reg" x="628" y="78" width="64" height="27" rx="4"/>
+                  <rect id="lc-sm1" class="d-reg" x="704" y="78" width="64" height="27" rx="4"/>
+                  <rect id="lc-sm2" class="d-reg" x="780" y="78" width="64" height="27" rx="4"/>
+                  <rect id="lc-sm3" class="d-reg" x="628" y="111" width="64" height="27" rx="4"/>
+                  <rect id="lc-sm4" class="d-reg" x="704" y="111" width="64" height="27" rx="4"/>
+                  <rect id="lc-sm5" class="d-reg" x="780" y="111" width="64" height="27" rx="4"/>
+                  <text class="d-num" x="660" y="88" text-anchor="middle">SM</text>
+                  <text class="d-num" x="736" y="88" text-anchor="middle">SM</text>
+                  <text class="d-num" x="812" y="88" text-anchor="middle">SM</text>
+                  <text class="d-num" x="660" y="121" text-anchor="middle">SM</text>
+                  <text class="d-num" x="736" y="121" text-anchor="middle">SM</text>
+                  <text class="d-num" x="812" y="121" text-anchor="middle">SM</text>
+                </g>
+                <!-- phase 3: the grid — tiny thread blocks fan across the SMs -->
+                <g id="lc-grid" data-bind="life-2"></g>
+              </g>
+              <g id="lc-gddr" data-bind="life-4">
+                <rect x="616" y="170" width="238" height="140" rx="8" fill="var(--card)" stroke="var(--teal)" stroke-width="1.5" stroke-dasharray="5 3"/>
+                <text class="d-lbl-sm" x="628" y="190">GDDR DRAM · the device's own memory</text>
+                <g id="lc-parcel" data-bind="life-0">
+                  <rect id="lc-parcel-box" x="632" y="202" width="206" height="56" rx="6" fill="var(--card)" stroke="var(--gold)" stroke-width="1.5" stroke-dasharray="5 3"/>
+                  <text id="lc-parcel-label" class="d-num" x="646" y="220">d_out slot · unallocated</text>
+                  <g id="lc-parcel-cells"></g>
+                </g>
+                <text class="d-lbl-sm" x="628" y="298" opacity="0.75">the CPU can never read this shelf</text>
+              </g>
+            </g>
+
+            <!-- phase 3 · the launch: control crosses to the device (blue) -->
+            <g id="lc-launch" data-bind="life-2" opacity="0">
+              <path class="flow" d="M304 80 H592" stroke="var(--blue)" data-dur="0.9" marker-end="url(#lc-arr-blue)"/>
+              <text class="d-num" x="450" y="68" text-anchor="middle" style="fill: var(--blue)">3 · launch — kernel&lt;&lt;&lt;grid, block&gt;&gt;&gt;</text>
+            </g>
+
+            <!-- the slow road between the two computers (always present) -->
+            <g id="lc-road">
+              <rect x="306" y="150" width="288" height="132" rx="14" fill="var(--coral-soft)" fill-opacity="0.5" stroke="var(--coral)" stroke-width="1.5" stroke-dasharray="7 5"/>
+              <text class="d-lbl" x="450" y="176" text-anchor="middle" style="fill: var(--coral)">the PCIe cable</text>
+              <text class="d-lbl-sm" x="450" y="193" text-anchor="middle" style="fill: var(--coral)">slow — neither computer can read the other's RAM</text>
+            </g>
+            <!-- phase 2 · copy in: input bytes cross, host → device -->
+            <g id="lc-h2d" data-bind="life-1" opacity="0">
+              <path class="flow" d="M314 228 H582" stroke="var(--coral)" data-dur="1.6" marker-end="url(#lc-arr-coral)"/>
+              <rect x="360" y="205" width="180" height="17" rx="3" fill="var(--paper)"/>
+              <text class="d-num" x="450" y="217.5" text-anchor="middle" style="fill: var(--coral)">2 · copy in · h_in → d_out</text>
+              <g id="lc-x2d"></g>
+            </g>
+            <!-- phase 4 · copy out: results cross back, device → host -->
+            <g id="lc-d2h" data-bind="life-3" opacity="0">
+              <path class="flow" d="M586 266 H318" stroke="var(--coral)" data-dur="1.6" marker-end="url(#lc-arr-coral)"/>
+              <rect x="356" y="243" width="188" height="17" rx="3" fill="var(--paper)"/>
+              <text class="d-num" x="450" y="255.5" text-anchor="middle" style="fill: var(--coral)">4 · copy out · d_out → h_out</text>
+              <g id="lc-x2h"></g>
+            </g>
+
+            <!-- phase readout, synced to the scrubber -->
+            <rect class="d-note" x="30" y="334" width="840" height="38" rx="6"/>
+            <text id="lc-strip-title" class="d-lbl" x="48" y="352" style="fill: var(--gold)">1 / 5 · cudaMalloc — book a parcel of GDDR</text>
+            <text id="lc-strip-body" class="d-lbl-sm" x="48" y="368">The host reserves d_out in the device's global memory. No bytes have moved yet — booked real estate, nothing more.</text>
+          </svg>
+        </div>
+        <div id="life-ui"></div>
+        <figcaption id="lc-caption">Fig. 4 — Every CUDA application, end to end: <code>cudaMalloc</code> books a
+        parcel of the device's GDDR (gold outline), two coral <code>cudaMemcpy</code> crossings pay the PCIe
+        toll once in each direction, <code>kernel&lt;&lt;&lt;grid, block&gt;&gt;&gt;()</code> briefly covers the
+        GPU's SMs with a grid — the story Acts 01–10 spend the rest of the site telling — and
+        <code>cudaFree</code> hands the parcel back. Hover any line of the code above, or any artifact here,
+        to light up its partner; the controls step through the five phases.</figcaption>
+      </figure>
+      <div id="life-narr" class="fig-narr" role="status" aria-live="polite">
+        <p class="fig-narr-k">Phase 1 of 5</p>
+        <p class="fig-narr-t">cudaMalloc is the host reserving a parcel of the GPU's DRAM — nobody computes
+        there yet; it is just booked real estate. The gold outline on the right is that parcel: a stretch of
+        addresses in the device's GDDR memory, set aside for this program's data. Not one byte has crossed
+        the cable yet.</p>
+      </div>
+      <!-- OWNED-BY-D:END -->
+
+      <p>That is the entire ceremony. Acts 01–10 take the launch line apart, then make it fast.</p>
+    </div>
+  </section>
+
+  <!-- ============ CHECKPOINT ============ -->
+  <section class="sec-2">
+    <div class="wrap">
+      <span class="kicker">Checkpoint</span>
+      <h2>Say it back</h2>
+      <p>Click each card and check yourself before moving on — these ten sentences are the floor
+      under Act 01.</p>
+      <div class="quiz-grid">
+        <details><summary>What does one SM share among its SPs?</summary>
+          <p>One instruction cache and one control unit — one set of orders, many hands (SIMT).</p></details>
+        <details><summary>Which memory is "global memory" on real silicon?</summary>
+          <p>The GDDR DRAM chips off the GPU chip — big, shared by all SMs, slow to reach.</p></details>
+        <details><summary>What are the two worlds, and what connects them?</summary>
+          <p>Software: grid → thread blocks → threads. Hardware: GPU → SMs → SPs. Warps are the bridge — the hardware's packaging of 32 threads.</p></details>
+        <details><summary>Can one thread block span two SMs?</summary>
+          <p>Never. A block lives entirely on one SM; several blocks may share an SM.</p></details>
+        <details><summary>Who decides which block lands on which SM?</summary>
+          <p>The hardware block scheduler, not you — assignment order and placement are not guaranteed.</p></details>
+        <details><summary>What is a warp, and who writes it?</summary>
+          <p>32 threads of one block moving in lockstep — the SM's unit of scheduling. You never declare warps; the packer creates them.</p></details>
+        <details><summary>Host or device: where does cudaMalloc run?</summary>
+          <p>On the host — it reserves memory <em>on the device</em>, over in GDDR.</p></details>
+        <details><summary>What does i = blockIdx.x * blockDim.x + threadIdx.x compute?</summary>
+          <p>The thread's global worker number: team number × team size + my seat.</p></details>
+        <details><summary>What is the SP, at bottom?</summary>
+          <p>An arithmetic unit — a pipeline of multipliers/adders (FMA). It decides nothing; control upstream decided for the whole SM.</p></details>
+        <details><summary>What do tensor cores do, and are they in the book's G80?</summary>
+          <p>Matrix-multiply specialists inside newer SMs. No — the book's 2006-era G80 predates them; the site flags them as newer hardware.</p></details>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ RUN IT / NEXT ============ -->
+  <section>
+    <div class="wrap">
+      <span class="kicker">Run It</span>
+      <h2>The words are yours</h2>
+      <p>You now own every noun the site spends. From here, each act cashes one of them in:
+        Act 01 asks why a chip full of obedient ALUs beats a clever CPU — and answers with the two
+        words <em>latency</em> and <em>throughput</em>.</p>
+      <div class="btn-row" style="margin-top:18px">
+        <a class="btn" href="../lab.html">Open the lab →</a>
+        <a class="btn-ghost" href="01-two-machines.html">Next: 01 · Latency vs. Throughput →</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script src="../assets/progress.js"></script>
+<script src="../assets/diagrams.js"></script>
+<script src="../assets/nav.js" data-page="act" data-act="00"
+        data-next="acts/01-two-machines.html|01 · Latency vs. Throughput"></script>
+
+<!-- OWNED-BY-A:BEGIN script -->
+<script>
+/* ============================================================
+   Fig. 1 — the CPU, room by room (stream A)
+   A static floor plan plus a four-phase GPUScrubber walkthrough.
+   Every repaint is a pure function of (phase, t01): rooms light from
+   a per-phase map, the bus pulses ride getPointAtLength() along the
+   real wire routes, and dots are hidden then re-placed — so seeking
+   forwards or backwards lands on exactly the same picture.
+   Hover / tap / Tab on any room writes its one-line job into
+   #cpu-job-text; phase narration stays in .fig-narr-t.
+   ============================================================ */
+(function () {
+  'use strict';
+
+  var svg = document.getElementById('cpu-svg');
+  var narrEl = document.getElementById('cpu-narr');
+  var ui = document.getElementById('cpu-ui');
+  if (!svg || !narrEl || !ui || !window.GPUScrubber) { return; }
+
+  /* ---------- handles ---------- */
+  var ROOM_KEYS = ['pc', 'icache', 'control', 'registers', 'alu', 'dcache', 'bus', 'ram'];
+  var roomEl = {};
+  ROOM_KEYS.forEach(function (k) { roomEl[k] = document.getElementById('cpu-room-' + k); });
+
+  var flowEl = {};
+  ['fetch', 'addr', 'instr', 'cmd-reg', 'cmd-alu', 'reg-alu', 'dc-alu', 'load', 'wb']
+    .forEach(function (k) { flowEl[k] = document.getElementById('cpu-fl-' + k); });
+
+  var dot = {
+    addr: document.getElementById('cpu-dot-addr'),
+    a: document.getElementById('cpu-dot-a'),
+    b: document.getElementById('cpu-dot-b'),
+    i: document.getElementById('cpu-dot-i'),
+    l1: document.getElementById('cpu-dot-l1'),
+    l2: document.getElementById('cpu-dot-l2'),
+    r: document.getElementById('cpu-dot-r'),
+    w: document.getElementById('cpu-dot-w')
+  };
+  var DOT_KEYS = Object.keys(dot);
+
+  var ctlLines = [
+    document.getElementById('cpu-ctl-l1'),
+    document.getElementById('cpu-ctl-l2'),
+    document.getElementById('cpu-ctl-l3')
+  ];
+  var pcDot = document.getElementById('cpu-pc-dot');
+  var jobText = document.getElementById('cpu-job-text');
+  var narrK = narrEl.querySelector('.fig-narr-k');
+  var narrT = narrEl.querySelector('.fig-narr-t');
+
+  /* ---------- small math ---------- */
+  function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+  function ramp(t, a, b) { return clamp01((t - a) / (b - a)); }
+
+  /* ---------- room readout: hover, focus, tap/click, keyboard ---------- */
+  var pinned = null;
+  var hovered = null;
+
+  function paintJob() {
+    if (!jobText) { return; }
+    var key = pinned || hovered;
+    var el = key ? roomEl[key] : null;
+    if (!el) {
+      jobText.textContent = 'Hover, tap or tab to any room — its one-line job appears here.';
+      return;
+    }
+    jobText.textContent = el.getAttribute('data-name') + ' — ' + el.getAttribute('data-job');
+  }
+
+  function togglePin(key) {
+    pinned = (pinned === key) ? null : key;
+    paintJob();
+  }
+
+  /* Escape releases a pinned readout even after the reader has tabbed away
+     (the room's own keydown would otherwise never see the key). */
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && pinned) { pinned = null; paintJob(); }
+  });
+
+  ROOM_KEYS.forEach(function (key) {
+    var el = roomEl[key];
+    if (!el) { return; }
+    el.addEventListener('mouseenter', function () { hovered = key; paintJob(); });
+    el.addEventListener('mouseleave', function () {
+      if (hovered === key) { hovered = null; paintJob(); }
+    });
+    el.addEventListener('focus', function () { hovered = key; paintJob(); });
+    el.addEventListener('blur', function () {
+      if (hovered === key) { hovered = null; paintJob(); }
+    });
+    el.addEventListener('click', function () { togglePin(key); });
+    el.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+        e.preventDefault();
+        togglePin(key);
+      }
+    });
+  });
+
+  /* ---------- absolute paint helpers ---------- */
+  var lenCache = {};
+
+  function routeLength(id) {
+    if (lenCache[id] == null) {
+      var r = document.getElementById(id);
+      lenCache[id] = (r && r.getTotalLength) ? r.getTotalLength() : 0;
+    }
+    return lenCache[id];
+  }
+
+  /* DOM writes only on change. Hidden dots are reset to (0,0) as well, so a
+     given (phase, t01) always produces byte-identical attributes — the figure
+     keeps no residue from wherever the reader just sought away from. */
+  function setAttr(el, name, value) {
+    if (el.getAttribute(name) !== value) { el.setAttribute(name, value); }
+  }
+
+  function moveDot(el, routeId, p, op) {
+    if (!el) { return; }
+    var route = document.getElementById(routeId);
+    var len = route ? routeLength(routeId) : 0;
+    if (!len) {
+      setAttr(el, 'opacity', '0');
+      setAttr(el, 'cx', '0');
+      setAttr(el, 'cy', '0');
+      return;
+    }
+    var pt = route.getPointAtLength(len * clamp01(p));
+    setAttr(el, 'cx', pt.x.toFixed(1));
+    setAttr(el, 'cy', pt.y.toFixed(1));
+    setAttr(el, 'opacity', op ? String(op) : '0');
+  }
+
+  function setRooms(map) {
+    ROOM_KEYS.forEach(function (k) {
+      if (roomEl[k]) { roomEl[k].classList.toggle('on', !!map[k]); }
+    });
+  }
+
+  function setFlows(map) {
+    Object.keys(flowEl).forEach(function (k) {
+      if (flowEl[k]) { flowEl[k].classList.toggle('on', !!map[k]); }
+    });
+  }
+
+  function setCtlLines(n) {
+    ctlLines.forEach(function (el, i) {
+      if (el) { el.classList.toggle('on', i < n); }
+    });
+  }
+
+  /* the PC's bookmark dot slides along its little track (0 → 1) */
+  function setPcDot(frac) {
+    if (pcDot) { pcDot.setAttribute('cx', (62 + clamp01(frac) * 132).toFixed(1)); }
+  }
+
+  function hideDots() {
+    DOT_KEYS.forEach(function (k) {
+      var el = dot[k];
+      if (!el) { return; }
+      setAttr(el, 'opacity', '0');
+      setAttr(el, 'cx', '0');
+      setAttr(el, 'cy', '0');
+    });
+  }
+
+  /* the four phases. FETCH_MISS splits phase 1: first the address goes from
+     the PC into the i-cache, then — because this one misses — the instruction
+     itself rides the bus in from RAM. Never draw a RAM trip on every fetch. */
+  var FETCH_MISS = 0.40;
+  var LOAD_START = 0.40;
+
+  function paintFetch(t) {
+    var miss = t > FETCH_MISS;
+    setRooms({ pc: 1, icache: 1, bus: miss, ram: miss });
+    setFlows({ addr: 1, fetch: miss });
+    setCtlLines(0);
+    moveDot(dot.addr, 'cpu-route-addr', ramp(t, 0.02, 0.30), t < 0.36 ? 1 : 0);
+    /* a phase landing at t = 0 still shows its pulse at the route's start,
+       so stepping (never pressing Play) shows the bus traffic too */
+    if (miss) {
+      var p = ramp(t, FETCH_MISS, 0.96);
+      moveDot(dot.a, 'cpu-route-fetch', p, 1);
+      moveDot(dot.b, 'cpu-route-fetch', clamp01(p - 0.16), p > 0.18 ? 0.5 : 0);
+    }
+    setPcDot(0.04);
+  }
+
+  function paintDecode(t) {
+    setRooms({ icache: 1, control: 1 });
+    setFlows({ instr: 1, 'cmd-reg': t > 0.80, 'cmd-alu': t > 0.80 });
+    setCtlLines(Math.ceil(ramp(t, 0.16, 0.76) * 3));
+    moveDot(dot.i, 'cpu-route-instr', ramp(t, 0.02, 0.76), 1);
+    setPcDot(0.04);
+  }
+
+  function paintExecute(t) {
+    var loading = t > LOAD_START;
+    setRooms({ registers: 1, alu: 1, dcache: loading, bus: loading, ram: loading });
+    setFlows({ 'reg-alu': 1, 'dc-alu': loading, load: loading });
+    setCtlLines(3);
+    /* operands drop from registers into the ALU */
+    moveDot(dot.r, 'cpu-route-reg-alu', ramp(t, 0.04, 0.30), t < 0.34 ? 1 : 0);
+    /* a cache miss sends the request out over the bus to RAM */
+    if (loading) {
+      var lp = ramp(t, LOAD_START, 0.94);
+      moveDot(dot.l1, 'cpu-route-load', lp, 1);
+      moveDot(dot.l2, 'cpu-route-load', clamp01(lp - 0.18), lp > 0.20 ? 0.5 : 0);
+    }
+    setPcDot(0.04);
+  }
+
+  function paintWrite(t) {
+    setRooms({ registers: 1, alu: 1, pc: 1 });
+    setFlows({ wb: 1 });
+    setCtlLines(1);
+    moveDot(dot.w, 'cpu-route-wb', ramp(t, 0.08, 0.60), 1);
+    setPcDot(0.04 + 0.24 * ramp(t, 0.50, 0.94));
+  }
+
+  var PAINTERS = [paintFetch, paintDecode, paintExecute, paintWrite];
+
+  function paint(i, t) {
+    hideDots();
+    PAINTERS[i](t);
+  }
+
+  /* ---------- narration (same voice as the rest of the page) ---------- */
+  var PHASES = [
+    {
+      short: 'Fetch', label: 'Fetch — the PC names the next instruction', dur: 3.2,
+      narr: 'Fetch. The program counter is the CPU\u2019s bookmark: it holds the address of the ' +
+        'next instruction, and that address points into the instruction cache \u2014 a small ' +
+        'on-chip cupboard of recently used instructions. If the instruction is not in that ' +
+        'cupboard, it has to come in from off-chip RAM along the bus, the shared road drawn ' +
+        'across the bottom \u2014 and that trip is what this fetch is doing. The instruction ' +
+        'lands in the cache, ready to be read.'
+    },
+    {
+      short: 'Decode', label: 'Decode — the control unit reads it', dur: 3.2,
+      narr: 'Decode. The instruction cache hands the instruction to the control unit, the one ' +
+        'room allowed to decide anything. It reads what the instruction says \u2014 add these two ' +
+        'values, load that one \u2014 and works out which rooms need to act this cycle. Then it ' +
+        'sends those rooms a short command.'
+    },
+    {
+      short: 'Execute', label: 'Execute — registers and the ALU do the work', dur: 3.6,
+      narr: 'Execute. The control unit\u2019s commands point the registers \u2014 the handful of ' +
+        'fastest slots \u2014 at the ALU, which does the actual arithmetic: add, multiply, compare. ' +
+        'If a value it needs is not in the registers, the data cache is asked first; if the data ' +
+        'cache misses too, the request goes out along the bus to off-chip RAM, which is big but ' +
+        'slow, so the CPU waits for the answer.'
+    },
+    {
+      short: 'Write back', label: 'Write back — result stored, PC advances', dur: 3.4,
+      narr: 'Write back and advance. The ALU\u2019s answer is stored into a register, where the ' +
+        'next instruction can find it, and the program counter steps to the next instruction \u2014 ' +
+        'the bookmark slides one line down. That is the whole loop: fetch, decode, execute, write ' +
+        'back. The CPU is built to run this one loop as fast as it possibly can.'
+    }
+  ];
+
+  function narrate(i) {
+    if (narrK) {
+      narrK.textContent = 'Phase ' + (i + 1) + ' of ' + PHASES.length + ' · ' + PHASES[i].short;
+    }
+    if (narrT) { narrT.textContent = PHASES[i].narr; }
+  }
+
+  /* ---------- the timeline ---------- */
+  var bounds = [0];
+  PHASES.forEach(function (p) { bounds.push(bounds[bounds.length - 1] + p.dur); });
+  var total = bounds[bounds.length - 1];
+  var current = 0;
+
+  var ctrl = GPUScrubber.create(ui, PHASES.map(function (p, i) {
+    return {
+      label: (i + 1) + ' · ' + p.label,
+      dur: p.dur,
+      at: function (t) {
+        current = i;
+        paint(i, t);
+        narrate(i);
+      }
+    };
+  }), { label: 'CPU fetch, decode, execute, write-back walkthrough' });
+
+  if (!ctrl) { return; }
+
+  /* ---------- transport, labeled in words ---------- */
+  var btns = ctrl.el.querySelectorAll('.scrub-btn');
+  var play = btns[0], back = btns[1], fwd = btns[2];
+  if (back) { back.setAttribute('aria-label', 'Previous phase'); }
+  if (fwd) { fwd.setAttribute('aria-label', 'Next phase'); }
+
+  /* the narration panel is the live region; silence the engine's step label */
+  var stepOut = ctrl.el.querySelector('.scrub-step');
+  if (stepOut) { stepOut.setAttribute('aria-live', 'off'); }
+
+  var speed = ctrl.el.querySelector('.scrub-speed');
+  if (speed) {
+    var labelSpeed = function () {
+      speed.setAttribute('aria-label',
+        'Playback speed, currently ' + String(speed.textContent || '').trim() + '. Activate to change.');
+    };
+    if (window.MutationObserver) {
+      new MutationObserver(labelSpeed).observe(speed, {
+        childList: true, characterData: true, subtree: true
+      });
+    }
+    labelSpeed();
+  }
+
+  /* Walk back one whole phase. The engine's own Back handler restarts the
+     current phase; this handler is registered later, so it runs after that
+     seek and re-seeks to the previous phase boundary. */
+  if (back) {
+    back.addEventListener('click', function () {
+      if (current > 0) { ctrl.seek(bounds[current - 1] / total); }
+    });
+  }
+
+  /* make the .flow dashes honour prefers-reduced-motion (engine default) */
+  if (window.GPUFlow) { GPUFlow.pulse(svg); }
+})();
+</script>
+<!-- OWNED-BY-A:END -->
+<!-- OWNED-BY-B:BEGIN script (stream B) -->
+<script>
+/* Fig. 2 — The GPU at three zooms.
+   Page-local only: shares GPUScrubber from assets/diagrams.js and touches only
+   #fig-gpu-zooms / #zooms-narr. Every phase draws absolutely from t01 so
+   stepping forward, backward, scrubbing and jumping are all free. */
+(function () {
+  'use strict';
+  var NS = 'http://www.w3.org/2000/svg';
+  var svg = document.getElementById('zoom-svg');
+  var ui = document.getElementById('zooms-ui');
+  var narr = document.getElementById('zooms-narr');
+  var readout = document.getElementById('zooms-readout');
+  if (!svg || !ui || !narr || !window.GPUScrubber) { return; }
+
+  var LABELS = [
+    'Zoom 1 · The whole GPU chip',
+    'Zoom 2 · One SM opened',
+    'Zoom 3 · One SP — an arithmetic unit'
+  ];
+  var HEADS = [
+    'Zoom 1 of 3 · The whole chip',
+    'Zoom 2 of 3 · One SM opened',
+    'Zoom 3 of 3 · One SP opened'
+  ];
+  var NARR = [
+    'Zoom 1 — the whole chip. The big rectangle is the GPU, and each small box inside it is a whole SM (streaming multiprocessor): a mini-CPU with its own crew of arithmetic units. Every SM is wired to one off-chip GDDR DRAM shelf — the GPU\u2019s global memory: large and high-bandwidth, but hundreds of cycles away. Hover any tile, or press Next phase (or Zoom 2) to open one SM.',
+    'Zoom 2 — one SM opened up. Its SPs (streaming processors) are the teal arithmetic workers, and they all share ONE instruction cache and ONE control unit: the single blue brain sends the same order down the blue bus to every SP at once — that sharing is SIMT. Gold shelves are fast on-chip storage: registers for each thread\u2019s working values and a small shared-memory scratchpad for the block. The dashed pink block is a tensor core, a matrix-multiply specialist from much newer GPUs than the book\u2019s 2006-era G80, which had none.',
+    'Zoom 3 — one SP, opened. It is basically an arithmetic unit: take operands from the registers and an order already decoded by the SM\u2019s shared control unit, multiply, add, or fuse both into one FMA, and hand the result back to the registers. It decides nothing by itself — the control unit upstream decided for the whole SM, which is exactly why a GPU can afford so many of them.'
+  ];
+  var DURS = [3.0, 3.2, 2.8];
+  var DEFAULT_TIP = 'Hover any SM, SP or block in the diagram to see its job.';
+
+  var bounds = [0];
+  DURS.forEach(function (d) { bounds.push(bounds[bounds.length - 1] + d); });
+  var total = bounds[bounds.length - 1];
+
+  var scenes = [
+    document.getElementById('zoom-z1'),
+    document.getElementById('zoom-z2'),
+    document.getElementById('zoom-z3')
+  ];
+  var narrK = narr.querySelector('.fig-narr-k');
+  var narrT = narr.querySelector('.fig-narr-t');
+  var zoomBtns = Array.prototype.slice.call(
+    document.querySelectorAll('#fig-gpu-zooms .zoom-btn'));
+  var activePhase = 0;
+  var ctrl = null;
+  var back = null;
+
+  function setReadout(txt) {
+    if (readout && readout.textContent !== txt) { readout.textContent = txt; }
+  }
+
+  /* --- hover + focus readout (event delegation on the svg) --- */
+  function tipOf(target) {
+    var el = target;
+    while (el && el !== svg) {
+      if (el.getAttribute && el.getAttribute('data-tip')) { return el; }
+      el = el.parentNode;
+    }
+    return null;
+  }
+  svg.addEventListener('mouseover', function (e) {
+    var t = tipOf(e.target);
+    if (t) { setReadout(t.getAttribute('data-tip')); }
+  });
+  svg.addEventListener('mouseout', function (e) {
+    var t = tipOf(e.target);
+    if (!t) { return; }
+    if (e.relatedTarget && t.contains(e.relatedTarget)) { return; }
+    setReadout(DEFAULT_TIP);
+  });
+  svg.addEventListener('focusin', function (e) {
+    var t = tipOf(e.target);
+    if (t) { setReadout(t.getAttribute('data-tip')); }
+  });
+  svg.addEventListener('focusout', function (e) {
+    var t = tipOf(e.target);
+    if (!t) { return; }
+    if (e.relatedTarget && t.contains(e.relatedTarget)) { return; }
+    setReadout(DEFAULT_TIP);
+  });
+
+  /* --- animated dots (created once; positioned absolutely from t01) --- */
+  function onPath(pts, u) {
+    u = ((u % 1) + 1) % 1;
+    var segs = [], tot = 0, i;
+    for (i = 0; i < pts.length - 1; i++) {
+      var dx = pts[i + 1][0] - pts[i][0];
+      var dy = pts[i + 1][1] - pts[i][1];
+      var l = Math.sqrt(dx * dx + dy * dy);
+      segs.push({ a: pts[i], b: pts[i + 1], l: l });
+      tot += l;
+    }
+    var d = u * tot;
+    for (i = 0; i < segs.length; i++) {
+      if (d <= segs[i].l || i === segs.length - 1) {
+        var f = segs[i].l ? d / segs[i].l : 0;
+        if (f > 1) { f = 1; }
+        return [
+          segs[i].a[0] + (segs[i].b[0] - segs[i].a[0]) * f,
+          segs[i].a[1] + (segs[i].b[1] - segs[i].a[1]) * f
+        ];
+      }
+      d -= segs[i].l;
+    }
+    return pts[pts.length - 1];
+  }
+
+  /* Zoom 1: memory-request dots travelling from each SM to the DRAM shelf. */
+  var smCenters = [123, 254, 385, 516, 647, 778];
+  var z1Dots = [], z1Paths = [];
+  var z1g = document.getElementById('zoom-z1-dots');
+  smCenters.forEach(function (cx) {
+    var c = document.createElementNS(NS, 'circle');
+    c.setAttribute('r', '3.6');
+    c.setAttribute('fill', 'var(--coral)');
+    c.setAttribute('opacity', '.88');
+    if (z1g) { z1g.appendChild(c); }
+    z1Dots.push(c);
+    z1Paths.push([[cx, 218], [cx, 284], [450, 284], [450, 334]]);
+  });
+
+  /* Zoom 2: blue control-order dots fanning from the control unit to each SP. */
+  var spCenters = [142, 230, 318, 406, 494, 582, 670, 758];
+  var z2Dots = [], z2Paths = [];
+  var z2g = document.getElementById('zoom-z2-dots');
+  spCenters.forEach(function (cx) {
+    var c = document.createElementNS(NS, 'circle');
+    c.setAttribute('r', '3.3');
+    c.setAttribute('fill', 'var(--blue)');
+    c.setAttribute('opacity', '.9');
+    if (z2g) { z2g.appendChild(c); }
+    z2Dots.push(c);
+    z2Paths.push([[462, 112], [462, 140], [cx, 140], [cx, 168]]);
+  });
+
+  /* Zoom 3: one stage of the arithmetic pipeline is lit at a time. */
+  var stageIds = ['z3-mul', 'z3-add', 'z3-fma', 'z3-res'];
+  var stageRects = stageIds.map(function (id) { return document.getElementById(id); });
+
+  /* --- absolute drawing for each phase --- */
+  function drawZoom1(t01) {
+    for (var i = 0; i < z1Dots.length; i++) {
+      var p = onPath(z1Paths[i], t01 + i / z1Dots.length);
+      z1Dots[i].setAttribute('cx', p[0].toFixed(1));
+      z1Dots[i].setAttribute('cy', p[1].toFixed(1));
+    }
+  }
+  function drawZoom2(t01) {
+    for (var i = 0; i < z2Dots.length; i++) {
+      var p = onPath(z2Paths[i], t01 + i / z2Dots.length);
+      z2Dots[i].setAttribute('cx', p[0].toFixed(1));
+      z2Dots[i].setAttribute('cy', p[1].toFixed(1));
+    }
+  }
+  function drawZoom3(t01) {
+    var act = Math.floor(t01 * 4) % 4;
+    for (var k = 0; k < stageRects.length; k++) {
+      if (!stageRects[k]) { continue; }
+      stageRects[k].style.strokeWidth = (k === act) ? '3.4' : '';
+    }
+  }
+
+  /* --- phase switching: scenes, narration, pressed zoom buttons --- */
+  function showPhase(i) {
+    activePhase = i;
+    scenes.forEach(function (g, k) {
+      if (g) { g.style.display = (k === i) ? '' : 'none'; }
+    });
+    zoomBtns.forEach(function (b, k) {
+      b.setAttribute('aria-pressed', k === i ? 'true' : 'false');
+    });
+    if (narrK) { narrK.textContent = HEADS[i]; }
+    if (narrT) { narrT.textContent = NARR[i]; }
+    setReadout(DEFAULT_TIP);
+    if (back) { back.disabled = (i === 0); }
+  }
+
+  function jumpTo(idx) {
+    if (!ctrl || idx < 0 || idx >= DURS.length) { return; }
+    ctrl.seek(bounds[idx] / total);
+  }
+
+  /* --- build the GPUScrubber timeline --- */
+  ctrl = GPUScrubber.create(ui, [
+    { label: LABELS[0], dur: DURS[0], at: function (t01) { drawZoom1(t01); } },
+    { label: LABELS[1], dur: DURS[1], at: function (t01) { drawZoom2(t01); } },
+    { label: LABELS[2], dur: DURS[2], at: function (t01) { drawZoom3(t01); } }
+  ], {
+    label: 'Three-zoom GPU tour playback',
+    onPhase: function (i) { showPhase(i); }
+  });
+  if (!ctrl) { return; }
+
+  /* --- word-labeled transport (page-local presentation only) --- */
+  ctrl.el.classList.add('zoom-transport');
+  var btns = ctrl.el.querySelectorAll('.scrub-btn');
+  var playBtn = btns[0], fwd = btns[2];
+  back = btns[1];
+  if (playBtn) { playBtn.classList.add('tl-play'); }
+  if (back) {
+    back.classList.add('tl-back');
+    back.setAttribute('aria-label', 'Previous phase');
+    back.disabled = (activePhase === 0);
+    /* Always walk strictly to the previous phase (like Act 03), capturing
+       before the engine's restart-current-phase handler. */
+    back.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (activePhase > 0) { jumpTo(activePhase - 1); }
+    }, true);
+  }
+  if (fwd) {
+    fwd.classList.add('tl-fwd');
+    fwd.setAttribute('aria-label', 'Next phase');
+  }
+  var step = ctrl.el.querySelector('.scrub-step');
+  if (step) { step.setAttribute('aria-live', 'off'); } // #zooms-narr is the live region
+  var speed = ctrl.el.querySelector('.scrub-speed');
+  function syncSpeed() {
+    if (!speed) { return; }
+    speed.setAttribute('aria-label',
+      'Playback speed, currently ' + String(speed.textContent || '').trim() +
+      '. Activate to change.');
+  }
+  if (speed) {
+    speed.addEventListener('click', syncSpeed);
+    syncSpeed();
+  }
+
+  /* --- jump buttons + clickable SM/SP tiles --- */
+  zoomBtns.forEach(function (b, k) {
+    b.addEventListener('click', function () { jumpTo(k); });
+  });
+  svg.addEventListener('click', function (e) {
+    var el = e.target;
+    while (el && el !== svg) {
+      if (el.getAttribute && el.getAttribute('data-jump')) {
+        jumpTo(Number(el.getAttribute('data-jump')));
+        return;
+      }
+      el = el.parentNode;
+    }
+  });
+  svg.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') { return; }
+    var el = e.target;
+    while (el && el !== svg) {
+      if (el.getAttribute && el.getAttribute('data-jump')) {
+        e.preventDefault();
+        jumpTo(Number(el.getAttribute('data-jump')));
+        return;
+      }
+      el = el.parentNode;
+    }
+  });
+})();
+</script>
+<!-- OWNED-BY-B:END -->
+<!-- OWNED-BY-C:BEGIN script (stream C) -->
+<script>
+/* Fig. 3 — configuration + phase fully determine every painted attribute. */
+(function(){
+  'use strict';
+  var NS='http://www.w3.org/2000/svg';
+  function byId(id){return document.getElementById(id);}
+  var svg=byId('trans-stage'),transport=byId('trans-transport'),narr=byId('trans-narr');
+  if(!svg||!transport||!narr||!window.GPUScrubber){return;}
+
+  var scenes=[byId('trans-scene-software'),byId('trans-scene-packer'),byId('trans-scene-scatter'),byId('trans-scene-sm')];
+  var stepper=byId('trans-stepper'),readout=byId('trans-readout'),placement=byId('trans-placement');
+  var narrK=byId('trans-narr-k'),narrT=byId('trans-narr-t'),code=byId('trans-code');
+  var phaseMap=Array.prototype.slice.call(document.querySelectorAll('#trans-phase-map [data-phase-label]'));
+  var gridButtons=Array.prototype.slice.call(document.querySelectorAll('#fig-translation [data-grid]'));
+  var blockButtons=Array.prototype.slice.call(document.querySelectorAll('#fig-translation [data-block]'));
+  var labels=['Draw the software grid','Pack each block into warps','Let the runtime assign whole blocks','Take turns inside one SM'];
+  var stepLabels=['1 · SOFTWARE GRID','2 · WARP CUSTOMS','3 · RUNTIME → SMs','4 · SHARED ISSUE'];
+  var state={grid:4,block:64,phase:0,t:0};
+  /* A deliberately non-ID arrival order and one plausible placement. At most
+     two blocks share an SM; even 2 × 256 threads fits G80's 768-thread SM. */
+  var ORDER=[2,5,0,7,3,1,6,4],HOME=[3,3,0,2,5,0,1,2];
+  var ctrl=null,back=null,forward=null,speedButton=null,TOTAL=0,bounds=[0];
+
+  function el(name,attrs,text){
+    var node=document.createElementNS(NS,name);
+    Object.keys(attrs||{}).forEach(function(key){node.setAttribute(key,attrs[key]);});
+    if(text!==undefined){node.textContent=text;}
+    return node;
+  }
+  function add(parent,name,attrs,text){var node=el(name,attrs,text);parent.appendChild(node);return node;}
+  function clear(node){while(node.firstChild){node.removeChild(node.firstChild);}}
+  function whole(n){return n.toLocaleString('en-US');}
+  function derive(){
+    var warpsPerBlock=Math.ceil(state.block/32),residents=[],i,id,w;
+    for(i=0;i<6;i++){residents.push([]);}
+    var order=ORDER.filter(function(block){return block<state.grid;});
+    order.forEach(function(block){residents[HOME[block]].push(block);});
+    var focus=HOME[order[0]],focusWarps=[];
+    residents[focus].forEach(function(block){
+      for(w=0;w<warpsPerBlock;w++){focusWarps.push({block:block,warp:w});}
+    });
+    return {grid:state.grid,block:state.block,threads:state.grid*state.block,
+      warpsPerBlock:warpsPerBlock,totalWarps:state.grid*warpsPerBlock,
+      padded:warpsPerBlock*32-state.block,order:order,residents:residents,
+      focus:focus,focusWarps:focusWarps};
+  }
+  function sceneTitle(g,title,subtitle){
+    add(g,'text',{'class':'d-lbl',x:28,y:82,style:'font-weight:700;font-size:16px'},title);
+    if(subtitle){add(g,'text',{'class':'d-lbl-sm',x:972,y:82,'text-anchor':'end',style:'font-size:12px'},subtitle);}
+  }
+  function paintStepper(){
+    clear(stepper);
+    for(var i=0;i<4;i++){
+      var x=20+i*245;
+      if(i<3){add(stepper,'path',{d:'M'+(x+214)+' 31 H'+(x+237),stroke:'var(--ink-3)','stroke-width':1.2,'stroke-dasharray':'3 3'});}
+      var cls=i===state.phase?'d-note':(i<state.phase?'d-reg':'trans-card');
+      add(stepper,'rect',{'class':cls,x:x,y:13,width:210,height:36,rx:8,opacity:i<state.phase?'.65':'1'});
+      add(stepper,'text',{'class':'d-num',x:x+105,y:36,'text-anchor':'middle',style:'font-weight:700;font-size:10px'},stepLabels[i]);
+    }
+  }
+  function paintSoftware(m){
+    var g=scenes[0];clear(g);
+    sceneTitle(g,'1 / 4 · You draw a grid of complete blocks',m.grid+' blocks × '+m.block+' threads each = '+whole(m.threads)+' real threads');
+    var cols=m.grid<=4?2:4,cardW=cols===2?250:200,gap=cols===2?30:25;
+    var totalW=cols*cardW+(cols-1)*gap,start=(1000-totalW)/2;
+    for(var i=0;i<m.grid;i++){
+      var col=i%cols,row=Math.floor(i/cols),x=start+col*(cardW+gap),y=120+row*150;
+      var card=add(g,'g',{'data-software-block':i});
+      add(card,'rect',{'class':'trans-soft',x:x,y:y,width:cardW,height:112,rx:10});
+      add(card,'text',{'class':'d-lbl',x:x+14,y:y+27,style:'font-weight:700'},'Block '+i);
+      add(card,'text',{'class':'d-num',x:x+cardW-14,y:y+27,'text-anchor':'end'},'blockIdx.x = '+i);
+      add(card,'text',{'class':'d-lbl-sm',x:x+14,y:y+50,style:'fill:var(--ink);font-size:12px'},m.block+' threads · one cooperative team');
+      var tickGap=(cardW-28)/16;
+      for(var j=0;j<16;j++){
+        add(card,'rect',{x:x+14+j*tickGap,y:y+64,width:Math.max(3,tickGap-3),height:18,rx:2,fill:'var(--blue)',opacity:String(.35+j*.035)});
+      }
+      add(card,'text',{'class':'d-num',x:x+14,y:y+99},'thread t0 … t'+(m.block-1)+' · all present');
+    }
+    add(g, 'text',{'class':'d-lbl',x:500,y:493,'text-anchor':'middle',style:'font-weight:600'},'gridDim says how many cards; blockDim says how many workers are inside every card.');
+    add(g,'text',{'class':'d-lbl-sm',x:500,y:519,'text-anchor':'middle',style:'font-size:12px'},'The launch declares shape only. It does not declare warps, SMs, placement, or execution order.');
+  }
+  function paintPacker(m){
+    var g=scenes[1];clear(g);
+    sceneTitle(g,'2 / 4 · The warp customs office packs 32 consecutive IDs','each block packs separately · warps never mix blocks');
+    for(var b=0;b<m.grid;b++){
+      var col=b%4,row=Math.floor(b/4),x=35+col*240,y=105+row*155;
+      var card=add(g,'g',{'data-packed-block':b,'data-warps':m.warpsPerBlock});
+      add(card,'rect',{'class':'trans-card',x:x,y:y,width:220,height:135,rx:9});
+      add(card,'text',{'class':'d-lbl',x:x+12,y:y+24,style:'font-weight:700;font-size:12px'},'Block '+b+' · '+m.block+' threads');
+      add(card,'text',{'class':'d-num',x:x+12,y:y+45,style:'font-size:10px'},'ceil('+m.block+' / 32) = '+m.warpsPerBlock+' warp'+(m.warpsPerBlock===1?'':'s'));
+      for(var w=0;w<m.warpsPerBlock;w++){
+        var wx=x+12+(w%4)*50,wy=y+61+Math.floor(w/4)*34;
+        add(card,'rect',{'class':'d-ctl',x:wx,y:wy,width:46,height:28,rx:5,'data-warp':w});
+        add(card,'text',{'class':'d-num',x:wx+23,y:wy+12,'text-anchor':'middle',style:'font-size:9px;font-weight:700'},'W'+w);
+        add(card,'text',{'class':'d-num',x:wx+23,y:wy+23,'text-anchor':'middle',style:'font-size:8px'},(w*32)+'–'+Math.min(m.block-1,w*32+31));
+      }
+    }
+    add(g,'rect',{'class':'d-note',x:35,y:430,width:930,height:96,rx:9});
+    add(g,'text',{'class':'d-lbl',x:52,y:453,style:'font-weight:700;font-size:12px'},'These selector sizes divide by 32 → '+m.padded+' padded positions.');
+    add(g,'text',{'class':'d-lbl-sm',x:52,y:477,style:'fill:var(--ink);font-size:11px'},'Ragged inset: 48 threads → ceil(48 / 32) = 2 warps = 64 lane positions.');
+    add(g,'text',{'class':'d-lbl-sm',x:52,y:500,style:'font-size:11px'},'Its final warp has 16 real + 16 hatched padding positions; padding is not work.');
+    add(g,'text',{'class':'d-num',x:650,y:449,style:'font-size:9px;font-weight:700'},'FINAL WARP · 48-THREAD EXAMPLE');
+    for(var lane=0;lane<32;lane++){
+      var lx=650+(lane%16)*17,ly=462+Math.floor(lane/16)*27;
+      add(g,'rect',{'class':lane<16?'d-reg':'trans-pad',x:lx,y:ly,width:13,height:19,rx:2,'data-padding':lane<16?'false':'true'});
+    }
+  }
+  function paintScatter(m){
+    var g=scenes[2];clear(g);
+    sceneTitle(g,'3 / 4 · Whole blocks receive SM homes','a plausible assignment — assignment is up to the runtime');
+    add(g,'rect',{'class':'trans-soft',x:25,y:105,width:250,height:375,rx:10});
+    add(g,'text',{'class':'d-lbl',x:150,y:132,'text-anchor':'middle',style:'font-weight:700'},'one arbitrary arrival order');
+    add(g,'text',{'class':'d-lbl-sm',x:150,y:152,'text-anchor':'middle'},'the runtime chooses · not block-ID order');
+    var smPos=[];
+    for(var s=0;s<6;s++){
+      smPos.push({x:330+(s%3)*215,y:120+Math.floor(s/3)*180,w:195,h:150});
+    }
+    /* Arrows are behind the cards; every arrow starts at one whole block. */
+    m.order.forEach(function(block,j){
+      var sy=189+j*35,sm=HOME[block],p=smPos[sm],slot=m.residents[sm].indexOf(block);
+      var ey=p.y+74+slot*37;
+      add(g,'path',{d:'M270 '+sy+' C295 '+sy+' 292 '+ey+' '+(p.x-5)+' '+ey,'class':'trans-issue','stroke-dasharray':'5 4',opacity:'.62','marker-end':'url(#trans-arrow)'});
+    });
+    m.order.forEach(function(block,j){
+      var y=175+j*35;
+      add(g,'rect',{'class':'trans-soft',x:55,y:y,width:190,height:28,rx:6});
+      add(g,'text',{'class':'d-num',x:67,y:y+19,style:'font-size:10px'},'#'+(j+1)+' · block '+block+' · '+m.warpsPerBlock+' warp'+(m.warpsPerBlock===1?'':'s'));
+    });
+    for(var i=0;i<6;i++){
+      var pos=smPos[i],resident=m.residents[i],warpCount=resident.length*m.warpsPerBlock;
+      var card=add(g,'g',{'data-sm':i,'data-residents':resident.join(','),'data-warps-total':warpCount});
+      add(card,'rect',{'class':'d-box',x:pos.x,y:pos.y,width:pos.w,height:pos.h,rx:10});
+      add(card,'text',{'class':'d-lbl',x:pos.x+12,y:pos.y+25,style:'font-weight:700'},'SM '+i);
+      add(card,'text',{'class':'d-num',x:pos.x+pos.w-12,y:pos.y+25,'text-anchor':'end',style:'font-size:9px'},'G80 · 8 SPs');
+      add(card,'text',{'class':'d-lbl-sm',x:pos.x+12,y:pos.y+44},resident.length+' block'+(resident.length===1?'':'s')+' · '+warpCount+' resident warp'+(warpCount===1?'':'s'));
+      if(!resident.length){
+        add(card,'text',{'class':'d-lbl-sm',x:pos.x+pos.w/2,y:pos.y+93,'text-anchor':'middle'},'no block in this snapshot');
+      }
+      resident.forEach(function(block,j){
+        var by=pos.y+56+j*37;
+        add(card,'rect',{'class':'d-reg',x:pos.x+12,y:by,width:pos.w-24,height:31,rx:6,'data-landed-block':block});
+        add(card,'text',{'class':'d-num',x:pos.x+24,y:by+20,style:'font-size:10px'},'WHOLE block '+block+' · '+m.warpsPerBlock+' warp'+(m.warpsPerBlock===1?'':'s'));
+      });
+    }
+    add(g,'text',{'class':'d-lbl',x:500,y:500,'text-anchor':'middle',style:'font-weight:600'},'A block’s warps stay together on its one SM; a block is never split between SMs.');
+    add(g,'text',{'class':'d-lbl-sm',x:500,y:524,'text-anchor':'middle',style:'font-size:12px'},'Two chips in one SM can be co-resident when they fit. This schematic does not model registers or shared-memory limits.');
+  }
+  function paintSM(m){
+    var g=scenes[3];clear(g);
+    var selected=Math.min(m.focusWarps.length-1,Math.floor(state.t*m.focusWarps.length));
+    var active=m.focusWarps[selected];
+    sceneTitle(g,'4 / 4 · Inside SM '+m.focus+': resident warps take turns',m.residents[m.focus].length+' whole block'+(m.residents[m.focus].length===1?'':'s')+' · '+m.focusWarps.length+' resident warps');
+    add(g,'rect',{'class':'d-box',x:20,y:95,width:960,height:420,rx:12});
+    add(g,'rect',{'class':'trans-card',x:38,y:115,width:230,height:370,rx:9});
+    add(g,'text',{'class':'d-lbl',x:153,y:141,'text-anchor':'middle',style:'font-weight:700'},'resident warps');
+    add(g,'text',{'class':'d-lbl-sm',x:153,y:160,'text-anchor':'middle'},'highlighted = this schematic turn');
+    m.focusWarps.forEach(function(warp,i){
+      var x=50+(i%2)*105,y=180+Math.floor(i/2)*35,isActive=i===selected;
+      add(g,'rect',{'class':isActive?'d-note':'d-ctl',x:x,y:y,width:94,height:28,rx:6,'data-resident-warp':'B'+warp.block+'W'+warp.warp,'data-selected':String(isActive)});
+      add(g,'text',{'class':'d-num',x:x+47,y:y+18,'text-anchor':'middle',style:'font-size:10px;font-weight:700'},(isActive?'▶ ':'')+'B'+warp.block+' · W'+warp.warp);
+    });
+    add(g,'rect',{'class':'d-ctl',x:300,y:115,width:660,height:70,rx:9});
+    add(g,'text',{'class':'d-lbl',x:630,y:143,'text-anchor':'middle',style:'font-weight:700'},'SHARED FETCH / DISPATCH · one warp instruction at a time');
+    add(g,'text',{'class':'d-num',x:630,y:166,'text-anchor':'middle',style:'font-size:11px'},'B'+active.block+' · W'+active.warp+' selected · the other resident warps stay available');
+    add(g,'text',{'class':'d-lbl-sm',x:630,y:215,'text-anchor':'middle',style:'font-size:12px'},'G80-era SM · 8 streaming processors (SPs) sharing the control above');
+    for(var i=0;i<8;i++){
+      var x=300+i*82,cx=x+35;
+      add(g,'path',{d:'M630 185 C630 215 '+cx+' 205 '+cx+' 237','class':'trans-issue',opacity:'.72','marker-end':'url(#trans-arrow)'});
+      add(g,'rect',{'class':'d-reg',x:x,y:245,width:70,height:90,rx:7,'data-sp':i});
+      add(g,'text',{'class':'d-lbl-sm',x:cx,y:269,'text-anchor':'middle',style:'font-weight:700;fill:var(--ink)'},'SP '+i);
+      for(var lane=0;lane<4;lane++){
+        add(g,'rect',{x:x+9+lane*14,y:283,width:10,height:20,rx:2,fill:'var(--teal)',opacity:'.75'});
+      }
+      add(g,'text',{'class':'d-num',x:cx,y:323,'text-anchor':'middle',style:'font-size:8px'},'4 values');
+    }
+    add(g,'text',{'class':'d-lbl',x:630,y:373,'text-anchor':'middle',style:'font-weight:600'},'32 thread values = 8 SPs × 4 values · spread over several cycles');
+    add(g,'text',{'class':'d-lbl-sm',x:630,y:400,'text-anchor':'middle',style:'fill:var(--ink);font-size:11px'},'The SP boxes are not 32 warp lanes. Play this phase to see another resident warp selected.');
+    add(g,'text',{'class':'d-lbl-sm',x:630,y:427,'text-anchor':'middle',style:'font-size:11px'},'Conceptual issue topology, not a cycle timetable; resident does not mean all are executing.');
+    add(g,'text',{'class':'d-lbl-sm',x:630,y:454,'text-anchor':'middle',style:'font-size:11px'},'When one warp cannot proceed, Act 03 shows how another ready warp can use the SM.');
+  }
+  function narration(m){
+    if(state.phase===0){
+      return 'You choose '+m.grid+' blocks and '+m.block+' threads in each block; that is '+whole(m.threads)+' real threads in one grid. The grid is the whole launch, while each block is a team with its own blockIdx. Nothing has become a warp or chosen an SM yet.';
+    }
+    if(state.phase===1){
+      return 'The hardware packs consecutive thread IDs inside each block into groups of 32, so every block needs ceil('+m.block+' / 32) = '+m.warpsPerBlock+' warps and the grid has '+m.totalWarps+'. Your block never mixes with another block inside a warp. These sizes divide evenly; the 48-thread inset shows why a ragged final warp still reserves 32 lane positions, with unused ones hatched.';
+    }
+    if(state.phase===2){
+      return 'Now whole blocks—not individual warps—receive SM homes; a block is never split between two SMs. This picture uses one arbitrary arrival order and can place two blocks on one SM, but assignment is up to the runtime, not the programmer. Resident means the block has a home, not that it is executing at this instant.';
+    }
+    return 'Open SM '+m.focus+': its '+m.focusWarps.length+' resident warp'+(m.focusWarps.length===1?' is':'s are')+' eligible to take turns, and the highlighted one is issuing through the single shared control path. One warp instruction is conceptually spread across the G80-era 8 SPs, four thread values per SP over several cycles; the SP boxes are not 32 lanes and this is not a cycle timetable. Other resident warps wait ready, which lets the SM choose another when one cannot proceed.';
+  }
+  function ariaDescription(m){
+    if(state.phase===0){return 'Phase 1 of 4: a software grid of '+m.grid+' blocks, each holding '+m.block+' threads. No warps or SM assignments have been made yet.';}
+    if(state.phase===1){return 'Phase 2 of 4: each of '+m.grid+' blocks packs '+m.block+' threads into '+m.warpsPerBlock+' warps of 32, for '+m.totalWarps+' warps total. A 48-thread inset shows 16 hatched padding positions in its final warp.';}
+    if(state.phase===2){
+      var places=m.residents.map(function(blocks,i){return 'SM '+i+': '+(blocks.length?blocks.map(function(b){return 'block '+b;}).join(' and '):'empty');}).join('; ');
+      return 'Phase 3 of 4: one arbitrary runtime assignment with whole blocks. '+places+'. Assignment is not chosen by the programmer.';
+    }
+    return 'Phase 4 of 4: inside SM '+m.focus+', '+m.focusWarps.length+' resident warps take turns issuing through shared control to eight G80-era SPs. Four thread values per SP represent one 32-thread warp over several cycles; this is conceptual, not exact timing.';
+  }
+  function updateTransport(){
+    if(back){back.disabled=state.phase===0;}
+    if(forward){forward.disabled=state.phase===3;}
+  }
+  function draw(){
+    var m=derive(),i;
+    code.textContent='kernel<<<'+m.grid+', '+m.block+'>>>()';
+    readout.textContent=m.grid+' × '+m.block+' = '+whole(m.threads)+' threads → '+m.grid+' blocks × ceil('+m.block+' / 32) warps = '+m.totalWarps+' warps total';
+    placement.textContent=state.phase<2
+      ? 'No SM homes assigned yet. In phase 3, the runtime—not the programmer—will choose one home for every whole block.'
+      : 'Plausible runtime placement → '+m.residents.map(function(blocks,sm){
+          return 'SM '+sm+': '+(blocks.length?blocks.map(function(b){return 'B'+b;}).join('+')+' ('+(blocks.length*m.warpsPerBlock)+' warps)':'empty');
+        }).join(' · ')+'. Neither the order nor the homes are guaranteed.';
+    gridButtons.forEach(function(b){b.setAttribute('aria-pressed',String(Number(b.getAttribute('data-grid'))===m.grid));});
+    blockButtons.forEach(function(b){b.setAttribute('aria-pressed',String(Number(b.getAttribute('data-block'))===m.block));});
+    phaseMap.forEach(function(li,index){
+      li.classList.toggle('is-active',index===state.phase);li.classList.toggle('is-past',index<state.phase);
+      if(index===state.phase){li.setAttribute('aria-current','step');}else{li.removeAttribute('aria-current');}
+    });
+    for(i=0;i<4;i++){scenes[i].style.display=i===state.phase?'inline':'none';}
+    paintStepper();
+    if(state.phase===0){paintSoftware(m);}
+    else if(state.phase===1){paintPacker(m);}
+    else if(state.phase===2){paintScatter(m);}
+    else{paintSM(m);}
+    narrK.textContent='Phase '+(state.phase+1)+' of 4 · '+labels[state.phase];
+    var text=narration(m);if(narrT.textContent!==text){narrT.textContent=text;}
+    svg.setAttribute('aria-label',ariaDescription(m));
+    updateTransport();
+  }
+
+  var phases=[
+    {label:labels[0],dur:1.2,at:function(t,i){state.phase=i;state.t=t;draw();}},
+    {label:labels[1],dur:1.6,at:function(t,i){state.phase=i;state.t=t;draw();}},
+    {label:labels[2],dur:1.8,at:function(t,i){state.phase=i;state.t=t;draw();}},
+    {label:labels[3],dur:4.0,at:function(t,i){state.phase=i;state.t=t;draw();}}
+  ];
+  phases.forEach(function(p){bounds.push(bounds[bounds.length-1]+p.dur);});
+  TOTAL=bounds[bounds.length-1];
+  ctrl=window.GPUScrubber.create(transport,phases,{loop:false,label:'Translation phase playback'});
+  if(!ctrl){return;}
+  var buttons=ctrl.el.querySelectorAll('.scrub-btn');
+  back=buttons[1];forward=buttons[2];speedButton=ctrl.el.querySelector('.scrub-speed');
+  buttons[0].classList.add('trans-play');back.classList.add('trans-prev');forward.classList.add('trans-next');
+  back.setAttribute('aria-label','Previous phase');forward.setAttribute('aria-label','Next phase');
+  back.setAttribute('aria-controls','trans-stage');forward.setAttribute('aria-controls','trans-stage');
+  speedButton.classList.add('trans-speed');
+  ctrl.el.querySelector('.scrub-step').setAttribute('aria-live','off');
+  var track=ctrl.el.querySelector('.scrub-track');
+  track.setAttribute('aria-label','Translation phase timeline');track.setAttribute('aria-controls','trans-stage');
+  function syncSpeed(){speedButton.setAttribute('aria-label','Playback speed, currently '+speedButton.textContent+'. Activate to change.');}
+  speedButton.addEventListener('click',syncSpeed);syncSpeed();
+  /* Capture before the engine's restart-current control: these buttons always
+     mean an adjacent phase, including from the middle of a playing phase. */
+  back.addEventListener('click',function(e){
+    e.preventDefault();e.stopImmediatePropagation();
+    if(state.phase>0){ctrl.pause();ctrl.seek(bounds[state.phase-1]/TOTAL);}
+  },true);
+  forward.addEventListener('click',function(e){
+    e.preventDefault();e.stopImmediatePropagation();
+    if(state.phase<3){ctrl.pause();ctrl.seek(bounds[state.phase+1]/TOTAL);}
+  },true);
+  gridButtons.forEach(function(button){
+    button.addEventListener('click',function(){ctrl.pause();state.grid=Number(button.getAttribute('data-grid'));draw();});
+  });
+  blockButtons.forEach(function(button){
+    button.addEventListener('click',function(){ctrl.pause();state.block=Number(button.getAttribute('data-block'));draw();});
+  });
+  draw();
+})();
+</script>
+<!-- OWNED-BY-C:END -->
+<!-- OWNED-BY-D:BEGIN script (stream D) -->
+<script>
+/* ============================================================
+   Fig. 4 (#fig-lifecycle) — one application, end to end.
+   Stream D page-local script; assets/diagrams.js is untouched.
+
+   Scrubber contract honored: every phase paints ABSOLUTE state from
+   its local t01, so seeking/stepping backwards is always free.
+
+   The <pre> above the figure is shared page prose, so its five API
+   lines are wrapped into hoverable [data-bind] spans AT RUNTIME (no
+   markup change outside this stream's markers) and paired with the
+   figure's artifacts through GPUFlow.bindCode: hover a code line to
+   light its artifact, hover an artifact to light the line. The
+   GPUScrubber timeline walks the 5 phases; the pink #life-narr panel
+   narrates each phase on every change, including on load (the engine
+   renders step 0 once at boot).
+   ============================================================ */
+(function () {
+  'use strict';
+
+  var fig = document.getElementById('lc-svg');
+  var narrEl = document.getElementById('life-narr');
+  var uiEl = document.getElementById('life-ui');
+  if (!fig || !narrEl || !uiEl || !window.GPUScrubber) { return; }
+
+  var NS = 'http://www.w3.org/2000/svg';
+  var byId = function (id) { return document.getElementById(id); };
+  var clamp01 = function (v) { return v < 0 ? 0 : v > 1 ? 1 : v; };
+  var setOp = function (el, v) { if (el) { el.setAttribute('opacity', String(v)); } };
+  /* opacity:0 does NOT disable SVG hit-testing — hidden groups would still
+     swallow hovers meant for the road below, so visibility toggles both */
+  var setVis = function (el, on) {
+    if (el) { el.setAttribute('opacity', on ? '1' : '0'); el.style.pointerEvents = on ? 'auto' : 'none'; }
+  };
+  var setTxt = function (id, s) { var el = byId(id); if (el && el.textContent !== s) { el.textContent = s; } };
+  var setFill = function (el, v) { if (el) { el.style.fill = v; } };
+  var setStroke = function (el, v) { if (el) { el.style.stroke = v; } };
+  var setSW = function (el, v) { if (el) { el.style.strokeWidth = v; } };
+  var setDash = function (el, v) { if (el) { el.style.strokeDasharray = v; } };
+
+  /* ---------- 1. code ↔ figure wiring (runtime, markup-neutral) ----------
+     The five API lines of the <pre> in this section get one span each,
+     bound to the phase artifact that carries them out. */
+  var LINE_MAP = [
+    /* match the API name only — the pre's markup interleaves </span> tags
+       between a name and its argument list, so /\(/ patterns never match */
+    { re: /cudaMalloc/, bind: 'life-0' },
+    { re: /cudaMemcpyHostToDevice/, bind: 'life-1' },
+    { re: /&lt;&lt;&lt;/, bind: 'life-2' },
+    { re: /cudaMemcpyDeviceToHost/, bind: 'life-3' },
+    { re: /cudaFree/, bind: 'life-4' }
+  ];
+  var pre = null;
+  var wrapDiv = fig.closest ? fig.closest('.wrap') : null;
+  if (wrapDiv) { pre = wrapDiv.querySelector('pre'); }
+  var codeLines = [];
+  if (pre) {
+    if (!pre.id) { pre.id = 'life-code'; }
+    pre.classList.add('life-code');
+    var codeEl = pre.querySelector('code') || pre;
+    var lines = codeEl.innerHTML.split('\n');
+    var rebuilt = [];
+    for (var li = 0; li < lines.length; li++) {
+      var ln = lines[li];
+      var bind = null;
+      for (var mi = 0; mi < LINE_MAP.length; mi++) {
+        if (LINE_MAP[mi].re.test(ln)) { bind = LINE_MAP[mi].bind; break; }
+      }
+      rebuilt.push(bind
+        ? '<span class="life-ln" data-bind="' + bind + '" tabindex="0">' + ln + '</span>'
+        : ln);
+    }
+    codeEl.innerHTML = rebuilt.join('\n');
+    codeLines = Array.prototype.slice.call(pre.querySelectorAll('.life-ln'));
+    if (window.GPUFlow) { window.GPUFlow.bindCode(fig, pre); }
+  }
+  var codePhase = -1;
+  function syncCode(phase) {
+    if (phase === codePhase) { return; }
+    codePhase = phase;
+    codeLines.forEach(function (ln) {
+      var active = ln.getAttribute('data-bind') === 'life-' + phase;
+      ln.classList.toggle('cur', active);
+      if (active) { ln.setAttribute('aria-current', 'step'); }
+      else { ln.removeAttribute('aria-current'); }
+    });
+  }
+
+  /* ---------- 2. build the repetitive innards (cells, grid, crossers) ---------- */
+  function mkRect(parent, attrs) {
+    var r = document.createElementNS(NS, 'rect');
+    for (var k in attrs) { r.setAttribute(k, attrs[k]); }
+    parent.appendChild(r);
+    return r;
+  }
+  function buildCells(groupId, x0, y0, fill, stroke, op0) {
+    var g = byId(groupId), cells = [];
+    if (!g) { return cells; }
+    for (var k = 0; k < 6; k++) {
+      cells.push(mkRect(g, { x: x0 + k * 30, y: y0, width: 25, height: 17, rx: 2,
+        fill: fill, stroke: stroke, 'stroke-width': 1, opacity: op0 }));
+    }
+    return cells;
+  }
+  var hCells = buildCells('lc-hin-cells', 76, 178, 'var(--coral-soft)', 'var(--coral)', 1);
+  var oCells = buildCells('lc-hout-cells', 76, 246, 'var(--teal-soft)', 'var(--teal)', 0.1);
+  var pCells = buildCells('lc-parcel-cells', 646, 228, 'var(--gold-soft)', 'var(--gold)', 0.1);
+
+  function buildCrossers(groupId, y) {
+    var g = byId(groupId), arr = [];
+    if (!g) { return arr; }
+    for (var k = 0; k < 6; k++) {
+      arr.push(mkRect(g, { x: 316, y: y, width: 11, height: 11, rx: 2,
+        fill: 'var(--coral)', opacity: 0, 'pointer-events': 'none' }));
+    }
+    return arr;
+  }
+  var cross2d = buildCrossers('lc-x2d', 222.5);
+  var cross2h = buildCrossers('lc-x2h', 260.5);
+
+  /* the grid: 3 tiny gold thread blocks inside each of the 6 SMs,
+     fanning across the SM array as the launch lands */
+  var gridBlocks = [];
+  (function () {
+    var g = byId('lc-grid');
+    if (!g) { return; }
+    var j = 0;
+    for (var r = 0; r < 2; r++) {
+      for (var c = 0; c < 3; c++) {
+        for (var b = 0; b < 3; b++) {
+          gridBlocks.push({
+            el: mkRect(g, { x: 628 + c * 76 + 7 + b * 18, y: 78 + r * 33 + 14,
+              width: 14, height: 11, rx: 1.5, fill: 'var(--gold)',
+              stroke: 'var(--gold)', 'stroke-width': 0.5, opacity: 0 }),
+            at: 0.18 + j * 0.028
+          });
+          j++;
+        }
+      }
+    }
+  })();
+
+  var SM_ELS = [];
+  for (var s = 0; s < 6; s++) { var sm = byId('lc-sm' + s); if (sm) { SM_ELS.push(sm); } }
+
+  var hinBox = byId('lc-hin-box');
+  var houtBox = byId('lc-hout-box');
+  var parcelG = byId('lc-parcel');
+  var parcelBox = byId('lc-parcel-box');
+
+  /* departure times: parcel k leaves its shelf at DEP[k], lands DEP[k]+CROSS later */
+  var DEP1 = [0.05, 0.165, 0.28, 0.395, 0.51, 0.625];
+  var DEP3 = [0.07, 0.185, 0.30, 0.415, 0.53, 0.645];
+  var CROSS = 0.16;
+  var TEAL_FLIP = 0.55;
+
+  var STRIP = [
+    ['1 / 5 · cudaMalloc — book a parcel of GDDR',
+     'The host reserves d_out in the device’s global memory. No bytes have moved yet — booked real estate, nothing more.',
+     'var(--gold)'],
+    ['2 / 5 · cudaMemcpy HtoD — pay the slow road',
+     'The input bytes cross the PCIe cable into the parcel. The crossing costs real time — two computers keep two separate memories.',
+     'var(--coral)'],
+    ['3 / 5 · kernel<<<grid, block>>> — the device computes',
+     'The launch line spawns a grid: thread blocks scatter across the SMs and do the actual work. This is what Acts 01–10 are about.',
+     'var(--blue)'],
+    ['4 / 5 · cudaMemcpy DtoH — results come home',
+     'The CPU cannot read GDDR, so the results must cross back over the cable into h_out before the host can use them.',
+     'var(--coral)'],
+    ['5 / 5 · cudaFree — hand the parcel back',
+     'The parcel is released and the GDDR space returns to the GPU. Only h_out, home on the host, keeps the result.',
+     'var(--blue)']
+  ];
+  var stripTitle = byId('lc-strip-title');
+
+  function paint(phase, t) {
+    syncCode(phase);
+    setTxt('lc-strip-title', STRIP[phase][0]);
+    setTxt('lc-strip-body', STRIP[phase][1]);
+    if (stripTitle) { stripTitle.style.fill = STRIP[phase][2]; }
+
+    /* phase-scoped visibilities (absolute — never accumulated); setVis
+     also disables hit-testing so hidden lanes never block the road */
+    setVis(byId('lc-launch'), phase === 2);
+    setVis(byId('lc-h2d'), phase === 1);
+    setVis(byId('lc-d2h'), phase === 3);
+    SM_ELS.forEach(function (sm) { setSW(sm, phase === 2 ? '2.5' : '1.5'); });
+    gridBlocks.forEach(function (gb) {
+      var op = phase === 2 ? clamp01((t - gb.at) / 0.12) * 0.95 : 0;
+      setOp(gb.el, op);
+      gb.el.style.pointerEvents = op > 0.02 ? 'auto' : 'none';
+    });
+
+    /* h_in — the input shelf on the host. It drains as its bytes make the
+       trip, but the label keeps the truth: a copy, not a move. */
+    if (phase === 0) {
+      hCells.forEach(function (c) { setOp(c, 1); });
+      setTxt('lc-hin-label', 'h_in · input data');
+    } else if (phase === 1) {
+      hCells.forEach(function (c, k) { setOp(c, t < DEP1[k] ? 1 : 0.16); });
+      setTxt('lc-hin-label', t < 0.96 ? 'h_in · bytes crossing…' : 'h_in · sent — originals stay');
+    } else {
+      hCells.forEach(function (c) { setOp(c, 0.16); });
+      setTxt('lc-hin-label', 'h_in · sent — originals stay');
+    }
+
+    /* HtoD crossers — six parcels, staggered, one per shelf cell */
+    cross2d.forEach(function (c, k) {
+      if (phase === 1) {
+        var u1 = (t - DEP1[k]) / CROSS;
+        setOp(c, u1 > 0 && u1 < 1 ? 1 : 0);
+        c.setAttribute('x', (316 + 264 * clamp01(u1)).toFixed(1));
+      } else { setOp(c, 0); }
+    });
+
+    /* the parcel (d_out) in GDDR: ghost → booked → filled → result → freed */
+    if (phase === 0) {
+      setOp(parcelG, 0.3 + 0.7 * clamp01(t / 0.45));
+      setDash(parcelBox, t < 0.5 ? '5 3' : 'none');
+      setTxt('lc-parcel-label', t < 0.5 ? 'd_out slot · unallocated' : 'd_out · booked — still empty');
+      pCells.forEach(function (c) { setOp(c, 0.1); });
+    } else if (phase === 1) {
+      setOp(parcelG, 1);
+      setDash(parcelBox, 'none');
+      pCells.forEach(function (c, k) { setOp(c, t >= DEP1[k] + CROSS ? 1 : 0.1); });
+      setTxt('lc-parcel-label', t < 0.9 ? 'd_out · input arriving…' : 'd_out · input in place');
+    } else if (phase === 2) {
+      setOp(parcelG, 1);
+      setDash(parcelBox, 'none');
+      var done = t >= TEAL_FLIP;
+      setStroke(parcelBox, done ? 'var(--teal)' : 'var(--gold)');
+      setFill(parcelBox, done ? 'var(--teal-soft)' : 'var(--card)');
+      pCells.forEach(function (c) {
+        setOp(c, 1);
+        setFill(c, done ? 'var(--teal-soft)' : 'var(--gold-soft)');
+        setStroke(c, done ? 'var(--teal)' : 'var(--gold)');
+      });
+      setTxt('lc-parcel-label', done ? 'd_out · holds the result' : 'd_out · kernel at work…');
+    } else if (phase === 3) {
+      setOp(parcelG, 1);
+      setDash(parcelBox, 'none');
+      setStroke(parcelBox, 'var(--teal)');
+      setFill(parcelBox, 'var(--teal-soft)');
+      pCells.forEach(function (c) {
+        setOp(c, 1);
+        setFill(c, 'var(--teal-soft)');
+        setStroke(c, 'var(--teal)');
+      });
+      setTxt('lc-parcel-label', 'd_out · result sent home');
+    } else {
+      setOp(parcelG, 1 - 0.88 * clamp01(t / 0.85));
+      var gone = t >= 0.35;
+      setDash(parcelBox, gone ? '5 3' : 'none');
+      setStroke(parcelBox, gone ? 'var(--ink-3)' : 'var(--teal)');
+      setFill(parcelBox, 'var(--card)');
+      pCells.forEach(function (c) { setOp(c, 1); });
+      setTxt('lc-parcel-label', gone ? 'd_out · freed' : 'd_out · releasing…');
+    }
+
+    /* h_out — the result shelf on the host */
+    if (phase <= 2) {
+      setDash(houtBox, '4 3');
+      setStroke(houtBox, 'var(--ink-3)');
+      oCells.forEach(function (c) { setOp(c, 0.1); });
+      setTxt('lc-hout-label', 'h_out · waiting for result');
+    } else if (phase === 3) {
+      oCells.forEach(function (c, k) { setOp(c, t >= DEP3[k] + CROSS ? 1 : 0.1); });
+      var home = t >= 0.9;
+      setDash(houtBox, home ? 'none' : '4 3');
+      setStroke(houtBox, home ? 'var(--teal)' : 'var(--ink-3)');
+      setTxt('lc-hout-label', t < 0.96 ? 'h_out · result arriving…' : 'h_out · result home');
+    } else {
+      setDash(houtBox, 'none');
+      setStroke(houtBox, 'var(--teal)');
+      oCells.forEach(function (c) { setOp(c, 1); });
+      setTxt('lc-hout-label', 'h_out · result home');
+    }
+
+    /* DtoH crossers — the results make the return trip */
+    cross2h.forEach(function (c, k) {
+      if (phase === 3) {
+        var u3 = (t - DEP3[k]) / CROSS;
+        setOp(c, u3 > 0 && u3 < 1 ? 1 : 0);
+        c.setAttribute('x', (584 - 264 * clamp01(u3)).toFixed(1));
+      } else { setOp(c, 0); }
+    });
+  }
+
+  /* ---------- 3. narration + transport + timeline ---------- */
+  var LIFE_NARR = [
+    'cudaMalloc is the host reserving a parcel of the GPU’s DRAM — nobody computes there yet; it is just booked real estate. The gold outline on the right is that parcel: a stretch of addresses in the device’s GDDR memory, set aside for this program’s data. Not one byte has crossed the cable yet.',
+    'cudaMemcpy now carries the input bytes across the PCIe cable — the coral road between the two computers. The crossing is genuinely slow: the two machines keep separate memories and the GPU cannot read host RAM, so every input byte has to be shipped across. It is a copy, not a move — the original bytes stay in host RAM — and this toll is exactly what Act 02 will obsess over.',
+    'One launch line — vecAdd<<<grid, block>>>() — and the GPU starts computing: tiny thread blocks fan out across its SMs, each thread running the same kernel on its own piece of the data. This grid is the only step where real work happens; everything else in the program is logistics. What the grid actually does is the whole story of Acts 01–10 — for now you only need to see that it exists.',
+    'The kernel has finished and the parcel holds the results — but the CPU cannot read the GPU’s memory, so a second cudaMemcpy carries the results back across the slow cable. When they land, h_out fills in: the answer is home in host RAM, ready to print or save. Only the output makes this return trip.',
+    'cudaFree releases the parcel: the outline fades because those GDDR addresses belong to the GPU again. Device memory is finite, so a program that never frees it slowly walls off the machine. The result in h_out survives — your computation, home on the host.'
+  ];
+
+  /* wraps each step's at() so the narration repaints from the phase index
+     on EVERY phase change — forward, backward, scrub, and on load */
+  function narrate(steps) {
+    var seen = -1;
+    function paintNarr(i) {
+      if (i === seen) { return; }
+      seen = i;
+      var k = narrEl.querySelector('.fig-narr-k');
+      var t = narrEl.querySelector('.fig-narr-t');
+      var label = String(steps[i].label || '').replace(/^\s*\d+\s*·\s*/, '');
+      if (k) { k.textContent = 'Phase ' + (i + 1) + ' of ' + LIFE_NARR.length + ' · ' + label; }
+      if (t) { t.textContent = LIFE_NARR[i]; }
+    }
+    return steps.map(function (s) {
+      var orig = s.at;
+      return { label: s.label, dur: s.dur,
+        at: function (t01, i) { paintNarr(i); if (orig) { orig(t01, i); } } };
+    });
+  }
+
+  /* tags the engine's icon-only buttons with classes so the page CSS above
+     can give them visible words; Play/Pause follows the engine's aria-label */
+  function labelTransport(ctrl) {
+    if (!ctrl || !ctrl.el) { return; }
+    var btns = ctrl.el.querySelectorAll('.scrub-btn'); // [play, back, fwd]
+    if (btns[0]) { btns[0].classList.add('tl-play'); }
+    if (btns[1]) { btns[1].classList.add('tl-back'); btns[1].setAttribute('aria-label', 'Previous phase'); }
+    if (btns[2]) { btns[2].classList.add('tl-fwd'); }
+    var sp = ctrl.el.querySelector('.scrub-speed');
+    if (sp) {
+      sp.classList.add('tl-speed');
+      var sync = function () {
+        sp.setAttribute('aria-label', 'Playback speed, currently ' + String(sp.textContent || '').trim());
+      };
+      if (window.MutationObserver) {
+        new MutationObserver(sync).observe(sp, { childList: true, characterData: true, subtree: true });
+      }
+      sync();
+    }
+    ctrl.el.classList.add('tl');
+  }
+
+  var ctrl = GPUScrubber.create(uiEl, narrate([
+    { label: '1 · cudaMalloc: book the parcel', dur: 2.2, at: function (t) { paint(0, t); } },
+    { label: '2 · copy in: bytes cross the slow road', dur: 3.2, at: function (t) { paint(1, t); } },
+    { label: '3 · launch: the grid appears on the SMs', dur: 2.8, at: function (t) { paint(2, t); } },
+    { label: '4 · copy out: results come home', dur: 3.0, at: function (t) { paint(3, t); } },
+    { label: '5 · cudaFree: release the parcel', dur: 2.4, at: function (t) { paint(4, t); } }
+  ]), { prevStep: true, label: 'Figure 4: the five-call CUDA lifecycle' });
+  labelTransport(ctrl);
+
+  /* dash-pulse the flow paths (launch arrow + copy lanes); paused lanes are
+     invisible, so this only ever shows during the active phase */
+  if (window.GPUFlow) { window.GPUFlow.pulse(fig); }
+})();
+</script>
+<!-- OWNED-BY-D:END -->
+</body>
+</html>

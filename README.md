@@ -17,6 +17,7 @@ Every act is structured as **The Trade**: Constraint (physical why) → Design
 
 | Act | File | Question it answers |
 |-----|------|---------------------|
+| 00 · Hardware, Software & the Words Between | `acts/00-architecture.html` | CPU, GPU, SM, SP, warp — the words and the hierarchy before the logic. |
 | 01 · Latency vs. Throughput | `acts/01-two-machines.html` | Why does a second machine exist inside your computer? |
 | 02 · Grids, Blocks & Threads | `acts/02-launch.html` | One line of C, and a million workers show up — who are they? |
 | 03 · SMs, Warps & Latency Hiding | `acts/03-machine-room.html` | You launched 1,024 threads — where are they actually standing? |
@@ -28,7 +29,7 @@ Every act is structured as **The Trade**: Constraint (physical why) → Design
 | 09 · Floating-Point Precision | `acts/09-bit.html` | 2.0 + 0.25 + 0.25 can equal 2.0 on a GPU. Both answers are right. |
 | 10 · The DCS Case Study | `acts/10-capstone.html` | The same problem climbing 186 → 863 GFLOPS, rung by rung. |
 
-Around the ten acts sit three companions:
+Around the prologue and ten acts sit three companions:
 
 | Page | Role |
 |------|------|

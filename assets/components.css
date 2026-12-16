@@ -271,3 +271,20 @@
 @media (prefers-reduced-motion: reduce) {
   .flow { animation: none; }
 }
+
+/* ---- first-use term links (→ Atlas) ----
+   Dotted pink underline marks a vocabulary word whose full definition
+   lives in the Atlas. Shared site-wide; pages may not need their own. */
+a.term {
+  text-decoration: none;
+  border-bottom: 1px dotted var(--pink);
+}
+a.term:hover {
+  color: var(--pink);
+  border-bottom-style: solid;
+}
+a.term:focus-visible {
+  outline: 2px solid var(--pink);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
