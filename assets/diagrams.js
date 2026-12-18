@@ -109,6 +109,8 @@
     if (partners.has(codeEl)) { return noop; }
     partners.add(codeEl);
 
+    var lockedId = null;
+
     function setLit(scope, id, on) {
       var nodes = scope.querySelectorAll('[data-bind]');
       for (var i = 0; i < nodes.length; i++) {
@@ -117,6 +119,11 @@
         }
       }
     }
+    function setBoth(id, on) {
+      if (!id) { return; }
+      setLit(codeEl, id, on);
+      setLit(diagramEl, id, on);
+    }
     /* Wire one direction; called twice for bidirectionality. */
     function watch(fromEl, toEl, offs) {
       function handle(e, on) {
@@ -124,7 +131,22 @@
         if (!t) { return; }
         // moving between children of the same token is not a "leave"
         if (!on && e.relatedTarget && t.contains(e.relatedTarget)) { return; }
-        setLit(toEl, t.getAttribute('data-bind'), on);
+        var id = t.getAttribute('data-bind');
+        if (!on && lockedId && id === lockedId) { return; }
+        setLit(toEl, id, on);
+      }
+      function handleClick(e) {
+        var t = e.target && e.target.closest ? e.target.closest('[data-bind]') : null;
+        if (!t) { return; }
+        var id = t.getAttribute('data-bind');
+        if (lockedId === id) {
+          setBoth(lockedId, false);
+          lockedId = null;
+        } else {
+          if (lockedId) { setBoth(lockedId, false); }
+          lockedId = id;
+          setBoth(lockedId, true);
+        }
       }
       ['mouseover', 'focusin'].forEach(function (t) {
         var fn = function (e) { handle(e, true); };
@@ -136,13 +158,35 @@
         fromEl.addEventListener(t, fn);
         offs.push([fromEl, t, fn]);
       });
+      fromEl.addEventListener('click', handleClick);
+      offs.push([fromEl, 'click', handleClick]);
     }
 
     var offs = [];
     watch(codeEl, diagramEl, offs);
     watch(diagramEl, codeEl, offs);
 
+    if (typeof document !== 'undefined' && document.addEventListener) {
+      var onDocClick = function (e) {
+        if (!lockedId) { return; }
+        if ((codeEl.contains && codeEl.contains(e.target)) || (diagramEl.contains && diagramEl.contains(e.target))) { return; }
+        setBoth(lockedId, false);
+        lockedId = null;
+      };
+      var onDocKey = function (e) {
+        if (e.key === 'Escape' && lockedId) {
+          setBoth(lockedId, false);
+          lockedId = null;
+        }
+      };
+      document.addEventListener('click', onDocClick);
+      document.addEventListener('keydown', onDocKey);
+      offs.push([document, 'click', onDocClick]);
+      offs.push([document, 'keydown', onDocKey]);
+    }
+
     return function unbind() {
+      if (lockedId) { setBoth(lockedId, false); lockedId = null; }
       offs.forEach(function (entry) {
         entry[0].removeEventListener(entry[1], entry[2]);
       });
@@ -199,19 +243,21 @@
     root.setAttribute('role', 'group');
     root.setAttribute('aria-label', opts.label || 'Diagram playback controls');
 
-    function mkBtn(cls, aria) {
+    function mkBtn(cls, aria, roleName) {
       var b = document.createElement('button');
       b.type = 'button';
       b.className = cls;
       b.setAttribute('aria-label', aria);
+      if (roleName) { b.setAttribute('data-role', roleName); }
       return b;
     }
-    var btnPlay = mkBtn('scrub-btn', 'Play');
-    var btnBack = mkBtn('scrub-btn', 'Back to the start of this phase');
-    var btnFwd = mkBtn('scrub-btn', 'Step forward one phase');
-    var btnSpeed = mkBtn('scrub-speed', 'Playback speed');
+    var btnPlay = mkBtn('scrub-btn', 'Play', 'play');
+    var btnBack = mkBtn('scrub-btn', opts.prevStep ? 'Previous phase' : 'Back to the start of this phase', 'back');
+    var btnFwd = mkBtn('scrub-btn', 'Step forward one phase', 'fwd');
+    var btnSpeed = mkBtn('scrub-speed', 'Playback speed', 'speed');
     btnBack.innerHTML = GLYPH.back;
     btnFwd.innerHTML = GLYPH.fwd;
+    btnSpeed.title = 'Playback speed — click to cycle (0.25× to 4×)';
 
     var track = document.createElement('div');
     track.className = 'scrub-track';
@@ -224,6 +270,15 @@
     var thumb = document.createElement('div');
     thumb.className = 'scrub-thumb';
     track.appendChild(fill);
+    if (steps.length > 1 && total > 0) {
+      for (var m = 1; m < steps.length; m++) {
+        var tickMark = document.createElement('span');
+        tickMark.className = 'scrub-tick';
+        tickMark.setAttribute('aria-hidden', 'true');
+        tickMark.style.left = ((bounds[m] / total) * 100).toFixed(2) + '%';
+        track.appendChild(tickMark);
+      }
+    }
     track.appendChild(thumb);
 
     var stepOut = document.createElement('div');
@@ -318,6 +373,12 @@
       render();
     }
 
+    function jumpToPhase(index) {
+      var idx = clamp(Math.floor(Number(index) || 0), 0, steps.length - 1);
+      seek(total ? bounds[idx] / total : 0);
+      return idx;
+    }
+
     function speed(v) { // no-arg cycles 0.25×→0.5×→1×→2×→4×; a number snaps to the nearest
       if (typeof v === 'number' && v > 0) {
         var best = 0;
@@ -398,7 +459,7 @@
     render(); // draw step 0 so the diagram starts in a known state
     if (opts.autoplay && !REDUCED) { play(); } // reduced motion stays paused
 
-    return { play: play, pause: pause, toggle: toggle, seek: seek, speed: speed, destroy: destroy, el: root };
+    return { play: play, pause: pause, toggle: toggle, seek: seek, jumpToPhase: jumpToPhase, speed: speed, destroy: destroy, el: root };
   }
 
   window.GPUScrubber = { create: create };

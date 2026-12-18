@@ -88,64 +88,98 @@
 [data-bind] { cursor: pointer; }
 
 /* .lit is toggled by GPUFlow.bindCode() on hover/focus of a
-   matching [data-bind] token in the paired code block. */
-.lit {
+   matching [data-bind] token in the paired code block.
+   Never stroke SVG <text> inside a highlighted <g> (keeps labels crisp). */
+.lit:not(g):not(text):not(tspan):not(span):not(code),
+g.lit rect, g.lit path, g.lit circle, g.lit polygon, g.lit line {
   stroke: var(--pink) !important;
-  stroke-width: 3 !important;
-  filter: drop-shadow(0 0 2px var(--pink));
+  stroke-width: 2.8 !important;
+}
+g.lit text, g.lit tspan, text.lit {
+  stroke: none !important;
+}
+span.lit, code.lit {
+  background: var(--pink-soft) !important;
+  box-shadow: inset 0 0 0 1.5px var(--pink);
+  border-radius: 3px;
 }
 
 /* ------------------------------------------------------------
    Scrubber — the one transport bar every animated diagram uses
    Rendered by GPUScrubber.create() into a page container.
+   Wrap-safe even inside narrow half-width cards; labels are native.
    ------------------------------------------------------------ */
 .scrub {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px 9px;
   background: var(--paper-2);
   border: 1px solid var(--line);
-  border-radius: 999px;
-  padding: 8px 12px;
+  border-radius: var(--radius);
+  padding: 9px 12px;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .scrub-btn {
   flex: none;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
+  width: auto;
+  min-width: 34px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 999px;
   border: 1px solid var(--line-2);
   background: var(--card);
   color: var(--ink);
-  display: grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   cursor: pointer;
-  transition: border-color .15s var(--ease), transform .15s var(--ease);
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  transition: border-color .15s var(--ease), background .15s var(--ease), transform .15s var(--ease);
 }
 .scrub-btn:hover { border-color: var(--ink); }
-.scrub-btn:active { transform: scale(.94); }
-.scrub-btn svg { width: 14px; height: 14px; fill: currentColor; }
+.scrub-btn:active { transform: scale(.96); }
+.scrub-btn:disabled { opacity: .45; cursor: default; border-color: var(--line); }
+.scrub-btn svg { width: 12px; height: 12px; fill: currentColor; flex: none; }
+
+.scrub-btn[data-role="play"] {
+  background: var(--ink);
+  color: var(--paper);
+  border-color: var(--ink);
+}
+.scrub-btn[data-role="play"]::after { content: "Play"; }
+.scrub-btn[data-role="play"][aria-label="Pause"]::after { content: "Pause"; }
+.scrub-btn[data-role="back"]::after { content: "Back"; }
+.scrub-btn[data-role="fwd"]::after { content: "Next"; }
 
 .scrub-speed {
   flex: none;
-  height: 34px;
-  padding: 0 12px;
+  height: 32px;
+  padding: 0 11px;
   border-radius: 999px;
   border: 1px solid var(--line-2);
   background: var(--card);
   color: var(--ink-2);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 11.5px;
+  font-weight: 600;
   cursor: pointer;
-  transition: border-color .15s var(--ease);
+  white-space: nowrap;
+  transition: border-color .15s var(--ease), color .15s var(--ease);
 }
 .scrub-speed:hover { border-color: var(--ink); color: var(--ink); }
 
 .scrub-track {
   position: relative;
-  flex: 1;
-  min-width: 80px;
-  height: 6px;
+  flex: 1 1 130px;
+  min-width: 96px;
+  height: 8px;
   border-radius: 999px;
   background: var(--paper-3);
   border: 1px solid var(--line);
@@ -161,28 +195,41 @@
   border-radius: 999px;
   background: var(--blue);
 }
+.scrub-tick {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  background: var(--card);
+  border-radius: 1px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  opacity: .85;
+}
 .scrub-thumb {
   position: absolute;
   top: 50%;
   left: 0%;
-  width: 14px;
-  height: 14px;
+  width: 15px;
+  height: 15px;
   border-radius: 50%;
   background: var(--card);
-  border: 2px solid var(--blue);
+  border: 2.5px solid var(--blue);
+  box-shadow: 0 1px 4px rgba(var(--shadow), .25);
   transform: translate(-50%, -50%);
   pointer-events: none;
 }
 
 .scrub-step {
-  flex: 0 1 auto;
+  flex: 1 0 100%;
   min-width: 0;
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 11.5px;
+  line-height: 1.45;
   color: var(--ink-2);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow: visible;
+  padding-top: 2px;
 }
 
 .scrub-btn:focus-visible,
@@ -192,10 +239,50 @@
   outline-offset: 2px;
 }
 
-@media (max-width: 520px) {
-  .scrub { flex-wrap: wrap; }
-  .scrub-step { flex-basis: 100%; order: 5; }
+@media (max-width: 560px) {
+  .scrub-track { flex: 1 0 100%; order: 4; margin: 2px 0; }
+  .scrub-step { order: 5; }
 }
+
+/* ------------------------------------------------------------
+   Unified phase narration panel (shared voice across all acts)
+   ------------------------------------------------------------ */
+.fig-narr,
+.act-narr,
+.gx-narr,
+.phase-narration {
+  margin: 12px 0 10px;
+  padding: 13px 16px 14px;
+  background: var(--pink-soft);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+}
+.fig-narr-k,
+.act-narr-kicker,
+.gx-narr-k,
+.phase-narration-kicker {
+  margin: 0 0 5px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .11em;
+  color: var(--ink-2);
+}
+.fig-narr-t,
+.act-narr-text,
+.gx-narr-t,
+.phase-narration-text {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--ink);
+  max-width: 68ch;
+}
+/* Redundant button manuals are replaced by clearly labeled transport controls */
+.gx-hint,
+.transport-help { display: none; }
 
 /* ------------------------------------------------------------
    Redacted kernel — the site-wide progress mechanic
@@ -272,19 +359,96 @@
   .flow { animation: none; }
 }
 
-/* ---- first-use term links (→ Atlas) ----
-   Dotted pink underline marks a vocabulary word whose full definition
-   lives in the Atlas. Shared site-wide; pages may not need their own. */
+/* ---- first-use term links (→ inline Glossary Popover + Atlas) ----
+   Dotted pink underline marks a vocabulary word whose plain-English
+   definition pops up on hover/focus/tap and links into the Atlas. */
 a.term {
   text-decoration: none;
-  border-bottom: 1px dotted var(--pink);
+  border-bottom: 1.5px dotted var(--pink);
+  cursor: help;
 }
 a.term:hover {
-  color: var(--pink);
+  color: var(--ink);
+  background: var(--pink-soft);
   border-bottom-style: solid;
+  border-radius: 3px;
 }
 a.term:focus-visible {
   outline: 2px solid var(--pink);
   outline-offset: 2px;
   border-radius: 3px;
 }
+
+/* ---- inline glossary popover (injected by nav.js + glossary.js) ---- */
+.gx-pop {
+  position: fixed;
+  z-index: 120;
+  width: min(340px, calc(100vw - 24px));
+  background: var(--card);
+  border: 1px solid var(--line-2);
+  border-top: 3px solid var(--pink);
+  border-radius: var(--radius-sm);
+  padding: 13px 15px 12px;
+  box-shadow: 0 16px 38px -14px rgba(var(--shadow), .38);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-style: normal;
+  text-align: left;
+  opacity: 0;
+  transform: translateY(4px);
+  pointer-events: none;
+  transition: opacity .14s var(--ease), transform .14s var(--ease);
+}
+.gx-pop.open {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+.gx-pop-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.gx-pop-title {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1rem;
+  color: var(--ink);
+}
+.gx-pop-close {
+  border: 0;
+  background: transparent;
+  color: var(--ink-3);
+  font-size: 16px;
+  line-height: 1;
+  padding: 2px 5px;
+  cursor: pointer;
+  border-radius: 4px;
+}
+.gx-pop-close:hover { color: var(--ink); background: var(--paper-2); }
+.gx-pop-def {
+  margin: 0 0 9px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+.gx-pop-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.gx-pop-foot a {
+  color: var(--blue);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+}
+.gx-pop-foot a:hover { border-bottom-color: var(--blue); }
+.gx-pop-act { color: var(--ink-3); }

@@ -10,9 +10,7 @@
 <link rel="stylesheet" href="../assets/base.css">
 <link rel="stylesheet" href="../assets/components.css">
 <style>
-  /* Act 05 only. Every selector is local to this page's figures or instrumentation. */
-  a.term { text-decoration-style: dotted; text-decoration-color: var(--pink); text-underline-offset: 2px; }
-  a.term:hover { color: var(--blue); text-decoration-style: solid; }
+  /* Act 05 only. Shared components.css owns .act-narr and .scrub transport styling. */
   figure.fig { padding: 16px 18px 14px; }
   figure.fig figcaption { margin-top: 10px; padding-top: 8px; }
   #fig-tile-phase { max-height: 660px; }
@@ -29,29 +27,7 @@
   .act05-meter.tiled { border-top: 3px solid var(--gold); }
   .act05-meter.control { border-top: 3px solid var(--blue); }
   .act05-meter.compute { border-top: 3px solid var(--teal); }
-  .act05-readout { margin: 10px 0 0; min-height: 44px; padding: 9px 12px; background: var(--pink-soft); border-radius: 8px; color: var(--ink-2); font: 12px/1.55 var(--font-mono); }
-
-  /* Phase-synced narration: prominent annotation panel, written in the kicker's pink voice.
-     The words are derived from the phase index, so scrubbing backwards narrates too. */
-  .act-narr { margin: 12px 0 0; padding: 12px 15px; border: 1px solid var(--line); background: var(--pink-soft); border-radius: 8px; }
-  .act-narr-kicker { margin: 0 0 6px; font: 500 11px/1.4 var(--font-mono); text-transform: uppercase; letter-spacing: .13em; color: var(--pink); }
-  .act-narr-kicker b { color: var(--ink); font-weight: 700; }
-  .act-narr-text { margin: 0; color: var(--ink); font-size: 14px; line-height: 1.6; max-width: 82ch; }
-  .act-narr-text b { padding: 0 3px; border-radius: 3px; background: var(--card); font-weight: 600; }
-
-  /* Transport clarity (page-local; the shared engine is untouched). Pseudo-labels survive the
-     engine's glyph swaps, so the play button always reads "Play"/"Pause" and speed reads "speed 1×". */
-  .transport-clear { gap: 8px; }
-  .transport-clear > .scrub-btn { width: auto; min-width: 34px; padding: 0 11px; border-radius: 999px; display: inline-flex; align-items: center; gap: 6px; }
-  .transport-clear > .scrub-btn::after { font: 600 11px/1 var(--font-mono); letter-spacing: .02em; }
-  .transport-clear > .scrub-btn[aria-label="Play"]::after { content: "Play"; }
-  .transport-clear > .scrub-btn[aria-label="Pause"]::after { content: "Pause"; }
-  .transport-clear > .scrub-btn[aria-label="Back to the start of this phase"]::after { content: "phase start"; }
-  .transport-clear > .scrub-btn[aria-label="Step forward one phase"]::after { content: "next phase"; }
-  .transport-clear > .scrub-speed::before { content: "speed "; opacity: .72; }
-  @media (max-width: 520px) { /* labelled buttons wrap: keep the slider usable */
-    .transport-clear .scrub-track { order: 4; flex-basis: 100%; margin-top: 8px; }
-  }
+  .act05-readout { margin: 8px 0 0; min-height: 36px; padding: 8px 12px; background: var(--paper-2); border: 1px solid var(--line); border-radius: 8px; color: var(--ink-2); font: 12px/1.55 var(--font-mono); }
   .act05-mathnote { margin: 8px 0 12px; color: var(--ink-2); font-size: 13px; }
   .act05-mode { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0 0 12px; }
   .act05-mode button[aria-pressed="true"] { background: var(--blue-soft); border-color: var(--blue); }
@@ -165,13 +141,13 @@
           <text class="d-lbl" x="702" y="98">REGISTERS · one acc per thread</text>
 
           <!-- Each small square in these DRAM matrices stands for one 16×16 tile. -->
-          <text class="d-num" x="50" y="126">A · tile row by = 2 · slide →</text>
+          <text class="d-num" x="34" y="126">A · tile row by = 2 · slide →</text>
           <g id="tile-global-a"></g>
           <rect id="tile-current-a" x="50" y="184" width="24" height="24" rx="2" fill="var(--coral-soft)" stroke="var(--coral)" stroke-width="3" data-bind="loadA"/>
           <g id="tile-current-a-hot" data-inspect="global" tabindex="0" role="button" aria-label="Inspect the current global A tile">
             <rect x="50" y="184" width="24" height="24" fill="transparent"/>
           </g>
-          <text class="d-num" x="50" y="357">B · tile col bx = 3 · slide ↓</text>
+          <text class="d-num" x="34" y="357">B · tile col bx = 3 · slide ↓</text>
           <g id="tile-global-b"></g>
           <rect id="tile-current-b" x="122" y="371" width="24" height="24" rx="2" fill="var(--coral-soft)" stroke="var(--coral)" stroke-width="3" data-bind="loadB"/>
           <text class="d-lbl-sm" x="36" y="536">one drawn square = 256 floats</text>
@@ -213,9 +189,9 @@
           <!-- The reuse fan is part of the dance, not a separate analogy. -->
           <g id="tile-reuse" data-inspect="reuse" tabindex="0" role="button" aria-label="Inspect one A element serving sixteen C accumulators">
             <text class="d-lbl-sm" x="702" y="384">ONE GOLD VALUE · SIXTEEN TEAL BENEFICIARIES</text>
-            <rect x="702" y="406" width="62" height="40" rx="5" fill="var(--gold-soft)" stroke="var(--gold)" stroke-width="2"/>
-            <text id="tile-reuse-source" class="d-num" x="733" y="423" text-anchor="middle" style="font-size:9px">A_s[2][0]</text>
-            <text class="d-num" x="733" y="438" text-anchor="middle" style="font-size:9px">1 global load</text>
+            <rect x="694" y="406" width="76" height="40" rx="5" fill="var(--gold-soft)" stroke="var(--gold)" stroke-width="2"/>
+            <text id="tile-reuse-source" class="d-num" x="732" y="423" text-anchor="middle" style="font-size:9px">A_s[2][0]</text>
+            <text class="d-num" x="732" y="438" text-anchor="middle" style="font-size:8.5px">1 DRAM load</text>
             <g id="tile-reuse-lines"></g>
             <g id="tile-reuse-cells"></g>
             <text class="d-num" x="780" y="469">C[2][0…15] · sixteen distinct tx accumulators</text>
@@ -503,21 +479,24 @@ kernel&lt;&lt;&lt;grid, block, <span class="tk-hl">bytes</span>&gt;&gt;&gt;(A, B
     <p class="kicker">Checkpoint</p>
     <h2>Before you run it</h2>
     <div class="check">
-      <button class="check-btn" type="button">What exactly races if you delete the first <code>__syncthreads()</code>?</button>
+      <p><strong>1.</strong> What exactly races if you delete the first <code>__syncthreads()</code>?</p>
+      <button class="check-btn btn-ghost" type="button">Reveal</button>
       <div class="check-ans"><p>Threads load and compute at their own pace. A fast consumer can read
       <code>tileA[·][k]</code> before the peer responsible for that slot has written it, consuming an
       uninitialized value or a stale value from an earlier phase. The first barrier makes both tiles
       complete before any reader begins; the second prevents their replacement while readers remain.</p></div>
     </div>
     <div class="check">
-      <button class="check-btn" type="button">Why does one staged A element serve exactly sixteen outputs per phase?</button>
+      <p><strong>2.</strong> Why does one staged A element serve exactly sixteen outputs per phase?</p>
+      <button class="check-btn btn-ghost" type="button">Reveal</button>
       <div class="check-ans"><p>Fix the C row <code>ty</code> and inner index <code>k</code>. Each of the
       sixteen threads with <code>tx=0…15</code> reads the same <code>tileA[ty][k]</code>, pairs it with
       its own <code>tileB[k][tx]</code>, and updates a different C column. That is sixteen shared reads
       of the staged A value after one global load for this block in this phase.</p></div>
     </div>
     <div class="check">
-      <button class="check-btn" type="button">Why are zero-fill and the final store guard both necessary?</button>
+      <p><strong>3.</strong> Why are zero-fill and the final store guard both necessary?</p>
+      <button class="check-btn btn-ghost" type="button">Reveal</button>
       <div class="check-ans"><p>They protect different things. Zero-fill gives valid outputs a harmless
       <code>x×0=0</code> contribution in the ragged final K phase and keeps every shared slot defined.
       The store guard stops threads whose output row or column is 100–111 from writing outside C. A
@@ -537,8 +516,8 @@ kernel&lt;&lt;&lt;grid, block, <span class="tk-hl">bytes</span>&gt;&gt;&gt;(A, B
       TILE_WIDTH-fold reduction. Then try N=100 with 16-wide tiles:
       the guarded kernel makes <strong>140,000 valid reads</strong>, not the idealized 125,000. Finally,
       remove only the read guard at the ragged edge: a wrong answer need not come with a crash.</p>
-      <a class="btn" href="../lab.html">Open the lab</a>
-      <a class="btn-ghost" href="06-fork.html">Next: 06 · Warp Divergence →</a>
+      <a class="btn" href="06-fork.html">Next: 06 · Warp Divergence →</a>
+      <a class="btn-ghost" href="../lab.html">Open the lab</a>
     </div>
   </div>
 </section>
@@ -562,10 +541,7 @@ document.querySelectorAll('.check').forEach(function(card,i){
 
 /* Page-local transport clarification: the engine renders bare icon glyphs; these
    pseudo-labels name Play/Pause, the two phase-step buttons and the speed face. */
-function clarifyTransport(ctrl){
-  if(ctrl&&ctrl.el){ctrl.el.classList.add('transport-clear');}
-  return ctrl;
-}
+function clarifyTransport(ctrl){ return ctrl; }
 
 /* ---------- Fig. 1: two complete tile phases, drawn absolutely ---------- */
 (function(){
@@ -621,11 +597,11 @@ function clarifyTransport(ctrl){
   }
   var fanLines=[],fanCells=[];
   for(i=0;i<16;i++){
-    var x=780+i*18;
-    fanLines.push(el('path',{d:'M764 426 C772 426 764 '+(405+i%2*38)+' '+x+' 426',fill:'none',stroke:'var(--teal)','stroke-width':'1.15',opacity:'.2'},null,$('tile-reuse-lines')));
+    var x=782+i*17.5;
+    fanLines.push(el('path',{d:'M770 426 C776 426 772 '+(405+i%2*38)+' '+x+' 426',fill:'none',stroke:'var(--teal)','stroke-width':'1.15',opacity:'.2'},null,$('tile-reuse-lines')));
     var fg=el('g',{},null,$('tile-reuse-cells'));
-    el('rect',{x:x,y:408,width:16,height:36,rx:3,fill:'var(--teal-soft)',stroke:'var(--teal)','stroke-width':'1.2'},null,fg);
-    el('text',{x:x+8,y:430,'text-anchor':'middle','class':'d-num',style:'font-size:8px'},String(i),fg);
+    el('rect',{x:x,y:408,width:15.5,height:36,rx:3,fill:'var(--teal-soft)',stroke:'var(--teal)','stroke-width':'1.2'},null,fg);
+    el('text',{x:x+7.75,y:430,'text-anchor':'middle','class':'d-num',style:'font-size:8px'},String(i),fg);
     fanCells.push(fg);
   }
 

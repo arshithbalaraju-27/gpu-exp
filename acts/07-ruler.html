@@ -108,46 +108,12 @@
         .ctr-legend .sw-wanted { background: var(--teal); }
         .ctr-legend .sw-plain  { background: var(--paper-2); border: 1px solid var(--line-2); }
         .ctr-legend .sw-dot    { width: 8px; height: 8px; border-radius: 50%; background: var(--blue); }
-
-        /* --- transport clarity + phase narration -------------------------
-           Page-local only: the shared transport bar (assets/diagrams.js +
-           components.css) is untouched. The words on the controls are added
-           from the outside by JS, so the engine can keep repainting glyphs. */
-        #ctr-bar .scrub { flex-wrap: wrap; row-gap: 8px; border-radius: 16px; padding: 10px 12px; }
-        #ctr-bar .scrub-step { flex-basis: 100%; order: 9; white-space: normal;
-          overflow: visible; line-height: 1.45; padding-top: 2px; }
-        .gx-tr-txt { font-family: var(--font-mono); font-size: 11.5px; line-height: 1;
-          letter-spacing: .02em; }
-        .gx-scrub-wide { width: auto; padding: 0 11px; display: inline-flex;
-          align-items: center; gap: 5px; border-radius: 999px; }
-        .gx-status { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px;
-          border-radius: 999px; border: 1px solid var(--ink-3); color: var(--ink-3);
-          font-family: var(--font-mono); font-size: 10.5px; text-transform: uppercase;
-          letter-spacing: .1em; white-space: nowrap; }
-        .gx-status i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-        /* Text always --ink: pink-on-pink (2.54:1) and teal-on-teal (3.27:1)
-           would both fail AA on the light pastel grounds. The ink owns the
-           colour here; the border, panel and pips carry the annotation voice. */
-        .gx-status[data-playing="true"] { color: var(--ink); border-color: var(--teal);
-          background: var(--teal-soft); }
-        .gx-status[data-playing="true"] i { background: var(--teal);
-          animation: gx-pulse 1.1s ease-in-out infinite; }
-        @keyframes gx-pulse { 50% { opacity: .2; } }
-        @media (prefers-reduced-motion: reduce) { .gx-status[data-playing="true"] i { animation: none; } }
-        .gx-hint { margin: 8px 0 0; font-family: var(--font-mono); font-size: 11px;
-          line-height: 1.6; color: var(--ink-3); }
-        .gx-hint b { color: var(--ink-2); font-weight: 600; }
-        .gx-narr { margin: 12px 0 0; padding: 12px 14px 13px; border-radius: var(--radius-sm);
-          background: var(--pink-soft); border: 1.5px solid var(--pink); }
-        .gx-narr-k { margin: 0 0 6px; display: flex; align-items: center; gap: 10px;
-          flex-wrap: wrap; font-family: var(--font-mono); font-size: 11px;
-          text-transform: uppercase; letter-spacing: .12em; color: var(--ink); }
-        .gx-narr-t { margin: 0; font-size: 15px; line-height: 1.55; color: var(--ink);
-          max-width: 70ch; }
-        .gx-pips { display: inline-flex; gap: 4px; }
-        .gx-pips i { width: 16px; height: 4px; border-radius: 2px; background: var(--pink);
-          opacity: .3; }
+        .gx-pips { display: inline-flex; gap: 4px; margin-left: 8px; vertical-align: middle; }
+        .gx-pips i { width: 14px; height: 4px; border-radius: 2px; background: var(--pink); opacity: .28; }
         .gx-pips i.on { opacity: 1; }
+        .ctr-details { margin-top: 10px; font-size: 13px; color: var(--ink-2); }
+        .ctr-details summary { cursor: pointer; font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-3); }
+        .ctr-details p { margin: 8px 0 0; line-height: 1.55; max-width: 72ch; }
       </style>
 
       <div id="ctr-controls" role="group" aria-label="Choose the warp's access pattern"
@@ -205,32 +171,18 @@
         <span role="listitem"><i class="sw sw-plain"></i>never fetched</span>
         <span role="listitem"><i class="sw sw-dot"></i>request in flight</span>
       </div>
-      <p style="margin:10px 0 0;font-size:12px;line-height:1.55;color:var(--ink-2)">
-        Schematic G80 model (the G80 — the 2006 NVIDIA GPU the book measures on),
-        after PMPP §6.2 and Appendix&nbsp;B: a warp&rsquo;s
-        consecutive, in-sequence accesses — with the run&rsquo;s base 16-word aligned
-        (§6.2, footnote&nbsp;4) — are combined into one consolidated DRAM request. Each
-        transaction is billed as the aligned segment it fetches: 128&nbsp;B for a
-        full-warp run, 64&nbsp;B for an aligned run of 16 words — a
-        <a class="term" href="../atlas.html#term-half-warp">half-warp</a>, the
-        warp&rsquo;s first or second 16 lanes (App.&nbsp;B:
-        Compute 1.0–1.1 transactions move 64- or 128-byte segments); an isolated access
-        still pays its whole 128-B segment. Real transactions issue concurrently — the
-        left-to-right billing is for display; the byte totals are the point. Later
-        hardware (Compute 1.2+) is more forgiving (smaller segments, out-of-order
-        tolerance — App.&nbsp;B, Fig.&nbsp;B.2), but &ldquo;consecutive and
-        aligned&rdquo; stays the cheap direction on all of it.
-      </p>
-      <figcaption>Fig. 1 — The transaction counter. One warp, one load, three access
-      patterns on the same <code>Width&nbsp;=&nbsp;128</code> row-major matrix:
-      a <strong>row read</strong> puts all 32 addresses inside one aligned segment
-      (1 transaction, nothing discarded); a
-      <strong>column <a class="term" href="../atlas.html#term-stride">stride</a></strong> scatters
-      them 512&nbsp;B apart (32 transactions, 96.9% of the fetched bytes discarded);
-      a <strong>2D tile read</strong> — the loading pattern of the book&rsquo;s tiled
-      kernels (Fig.&nbsp;6.11), with <code>threadIdx.x</code> running along the row —
-      costs two 64&nbsp;B half-warp transactions and discards nothing. Hover or tab
-      through lanes and words for each address.</figcaption>
+      <details class="ctr-details">
+        <summary>Hardware note: G80 / Compute 1.0–1.1 billing vs. later GPUs</summary>
+        <p>Schematic G80 model (PMPP §6.2 &amp; Appendix&nbsp;B): a warp&rsquo;s consecutive, aligned
+        accesses combine into 64-byte (<a class="term" href="../atlas.html#term-half-warp">half-warp</a>)
+        or 128-byte (full-warp) transactions; an isolated access still bills a full 128-B segment.
+        Later GPUs (Compute 1.2+) tolerate smaller segments and out-of-order lanes, but consecutive
+        and aligned stays the fastest direction on every generation.</p>
+      </details>
+      <figcaption>Fig. 1 — The transaction counter on a <code>Width = 128</code> row-major matrix:
+      a row read costs 1 transaction (0% waste), a column <a class="term" href="../atlas.html#term-stride">stride</a>
+      costs 32 transactions (96.9% discarded), and a 2D tile read costs two 64-B half-warp bursts
+      with zero waste. Hover or tab any lane or word to inspect its exact address.</figcaption>
     </figure>
   </div>
 </section>
@@ -245,8 +197,8 @@
     <em>any</em> order from on-chip shared memory. The book&rsquo;s phrasing is exactly
     this: &ldquo;a tiled algorithm can be used to enable coalescing&rdquo; — and once
     the data are in shared memory they can be accessed &ldquo;on either a row basis or
-    a column basis without any performance penalty&rdquo; (§6.2). The notes call the
-    same move <em>decoupling the fetch pattern from the use pattern</em>. Hover the
+    a column basis without any performance penalty&rdquo; (§6.2) — decoupling how you
+    fetch from DRAM from how you use the data on-chip. Hover the
     highlighted lines ↔ diagram.</p>
 
     <style>
@@ -257,9 +209,12 @@
          internally (overflow-x from base.css). */
       .figrow .fig, .pair .trap, .pair .fix { min-width: 0; }
       .figrow pre, .pair pre { max-width: 100%; }
+      .stage-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); }
+      @media (max-width: 900px) { .stage-row { grid-template-columns: minmax(0, 1fr); } }
+      #fig-stage-code { font-size: 12.5px; padding: 16px 18px; }
     </style>
 
-    <div class="figrow">
+    <div class="figrow stage-row">
       <figure class="fig">
         <svg id="fig-stage" class="diag" viewBox="0 0 420 300" width="100%" role="img"
              aria-label="Transpose staging: a coalesced read of one DRAM burst into a shared tile, a syncthreads barrier, then a coalesced write out. A struck-through direct path shows the naive strided write costing 32 transactions.">
@@ -272,10 +227,10 @@
           </g>
 
           <!-- the trap: skip the tile, write strided -->
-          <path d="M190 57 C 235 57, 235 92, 248 118" fill="none" stroke="var(--coral)"
+          <path d="M190 66 C 218 68, 224 94, 242 118" fill="none" stroke="var(--coral)"
                 stroke-width="2" stroke-dasharray="4 5" marker-end="url(#stg-no)"/>
-          <text class="d-lbl-sm" x="196" y="99" fill="var(--coral)">skip the tile: write out[x·W+y]</text>
-          <text class="d-lbl-sm" x="196" y="112" fill="var(--coral)">straight from the read — 32 tx</text>
+          <text class="d-lbl-sm" x="234" y="52" fill="var(--coral)">skip the tile: write out[x·W+y]</text>
+          <text class="d-lbl-sm" x="234" y="66" fill="var(--coral)">straight from the read — 32 tx</text>
 
           <!-- shared tile (gold box) -->
           <g class="d-hover" data-bind="sync">
@@ -306,9 +261,9 @@
 
           <!-- coalesced write: tile → out -->
           <g class="d-hover" data-bind="swap">
-            <path class="flow" d="M190 239 C 228 239, 240 205, 262 174" data-dur="1.2" stroke="var(--coral)"/>
-            <text class="d-lbl-sm" x="150" y="207" text-anchor="end">coalesced write —</text>
-            <text class="d-lbl-sm" x="150" y="220" text-anchor="end" fill="var(--teal)">ONE transaction out</text>
+            <path class="flow" d="M190 239 C 216 239, 224 198, 250 174" data-dur="1.2" stroke="var(--coral)"/>
+            <text class="d-lbl-sm" x="268" y="191">coalesced write —</text>
+            <text class="d-lbl-sm" x="268" y="204" fill="var(--teal)">ONE transaction out</text>
           </g>
 
           <!-- why the write works: shared walk is free -->
@@ -330,17 +285,19 @@
       </figure>
 
       <figure class="fig">
-<pre id="fig-stage-code"><code><span class="tk-kw">__global__</span> <span class="tk-kw">void</span> <span class="tk-fn">transpose</span>(<span class="tk-kw">const</span> <span class="tk-kw">float</span>* in, <span class="tk-kw">float</span>* out, <span class="tk-kw">int</span> W) {
+<pre id="fig-stage-code"><code><span class="tk-kw">__global__</span> <span class="tk-kw">void</span> <span class="tk-fn">transpose</span>(
+    <span class="tk-kw">const</span> <span class="tk-kw">float</span>* in, <span class="tk-kw">float</span>* out, <span class="tk-kw">int</span> W) {
   <span class="tk-kw">__shared__</span> <span class="tk-kw">float</span> tile[<span class="tk-num">16</span>][<span class="tk-num">16</span>];
-  <span class="tk-kw">int</span> x = blockIdx.x*<span class="tk-num">16</span> + threadIdx.x; <span class="tk-cm">// fastest — along the row</span>
-  <span class="tk-kw">int</span> y = blockIdx.y*<span class="tk-num">16</span> + threadIdx.y;
+  <span class="tk-kw">int</span> tx = threadIdx.x, ty = threadIdx.y;
+  <span class="tk-kw">int</span> x = blockIdx.x*<span class="tk-num">16</span> + tx; <span class="tk-cm">// fastest: row</span>
+  <span class="tk-kw">int</span> y = blockIdx.y*<span class="tk-num">16</span> + ty;
 
-  <span class="tk-hl" data-bind="gmem" tabindex="0">tile[threadIdx.y][threadIdx.x] = in[y*W + x];</span> <span class="tk-cm">// 1 tx in</span>
+  <span class="tk-hl" data-bind="gmem" tabindex="0">tile[ty][tx] = in[y*W + x];</span> <span class="tk-cm">// 1 tx in</span>
   <span class="tk-hl" data-bind="sync" tabindex="0">__syncthreads();</span>
 
-  <span class="tk-hl" data-bind="swap" tabindex="0"><span class="tk-kw">int</span> xr = blockIdx.y*<span class="tk-num">16</span> + threadIdx.x; <span class="tk-cm">// swap the</span></span>
-  <span class="tk-hl" data-bind="swap" tabindex="0"><span class="tk-kw">int</span> yr = blockIdx.x*<span class="tk-num">16</span> + threadIdx.y; <span class="tk-cm">// block roles</span></span>
-  <span class="tk-hl" data-bind="gmem2" tabindex="0">out[yr*W + xr] = tile[threadIdx.x][threadIdx.y];</span> <span class="tk-cm">// 1 tx out</span>
+  <span class="tk-hl" data-bind="swap" tabindex="0"><span class="tk-kw">int</span> xr = blockIdx.y*<span class="tk-num">16</span> + tx;</span> <span class="tk-cm">// swap block</span>
+  <span class="tk-hl" data-bind="swap" tabindex="0"><span class="tk-kw">int</span> yr = blockIdx.x*<span class="tk-num">16</span> + ty;</span> <span class="tk-cm">// roles</span>
+  <span class="tk-hl" data-bind="gmem2" tabindex="0">out[yr*W + xr] = tile[tx][ty];</span> <span class="tk-cm">// 1 tx out</span>
 }</code></pre>
         <figcaption>Fig. 3 — Both global passes coalesced. The read runs
         <code>threadIdx.x</code> along the row. After the barrier, the block
@@ -443,7 +400,7 @@ column stride           32 × 128 B        4,096 B    128 B   3,968 B   (96.9%)<
 <pre><code><span class="tk-kw">for</span> (<span class="tk-kw">int</span> r = <span class="tk-num">0</span>; r &lt; H; r++)
   s += M[r*W + tid];  <span class="tk-cm">// + tid → consecutive</span>
                       <span class="tk-cm">// 1 tx, every iteration</span></code></pre>
-        <p>Rule of thumb from the notes: <em>index global arrays so
+        <p>Rule of thumb: <em>index global arrays so
         <code>threadIdx.x</code> varies along the fastest-changing (row-major
         column) dimension.</em> When the algorithm truly needs the other direction,
         don&rsquo;t fight it — stage through shared memory (the escape hatch above):
@@ -512,8 +469,8 @@ column stride           32 × 128 B        4,096 B    128 B   3,968 B   (96.9%)<
       <h2>Feel the 32×</h2>
       <p>The lab has a row-vs-column micro-benchmark. Time both directions on a
       real GPU before you look at the answer.</p>
-      <a class="btn" href="../lab.html">Open the Lab →</a>
-      <a class="btn-ghost" href="08-cliff.html">Next: 08 · Registers &amp; Occupancy →</a>
+      <a class="btn" href="08-cliff.html">Next: 08 · Registers &amp; Occupancy →</a>
+      <a class="btn-ghost" href="../lab.html">Open the Lab</a>
     </div>
   </div>
 </section>
@@ -639,7 +596,7 @@ document.querySelectorAll('.check').forEach(function(card, i){
     row: [
       { t: 'the load instruction goes out',
         s: 'Thirty-two lanes, one instruction. A warp is 32 threads the hardware ' +
-           'runs in lockstep — they issue together, and on this fix they all want ' +
+           'runs in lockstep — they issue together, and in this step they all want ' +
            'one float from memory. Nothing has been billed yet: the lane strip ' +
            'lights because every lane has just received the same order. What this ' +
            'load will cost is decided entirely by where those 32 lanes ask to go next.' },
@@ -851,8 +808,17 @@ document.querySelectorAll('.check').forEach(function(card, i){
     rows.sort(function(a, b){ return a.seg - b.seg; });
 
     var layout = [], prevEnd = null;
-    rows.forEach(function(row){
-      if (prevEnd != null && !row.ghost && pat.gapNote && row.seg - prevEnd > 0) {
+    var collapsed = rows.length > 8;
+    var collapseMeta = null;
+    rows.forEach(function(row, idx){
+      if (collapsed && idx === 5) {
+        layout.push({ summary: true, count: rows.length - 7, firstIdx: 5, lastIdx: rows.length - 3 });
+        return;
+      }
+      if (collapsed && idx > 5 && idx < rows.length - 2) {
+        return;
+      }
+      if (prevEnd != null && !row.ghost && pat.gapNote && row.seg - prevEnd > 0 && !(collapsed && idx === rows.length - 2)) {
         layout.push({ gap: true });
       }
       layout.push({ row: row });
@@ -861,6 +827,19 @@ document.querySelectorAll('.check').forEach(function(card, i){
 
     var y = STY;
     layout.forEach(function(entry){
+      if (entry.summary) {
+        var sy = y + 4;
+        var sh = 34;
+        var sumRect = el('rect', { x: SX - 3, y: sy, width: 32*SPITCH + 1, height: sh, rx: 6,
+          fill: 'var(--paper-2)', stroke: 'var(--coral)', 'stroke-width': 1.2, 'stroke-dasharray': '5 4' }, streetG);
+        var sumTxt = el('text', { x: SX + 16*SPITCH, y: sy + 14, 'text-anchor': 'middle', class: 'd-num', style: 'fill:var(--coral)' },
+          streetG, '⋮  ' + entry.count + ' more identical 128 B segments (lanes ' + entry.firstIdx + '–' + entry.lastIdx + ')');
+        el('text', { x: SX + 16*SPITCH, y: sy + 27, 'text-anchor': 'middle', class: 'ctr-tag' },
+          streetG, 'each fetches 4 B wanted + 124 B discarded = ' + fmt(entry.count * 128) + ' B moved');
+        collapseMeta = { y: sy + sh/2, rect: sumRect, txt: sumTxt, firstJ: entry.firstIdx, lastJ: entry.lastIdx };
+        y += sh + 12;
+        return;
+      }
       if (entry.gap) {
         el('line', { x1: SX, x2: SX + 32*SPITCH - 2, y1: y + 8, y2: y + 8,
           stroke: 'var(--line-2)', 'stroke-width': 1, 'stroke-dasharray': '4 4' }, streetG);
@@ -924,8 +903,13 @@ document.querySelectorAll('.check').forEach(function(card, i){
       street.rows.forEach(function(rw){ if (!rw.ghost && rw.j === j) { row = rw; } });
       tx.lanes.forEach(function(lane, li){
         var col = tx.words[li];
-        street.laneTarget[lane] = { ri: street.rows.indexOf(row), col: col,
-          cx: SX + col*SPITCH + SW/2, cy: row.y + 1 + SH/2 };
+        if (row) {
+          street.laneTarget[lane] = { ri: street.rows.indexOf(row), col: col,
+            seg: tx.seg, j: j, cx: SX + col*SPITCH + SW/2, cy: row.y + 1 + SH/2 };
+        } else {
+          street.laneTarget[lane] = { ri: -1, col: col, seg: tx.seg, j: j,
+            cx: SX + col*SPITCH + SW/2, cy: collapseMeta ? collapseMeta.y : STY + 120 };
+        }
       });
     });
     for (var d = 0; d < LANES; d++) {
@@ -973,9 +957,11 @@ document.querySelectorAll('.check').forEach(function(card, i){
       } else {
         dot.setAttribute('opacity', 0);
       }
-      var sl = street.rows[tgt.ri].slotEls[tgt.col];
-      var want = arrived ? 1 : 0;
-      if (sl.d !== want) { sl.d = want; want ? slotWanted(sl.r) : slotPending(sl.r); }
+      if (tgt.ri >= 0) {
+        var sl = street.rows[tgt.ri].slotEls[tgt.col];
+        var want = arrived ? 1 : 0;
+        if (sl.d !== want) { sl.d = want; want ? slotWanted(sl.r) : slotPending(sl.r); }
+      }
     }
 
     /* billing (phase 3: P2→P3): transactions complete one at a time */
@@ -1065,79 +1051,6 @@ document.querySelectorAll('.check').forEach(function(card, i){
     ];
   }
 
-  /* ---- transport clarity (page-local) ------------------------------------
-     GPUScrubber draws icon-only round buttons plus a bare "1×" pill, and it
-     repaints the play glyph and the speed number on every state change. The
-     words are attached from OUTSIDE the engine: an observer re-labels the
-     play button after each repaint, and the speed pill keeps its rate on its
-     face while saying what it is. Nothing changes engine behaviour — if an
-     observer never fires, every control still works by its aria-label. */
-  function dressBar(host){
-    var root = host && host.querySelector('.scrub');
-    if (!root || root.getAttribute('data-gx-dressed')) { return; }
-    root.setAttribute('data-gx-dressed', '1');
-
-    var btns = root.querySelectorAll('.scrub-btn');
-    var play = btns[0], back = btns[1], fwd = btns[2];
-    var speed = root.querySelector('.scrub-speed');
-    var track = root.querySelector('.scrub-track');
-
-    /* the playing / paused chip — a visible mirror of the play button */
-    var chip = document.createElement('span');
-    chip.className = 'gx-status';
-    chip.setAttribute('aria-hidden', 'true');   /* the button already says Play/Pause */
-    chip.innerHTML = '<i></i><span></span>';
-    root.insertBefore(chip, root.firstChild);
-    var chipTxt = chip.lastChild;
-
-    function label(btn, word, title){
-      if (!btn) { return; }
-      var span = btn.querySelector('.gx-tr-txt');
-      if (!span) {
-        btn.classList.add('gx-scrub-wide');
-        span = document.createElement('span');
-        span.className = 'gx-tr-txt';
-        btn.appendChild(span);
-      }
-      if (span.textContent !== word) { span.textContent = word; }
-      if (title && btn.getAttribute('title') !== title) { btn.setAttribute('title', title); }
-    }
-
-    label(back, 'Back', 'Back to the start of this phase');
-    label(fwd, 'Next', 'Step forward one phase');
-    if (track) { track.setAttribute('title', 'Timeline position — drag or click to scrub'); }
-
-    function syncPlay(){
-      if (!play) { return; }
-      var running = play.getAttribute('aria-label') === 'Pause';
-      label(play, running ? 'Pause' : 'Play',
-        running ? 'Pause the animation' : 'Play the animation');
-      chip.setAttribute('data-playing', running ? 'true' : 'false');
-      chipTxt.textContent = running ? 'playing' : 'paused';
-    }
-
-    function syncSpeed(){
-      if (!speed) { return; }
-      var raw = (speed.textContent || '').trim() || '1×';
-      if (!/^Speed/.test(raw)) { speed.textContent = 'Speed ' + raw; }
-      var rate = raw.replace(/^Speed\s*/, '');
-      speed.setAttribute('aria-label', 'Playback speed ' + rate + ' — click to change');
-      speed.setAttribute('title', 'Playback speed ' + rate + ' — click to change');
-    }
-
-    if (window.MutationObserver) {
-      if (play) {
-        new MutationObserver(syncPlay).observe(play,
-          { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-label'] });
-      }
-      if (speed) {
-        new MutationObserver(syncSpeed).observe(speed, { childList: true, subtree: true });
-      }
-    }
-    syncPlay();
-    syncSpeed();
-  }
-
   function setPattern(key){
     cur = key;
     var pat = PATTERNS[key];
@@ -1177,8 +1090,7 @@ document.querySelectorAll('.check').forEach(function(card, i){
     pinned = null; clearRings();
     if (ctrl) { ctrl.destroy(); }
     ctrl = GPUScrubber.create(barEl, stepsFor(pat),
-      { loop: true, autoplay: true, label: 'Transaction counter playback' });
-    dressBar(barEl);   /* words on the transport, page-local */
+      { loop: true, autoplay: false, prevStep: true, label: 'Transaction counter playback' });
     draw(0);
   }
 
@@ -1190,6 +1102,7 @@ document.querySelectorAll('.check').forEach(function(card, i){
     ringLane.setAttribute('opacity', 1);
   }
   function ringSlotAt(ri, c){
+    if (ri < 0) { ringSlot.setAttribute('opacity', 0); return; }
     ringSlot.setAttribute('x', SX + c*SPITCH - 2.5);
     ringSlot.setAttribute('y', street.rows[ri].y - 1.5);
     ringSlot.setAttribute('width', SW + 5); ringSlot.setAttribute('height', SH + 5);
@@ -1197,12 +1110,11 @@ document.querySelectorAll('.check').forEach(function(card, i){
   }
   function showLane(k){
     var tgt = street.laneTarget[k];
-    var row = street.rows[tgt.ri];
     ringLaneAt(k); ringSlotAt(tgt.ri, tgt.col);
     hoverActive = true; /* hover text owns the readout until reset */
-    readout.textContent = 'lane ' + k + ' → byte ' + fmt(row.seg + tgt.col*WORD) +
-      ' (word ' + fmt(row.seg/WORD + tgt.col) + ') — segment @ ' + fmt(row.seg) +
-      ' B · served by transaction ' + (row.j + 1) + ' of ' + street.txCount;
+    readout.textContent = 'lane ' + k + ' → byte ' + fmt(tgt.seg + tgt.col*WORD) +
+      ' (word ' + fmt(tgt.seg/WORD + tgt.col) + ') — segment @ ' + fmt(tgt.seg) +
+      ' B · served by transaction ' + (tgt.j + 1) + ' of ' + street.txCount;
   }
   function showSlot(ri, c){
     var row = street.rows[ri], sl = row.slotEls[c];

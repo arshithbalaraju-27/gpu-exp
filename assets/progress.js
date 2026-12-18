@@ -78,6 +78,12 @@
     /** Subscribe to changes; cb receives the same snapshot as progress:change. */
     onChange: function (cb) {
       if (typeof cb === 'function') { listeners.push(cb); }
+    },
+
+    /** Clear all saved reading progress and notify listeners. */
+    reset: function () {
+      state = { acts: {}, notebook: null };
+      emit();
     }
   };
 })();

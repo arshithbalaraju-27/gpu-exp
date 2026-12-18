@@ -16,19 +16,26 @@
     /* hero */
     .hero-grid {
       display: grid;
-      grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr);
-      gap: 48px;
+      grid-template-columns: minmax(0, .86fr) minmax(0, 1.14fr);
+      gap: 40px;
       align-items: center;
     }
-    .hero-start { margin-top: 22px; font-size: 15px; color: var(--ink-2); }
+    .hero-grid > * { min-width: 0; }
+    .hero-cta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-top: 24px; }
+    .hero-start { margin-top: 18px; font-size: 15px; color: var(--ink-2); }
     .hero-start a { font-weight: 600; }
-    .kernel-pre { font-size: 13px; line-height: 1.7; }
+    .kernel-pre { font-size: 12.2px; line-height: 1.65; padding: 16px 18px; }
     .kernel-meta {
       font-family: var(--font-mono);
       font-size: 12px;
       color: var(--ink-3);
       margin-top: 12px;
     }
+    .redacted { cursor: pointer; }
+    .redacted:focus-visible { outline: 2px solid var(--pink); outline-offset: 2px; }
+    a.die-cell { display: block; text-decoration: none; cursor: pointer; }
+    a.die-cell:hover { border-color: var(--ink); transform: scale(1.12); }
+    a.die-cell:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
     /* revealed redactions take back their token ink */
     .redacted[data-open].tk-kw { color: var(--blue); font-weight: 600; }
     .redacted[data-open].tk-fn { color: var(--teal); }
@@ -178,48 +185,51 @@
           <span class="kicker">A FIELD GUIDE TO THE SILICON · AFTER KIRK &amp; HWU'S PMPP</span>
           <h1>One kernel, read ten&nbsp;ways.</h1>
           <p class="lede">
-            GPU Explorer is a ten-act course on how GPUs are built and how CUDA puts
-            them to work. The spine is one small tiled matrix multiply — the kernel on
-            the right. Each act lifts a few more black bars off it, until by the last
-            page you can read every line and say why it is written that way.
+            GPU Explorer is an interactive course on how GPUs are built and how CUDA puts
+            them to work. Start from the hardware words in the prologue, then follow ten
+            acts anchored to one small tiled matrix multiply — lifting the black bars off
+            the kernel on the right until every line makes intuitive sense.
           </p>
+          <div class="hero-cta">
+            <a class="btn" id="hero-resume" href="acts/00-architecture.html">Start with Act 00 · Architecture →</a>
+            <a class="btn-ghost" href="map.html">Explore the Machine</a>
+          </div>
           <p class="hero-start">
-            The beats follow Kirk &amp; Hwu's <strong>Programming Massively Parallel
-            Processors</strong>: the premise, then one optimization per act, then a full
-            replay. Start with <a href="acts/00-architecture.html">Act 00 · Hardware, Software &amp; the Words Between</a> —
-            no GPU, no CUDA install, nothing to run until you want to.
+            Grounded in Kirk &amp; Hwu's <strong>Programming Massively Parallel
+            Processors</strong> — no GPU, no install, works completely offline.
           </p>
-          <p class="hero-start" style="margin-top:12px;">
-            Read it in order · run it in <a href="lab.html">the Lab</a> ·
-            look it up in <a href="atlas.html">the Atlas</a> ·
-            see the silicon on <a href="map.html">the Machine</a>.
+          <p class="hero-start" style="margin-top:10px;">
+            <a href="#path">Browse The Path</a> ·
+            <a href="lab.html">The Lab</a> ·
+            <a href="atlas.html">The Atlas (173 words)</a>
           </p>
         </div>
 
         <figure class="fig">
-          <pre class="kernel-pre"><code><span class="tk-cm">// host — the launch configuration (a story for Act 02)</span>
+          <pre class="kernel-pre"><code><span class="tk-cm">// host — launch configuration (Act 02)</span>
 <span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §2 · Grids, Blocks &amp; Threads">dim3</span> gridDim(N/TILE, N/TILE), blockDim(TILE, TILE);
 matmulTiled<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §2 · Grids, Blocks &amp; Threads">&lt;&lt;&lt;gridDim, blockDim&gt;&gt;&gt;</span>(dA, dB, dC, N);
 
 <span class="tk-cm">// device — one block computes one TILE×TILE patch of C</span>
-<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §2 · Grids, Blocks &amp; Threads">__global__</span> <span class="tk-kw">void</span> <span class="tk-fn">matmulTiled</span>(<span class="tk-kw">const</span> <span class="tk-id">float</span>* A, <span class="tk-kw">const</span> <span class="tk-id">float</span>* B, <span class="tk-id">float</span>* C, <span class="tk-id">int</span> N) {
+<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §2 · Grids, Blocks &amp; Threads">__global__</span> <span class="tk-kw">void</span> <span class="tk-fn">matmulTiled</span>(<span class="tk-kw">const</span> <span class="tk-id">float</span>* A, <span class="tk-kw">const</span> <span class="tk-id">float</span>* B,
+                            <span class="tk-id">float</span>* C, <span class="tk-id">int</span> N) {
   <span class="tk-kw redacted" data-act="act05" data-tip="unlocks in §5 · Shared-Memory Tiling">__shared__</span> <span class="tk-id">float</span> tileA[TILE][TILE];
   <span class="tk-kw redacted" data-act="act05" data-tip="unlocks in §5 · Shared-Memory Tiling">__shared__</span> <span class="tk-id">float</span> tileB[TILE][TILE];
   <span class="tk-id">int</span> tx = <span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §2 · Grids, Blocks &amp; Threads">threadIdx</span>.x, ty = <span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §2 · Grids, Blocks &amp; Threads">threadIdx</span>.y;
   <span class="tk-id">int</span> row = <span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §2 · Grids, Blocks &amp; Threads">blockIdx</span>.y * <span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §2 · Grids, Blocks &amp; Threads">blockDim</span>.y + ty;
   <span class="tk-id">int</span> col = <span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §2 · Grids, Blocks &amp; Threads">blockIdx</span>.x * <span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §2 · Grids, Blocks &amp; Threads">blockDim</span>.x + tx;
   <span class="tk-id">float</span> sum = <span class="tk-num">0.0f</span>;
-  <span class="tk-kw">for</span> (<span class="tk-id">int</span> t = <span class="tk-num">0</span>; t &lt; N/TILE; ++t) {  <span class="tk-cm">// march down the tiles</span>
+  <span class="tk-kw">for</span> (<span class="tk-id">int</span> t = <span class="tk-num">0</span>; t &lt; N/TILE; ++t) { <span class="tk-cm">// slide tiles</span>
     tileA[ty][tx] = A[row*N + t*TILE + tx];
     tileB[ty][tx] = B[(t*TILE + ty)*N + col];
-    <span class="tk-fn redacted" data-act="act03" data-tip="unlocks in §3 · SMs, Warps &amp; Latency Hiding">__syncthreads</span>();               <span class="tk-cm">// the tile has landed</span>
+    <span class="tk-fn redacted" data-act="act03" data-tip="unlocks in §3 · SMs, Warps &amp; Latency Hiding">__syncthreads</span>();          <span class="tk-cm">// tile has landed</span>
     <span class="tk-kw">for</span> (<span class="tk-id">int</span> k = <span class="tk-num">0</span>; k &lt; TILE; ++k)
       sum += tileA[ty][k] * tileB[k][tx];
-    <span class="tk-fn redacted" data-act="act03" data-tip="unlocks in §3 · SMs, Warps &amp; Latency Hiding">__syncthreads</span>();               <span class="tk-cm">// everyone done reading it</span>
+    <span class="tk-fn redacted" data-act="act03" data-tip="unlocks in §3 · SMs, Warps &amp; Latency Hiding">__syncthreads</span>();          <span class="tk-cm">// done reading tile</span>
   }
-  C[row*N + col] = sum;              <span class="tk-cm">// ragged edges: Act 05 tells that story</span>
+  C[row*N + col] = sum;       <span class="tk-cm">// edge guards: Act 05</span>
 }</code></pre>
-          <p class="kernel-meta"><span id="redact-readout">…</span> · By §10 you'll read every line.</p>
+          <p class="kernel-meta"><span id="redact-readout">…</span> · Click any black bar to jump to its act.</p>
           <figcaption>
             The kernel, as you first meet it: almost familiar C, with the CUDA parts
             still classified. Hover a black bar to see which act unlocks it.
@@ -273,7 +283,7 @@ matmulTiled<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §
             <rect class="d-box" x="180" y="90"  width="100" height="14" rx="5"/>
             <rect class="d-box" x="52"  y="160" width="100" height="14" rx="5"/>
             <rect class="d-box" x="180" y="160" width="100" height="14" rx="5"/>
-            <text x="288" y="112" text-anchor="middle" class="d-lbl-sm" style="fill:var(--gold)">cache</text>
+            <text x="230" y="78" text-anchor="middle" class="d-lbl-sm">control + L1</text>
             <!-- last-level cache -->
             <rect class="d-box" x="40" y="200" width="252" height="36" rx="10"/>
             <text x="166" y="222" text-anchor="middle" class="d-lbl-sm">last-level cache (big)</text>
@@ -287,11 +297,11 @@ matmulTiled<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §
 
             <!-- SM cluster 1 -->
             <g>
+              <text x="440" y="57" text-anchor="middle" class="d-lbl-sm" style="font-size:10px">one SM</text>
               <rect class="d-ctl" x="376" y="62" width="128" height="16" rx="6"/>
               <rect class="d-reg" x="381" y="84"  width="26" height="14" rx="4"/><rect class="d-reg" x="413" y="84"  width="26" height="14" rx="4"/><rect class="d-reg" x="445" y="84"  width="26" height="14" rx="4"/><rect class="d-reg" x="477" y="84"  width="26" height="14" rx="4"/>
               <rect class="d-reg" x="381" y="102" width="26" height="14" rx="4"/><rect class="d-reg" x="413" y="102" width="26" height="14" rx="4"/><rect class="d-reg" x="445" y="102" width="26" height="14" rx="4"/><rect class="d-reg" x="477" y="102" width="26" height="14" rx="4"/>
               <rect class="d-box" x="381" y="122" width="118" height="14" rx="5"/>
-              <text x="440" y="74" text-anchor="middle" class="d-lbl-sm" style="font-size:10px">one SM</text>
               <path class="flow" style="stroke:var(--blue); --flow-dur:2.4s" d="M 381 70 H 499"/>
               <path class="flow" style="stroke:var(--teal)" d="M 381 91 H 498"/>
               <path class="flow" style="stroke:var(--teal); --flow-dur:1.6s" d="M 381 109 H 498"/>
@@ -327,10 +337,10 @@ matmulTiled<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §
               <path class="flow" style="stroke:var(--teal)" d="M 517 203 H 634"/>
             </g>
 
-            <text x="508" y="286" text-anchor="middle" class="d-num">many small ALUs · shallow pipelines · shared control</text>
-            <!-- off-chip DRAM feeding the GPU -->
-            <path class="flow" style="stroke:var(--coral); --flow-dur:2s" d="M 610 300 V 266"/>
-            <text x="596" y="304" text-anchor="end" class="d-num" style="fill:var(--coral)">off-chip GDDR DRAM</text>
+            <text x="492" y="286" text-anchor="middle" class="d-num">many small ALUs · shallow pipelines · shared control</text>
+            <!-- off-chip DRAM feeding the GPU (clear of caption text) -->
+            <path class="flow" style="stroke:var(--coral); --flow-dur:2s" d="M 656 244 H 674 V 302 H 592"/>
+            <text x="584" y="306" text-anchor="end" class="d-num" style="fill:var(--coral)">off-chip GDDR DRAM →</text>
           </svg>
           <figcaption>
             Two ways to spend the same silicon. The CPU makes one instruction stream
@@ -490,7 +500,7 @@ matmulTiled<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §
           <span class="lg lg-coral"></span>DRAM controllers — memory rides the edges (see Act 07)
         </p>
         <figcaption class="die-cap">
-          <span>Fig. 1 — your progress, drawn as silicon.</span>
+          <span id="die-progress">Fig. 1 — your progress, drawn as silicon. Click any numbered cell to jump to that act.</span>
           <button type="button" class="btn-ghost btn-sm" id="reset-progress">reset progress</button>
         </figcaption>
       </figure>
@@ -506,22 +516,55 @@ matmulTiled<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §
     var P = window.GPUProgress;
 
     var ACTS = [
-      { id: 'act00', n: '00' },
-      { id: 'act01', n: '01' },
-      { id: 'act02', n: '02' },
-      { id: 'act03', n: '03' },
-      { id: 'act04', n: '04' },
-      { id: 'act05', n: '05' },
-      { id: 'act06', n: '06' },
-      { id: 'act07', n: '07' },
-      { id: 'act08', n: '08' },
-      { id: 'act09', n: '09' },
-      { id: 'act10', n: '10' }
+      { id: 'act00', n: '00', href: 'acts/00-architecture.html', title: 'Hardware, Software & the Words Between' },
+      { id: 'act01', n: '01', href: 'acts/01-two-machines.html', title: 'Latency vs. Throughput' },
+      { id: 'act02', n: '02', href: 'acts/02-launch.html',       title: 'Grids, Blocks & Threads' },
+      { id: 'act03', n: '03', href: 'acts/03-machine-room.html', title: 'SMs, Warps & Latency Hiding' },
+      { id: 'act04', n: '04', href: 'acts/04-ladder.html',       title: 'The Memory Hierarchy' },
+      { id: 'act05', n: '05', href: 'acts/05-tile.html',         title: 'Shared-Memory Tiling' },
+      { id: 'act06', n: '06', href: 'acts/06-fork.html',         title: 'Warp Divergence' },
+      { id: 'act07', n: '07', href: 'acts/07-ruler.html',        title: 'Memory Coalescing' },
+      { id: 'act08', n: '08', href: 'acts/08-cliff.html',        title: 'Registers & Occupancy' },
+      { id: 'act09', n: '09', href: 'acts/09-bit.html',          title: 'Floating-Point Precision' },
+      { id: 'act10', n: '10', href: 'acts/10-capstone.html',     title: 'The DCS Case Study' }
     ];
+    var ACT_MAP = {};
+    ACTS.forEach(function (a) { ACT_MAP[a.id] = a; });
 
-    /* ---- redacted kernel: reveal tokens whose act is done ---- */
+    /* ---- redacted kernel: reveal tokens whose act is done; click jumps to unlocking act ---- */
     var redacted = Array.prototype.slice.call(
       document.querySelectorAll('.redacted[data-act]'));
+    redacted.forEach(function (span) {
+      var info = ACT_MAP[span.getAttribute('data-act')];
+      if (!info) { return; }
+      span.setAttribute('tabindex', '0');
+      span.setAttribute('role', 'link');
+      function go() { window.location.href = info.href; }
+      span.addEventListener('click', go);
+      span.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); }
+      });
+    });
+
+    function renderHeroResume() {
+      var btn = document.getElementById('hero-resume');
+      if (!btn || !P) { return; }
+      var doneCount = 0, nextUnread = null;
+      for (var i = 0; i < ACTS.length; i++) {
+        if (P.isDone(ACTS[i].id)) { doneCount++; }
+        else if (!nextUnread) { nextUnread = ACTS[i]; }
+      }
+      if (doneCount === 0) {
+        btn.href = ACTS[0].href;
+        btn.textContent = 'Start with Act 00 · Architecture →';
+      } else if (nextUnread) {
+        btn.href = nextUnread.href;
+        btn.textContent = 'Continue: Act ' + nextUnread.n + ' · ' + nextUnread.title + ' →';
+      } else {
+        btn.href = 'lab.html';
+        btn.textContent = 'All 11 read · Open the Lab →';
+      }
+    }
 
     function renderRedactions() {
       var locked = 0;
@@ -569,7 +612,11 @@ matmulTiled<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §
       if (!die) { return; }
       for (var r = 0; r < ROWS; r++) {
         for (var c = 0; c < COLS; c++) {
-          var cell = document.createElement('span');
+          var matchId = null;
+          for (var id in ACT_POS) {
+            if (ACT_POS[id][0] === r && ACT_POS[id][1] === c) { matchId = id; break; }
+          }
+          var cell = document.createElement(matchId ? 'a' : 'span');
           cell.className = 'die-cell';
           /* bottom edge row: DRAM controllers (coral = memory/slow) */
           if (r === ROWS - 1) {
@@ -581,13 +628,13 @@ matmulTiled<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §
             cell.classList.add('gold');
             if (r === 3 && c === 7) { cell.setAttribute('data-label', 'L2'); }
           }
-          for (var id in ACT_POS) {
-            if (ACT_POS[id][0] === r && ACT_POS[id][1] === c) {
-              cell.setAttribute('data-act', id);
-              cell.setAttribute('data-label', id.slice(3));
-              cell.setAttribute('role', 'img');
-              cell.setAttribute('aria-label', 'Act ' + id.slice(3) + (P && P.isDone(id) ? ': read' : ': not read yet'));
-            }
+          if (matchId && ACT_MAP[matchId]) {
+            var info = ACT_MAP[matchId];
+            cell.href = info.href;
+            cell.setAttribute('data-act', matchId);
+            cell.setAttribute('data-label', info.n);
+            cell.title = 'Act ' + info.n + ' · ' + info.title;
+            cell.setAttribute('aria-label', 'Act ' + info.n + ' · ' + info.title + (P && P.isDone(matchId) ? ': read' : ': not read yet'));
           }
           die.appendChild(cell);
         }
@@ -596,17 +643,27 @@ matmulTiled<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §
 
     function renderDie() {
       var cells = document.querySelectorAll('#die .die-cell[data-act]');
+      var doneCount = 0;
       for (var i = 0; i < cells.length; i++) {
         var id = cells[i].getAttribute('data-act');
+        var info = ACT_MAP[id];
         var done = !!(P && P.isDone(id));
+        if (done) { doneCount++; }
         cells[i].classList.toggle('done', done);
-        cells[i].setAttribute('aria-label',
-          'Act ' + id.slice(3) + (done ? ': read' : ': not read yet'));
+        if (info) {
+          cells[i].setAttribute('aria-label',
+            'Act ' + info.n + ' · ' + info.title + (done ? ': read' : ': not read yet'));
+        }
+      }
+      var cap = document.getElementById('die-progress');
+      if (cap) {
+        cap.textContent = 'Fig. 1 — ' + doneCount + ' of ' + ACTS.length + ' sections read. Click any numbered SM to jump right in.';
       }
     }
 
     /* ---- wire it all ---- */
     function renderAll() {
+      renderHeroResume();
       renderRedactions();
       renderPath();
       renderDie();

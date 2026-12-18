@@ -14,36 +14,18 @@
 <main>
 
 <style>
-  /* Act 04 only: readable transports and phase narration, layered on top of
-     the existing scrubber rather than changing the shared engine. */
-  .act04-transport { flex-wrap: wrap; border-radius: var(--radius-lg); }
-  .act04-transport .scrub-btn {
-    width: auto; min-width: 34px; padding: 0 11px; border-radius: 999px;
-    display: inline-flex; align-items: center; justify-content: center;
-    gap: 6px; white-space: nowrap;
-  }
-  .act04-transport .scrub-btn[aria-label="Play"]::after { content: "Play"; }
-  .act04-transport .scrub-btn[aria-label="Pause"]::after { content: "Pause"; }
-  .act04-transport .scrub-btn[aria-label="Previous phase"]::after { content: "Previous"; }
-  .act04-transport .scrub-btn[aria-label="Next phase"]::after { content: "Next"; }
-  .act04-transport .scrub-speed::before { content: "Speed "; }
-  .act04-transport .scrub-track { min-width: 110px; }
-  .act04-transport .scrub-step[aria-live="off"] { flex: 1 1 180px; }
+  /* Act 04 only: shared components.css owns transport labels and narration chrome. */
   .act04-narration {
-    display: block; box-sizing: border-box; margin: 12px 0 0; padding: 14px 16px;
-    border: 1px solid var(--pink); border-radius: var(--radius-lg);
+    display: block; box-sizing: border-box; margin: 12px 0 0; padding: 13px 16px;
+    border: 1px solid var(--line); border-radius: var(--radius-sm);
     background: var(--pink-soft); color: var(--ink);
     font-family: var(--font-body); font-size: 15px; line-height: 1.6;
-    white-space: normal;
+    max-width: 68ch; white-space: normal;
   }
   .act04-narration::before {
     content: attr(data-kicker); display: block; margin-bottom: 5px;
-    color: var(--pink); font-family: var(--font-mono); font-size: 10px;
-    font-weight: 700; letter-spacing: .12em; text-transform: uppercase;
-  }
-  @media (max-width: 620px) {
-    .act04-transport .scrub-track { flex: 1 0 100%; order: 4; margin: 4px 0; }
-    .act04-transport .scrub-step[aria-live="off"] { flex-basis: 100%; order: 5; white-space: normal; }
+    color: var(--ink-2); font-family: var(--font-mono); font-size: 11px;
+    font-weight: 700; letter-spacing: .11em; text-transform: uppercase;
   }
 </style>
 
@@ -222,11 +204,10 @@
     <h2>Why the naive kernel drowns</h2>
     <p>One output element of C = A×B is a dot product: it consumes a whole row of A and a
     whole column of B — <strong>2N floats</strong> — to produce a single number. The
-    <a class="term" href="../atlas.html#term-cgma">CGMA</a> — compute-to-global-memory-access
-    ratio — counts FLOPs (floating-point operations) per global-memory access, and
-    <a class="term" href="../atlas.html#term-gflops">GFLOP/s</a> means billions of FLOPs per
-    second. Step through one output’s inner loop, then widen N and watch the totals. The margin
-    note holds the escape hatch.</p>
+    <a class="term" href="../atlas.html#term-cgma">CGMA</a> ratio counts floating-point operations
+    per global-memory access, setting the ceiling in
+    <a class="term" href="../atlas.html#term-gflops">GFLOP/s</a>. Step through one output’s inner
+    loop, then widen N and watch the totals. The margin note holds the escape hatch.</p>
     <div class="figrow">
       <figure class="fig" id="fig-cgma">
         <style>
@@ -273,19 +254,19 @@
           <text id="cgma-kB" class="d-num" x="250" y="127" text-anchor="middle" style="font-size:12px">B[k][2]</text>
 
           <!-- MAC -->
-          <rect id="cgma-mac" class="d-reg" x="210" y="158" width="180" height="78" rx="10"/>
+          <rect id="cgma-mac" class="d-reg" x="196" y="158" width="208" height="78" rx="10"/>
           <text class="d-lbl" x="300" y="182" text-anchor="middle">one multiply–add</text>
           <text class="d-num" x="300" y="202" text-anchor="middle">sum += A[1][k] × B[k][2]</text>
-          <text id="cgma-tally" class="d-num" x="300" y="224" text-anchor="middle" style="font-size:12px">k = 0 / 8</text>
+          <text id="cgma-tally" class="d-num" x="300" y="224" text-anchor="middle" style="font-size:10.5px">k = 0 / 8</text>
 
           <!-- done callout -->
           <g id="cgma-callout" opacity="0">
-            <rect class="d-note" x="210" y="244" width="180" height="24" rx="8"/>
+            <rect class="d-note" x="196" y="244" width="208" height="24" rx="8"/>
             <text class="d-lbl" x="300" y="260" text-anchor="middle" style="font-size:11.5px">2N reads → 1 output value</text>
           </g>
 
           <!-- outputs grid (built by script, sized by N) -->
-          <path d="M390 197 L446 176" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="4 4" fill="none"/>
+          <path d="M404 197 L446 176" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="4 4" fill="none"/>
           <g id="cgma-grid"></g>
           <rect id="cgma-ring" fill="none" stroke="var(--pink)" stroke-width="2.5" rx="4" opacity="0"/>
           <text id="cgma-glbl" class="d-lbl-sm" x="572" y="298" text-anchor="middle">C = A × B · 8×8 outputs</text>
@@ -573,8 +554,8 @@ acc[k] = v;          <span class="tk-cm">// k is not a compile-time constant</sp
       <p>In the lab, re-run the matmul kernel with tiles switched off and on, and compare global
       traffic with the CGMA prediction. Then inspect compiler allocation and spill statistics for an
       array with dynamic indices instead of assuming its source-level privacy makes it fast.</p>
-      <p style="margin-bottom:0"><a class="btn" href="../lab.html">Open the Lab →</a>
-      <a class="btn-ghost" href="05-tile.html">Next: 05 · Shared-Memory Tiling →</a></p>
+      <p style="margin-bottom:0"><a class="btn" href="05-tile.html">Next: 05 · Shared-Memory Tiling →</a>
+      <a class="btn-ghost" href="../lab.html">Open the Lab</a></p>
     </div>
   </div>
 </section>
@@ -915,11 +896,11 @@ function act04Scrubber(container, phases, options){
     kB.textContent = 'B[' + kvis + '][' + COL + ']';
 
     if (i === 0) {
-      tally.textContent = 'k = 0 / ' + N;
+      tally.textContent = 'k = 0/' + N;
     } else if (i === 1) {
-      tally.textContent = 'k = ' + k + ' / ' + N + ' \u00b7 reads ' + 2 * k + ' \u00b7 FLOPs ' + 2 * k;
+      tally.textContent = 'k = ' + k + '/' + N + ' \u00b7 ' + 2 * k + ' reads \u00b7 ' + 2 * k + ' FLOPs';
     } else {
-      tally.textContent = 'k = ' + N + ' / ' + N + ' \u00b7 reads ' + 2 * N + ' \u00b7 FLOPs ' + 2 * N;
+      tally.textContent = 'k = ' + N + '/' + N + ' \u00b7 ' + 2 * N + ' reads \u00b7 ' + 2 * N + ' FLOPs';
     }
 
     if (i === 1) {

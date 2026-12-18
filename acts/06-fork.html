@@ -13,13 +13,11 @@
   /* page-local figure sizing — cap rendered heights so no block dominates the scroll.
      SVGs keep their viewBox ratio (letterboxed centered); logic untouched. */
   #fig-fork { max-height: 430px; }
-  a.term { text-decoration-style: dotted; text-decoration-color: var(--pink); text-underline-offset: 2px; }
-  a.term:hover { color: var(--blue); text-decoration-style: solid; }
-  #fig-loop svg.diag { max-height: 300px; }
+  #fig-loop { max-height: 300px; }
   #fig-sweep-svg { max-height: 470px; }
   figure.fig { padding: 16px 18px 14px; }
   figure.fig figcaption { margin-top: 10px; padding-top: 8px; }
-  .bridge-prose { max-width: 66ch; }
+  .bridge-prose { max-width: 68ch; }
   .bridge-prose p { margin-block: 0 15px; }
   #fork-ui { display:flex; flex-wrap:wrap; align-items:center; gap:8px 10px; margin: 0 0 10px; }
   #fork-ui .fork-pbtn { padding: 5px 12px; font-size: 13px; }
@@ -28,28 +26,6 @@
   #fork-ui input[type=range] { width: 132px; accent-color: var(--pink); }
   #fork-pass { font-family:var(--font-mono); font-size:13px; font-weight:600; margin:0; }
   #fork-read { flex-basis:100%; margin:2px 0 0; font-size:12px; line-height:1.5; color:var(--ink-2); }
-
-  /* Phase-synced narration: prominent annotation panel in the kicker's pink voice.
-     Text is a pure function of the active beat, so backward stepping narrates too. */
-  .act-narr { margin: 12px 0 0; padding: 12px 15px; border: 1px solid var(--line); background: var(--pink-soft); border-radius: 8px; }
-  .act-narr-kicker { margin: 0 0 6px; font: 500 11px/1.4 var(--font-mono); text-transform: uppercase; letter-spacing: .13em; color: var(--pink); }
-  .act-narr-kicker b { color: var(--ink); font-weight: 700; }
-  .act-narr-text { margin: 0; color: var(--ink); font-size: 14px; line-height: 1.6; max-width: 82ch; }
-  .act-narr-text b { padding: 0 3px; border-radius: 3px; background: var(--card); font-weight: 600; }
-
-  /* Transport clarity (page-local; the shared engine is untouched). Pseudo-labels survive the
-     engine's glyph swaps, so play always reads "Play"/"Pause" and speed reads "speed 1×". */
-  .transport-clear { gap: 8px; }
-  .transport-clear > .scrub-btn { width: auto; min-width: 34px; padding: 0 11px; border-radius: 999px; display: inline-flex; align-items: center; gap: 6px; }
-  .transport-clear > .scrub-btn::after { font: 600 11px/1 var(--font-mono); letter-spacing: .02em; }
-  .transport-clear > .scrub-btn[aria-label="Play"]::after { content: "Play"; }
-  .transport-clear > .scrub-btn[aria-label="Pause"]::after { content: "Pause"; }
-  .transport-clear > .scrub-btn[aria-label="Back to the start of this phase"]::after { content: "phase start"; }
-  .transport-clear > .scrub-btn[aria-label="Step forward one phase"]::after { content: "next phase"; }
-  .transport-clear > .scrub-speed::before { content: "speed "; opacity: .72; }
-  @media (max-width: 520px) { /* labelled buttons wrap: keep the slider usable */
-    .transport-clear .scrub-track { order: 4; flex-basis: 100%; margin-top: 8px; }
-  }
 </style>
 </head>
 <body>
@@ -61,9 +37,8 @@
     <p class="kicker">Act 06 · Warp Divergence · PMPP §6.1</p>
     <h1>One instruction, thirty-two opinions</h1>
     <p class="lede">Thirty-two <a class="term" href="../atlas.html#term-lane">lanes</a>, one
-    <a class="term" href="../atlas.html#term-program-counter">program counter</a> — the hardware’s bookmark naming
-    the next instruction. The moment they disagree, the warp has to
-    walk both paths itself — every other warp sails on.</p>
+    <a class="term" href="../atlas.html#term-program-counter">program counter</a>. The moment they disagree,
+    the warp has to walk both paths itself — every other warp sails on.</p>
     <p>A warp executes <em>one instruction at a time</em> for all 32 of its lanes — one program counter
     marching thirty-two private register sets through one shared instruction stream. The book calls this
     style <strong><a class="term" href="../atlas.html#term-simt">SIMT</a></strong>,
@@ -92,16 +67,13 @@
       <a class="term" href="../atlas.html#term-lockstep">march in lockstep</a>.</p>
       <p>Then a kernel branches on the data — <code>if (data[i] &gt; threshold)</code> — and the warp's
       compactness turns into a liability. A warp is 32 lanes sharing <strong>one program counter</strong>,
-      so the hardware fetches and issues one instruction for all of them. A CPU guesses a branch
-      (<a class="term" href="../atlas.html#term-branch-prediction">branch prediction</a>) and keeps its
-      <a class="term" href="../atlas.html#term-pipeline">deep pipeline</a> — its assembly line of instruction
-      stages — full; an SM of this era mostly doesn't guess, because here the "branch" isn't one
-      history to predict but 32 independent lanes that may disagree. So the hardware does the only correct
-      thing: it lets the lanes that take the then path run while masking the others, then swaps — the warp
-      walks <em>both</em> paths, one after the other. The inactive lanes are handled by
-      <strong><a class="term" href="../atlas.html#term-predication">predication</a></strong>
-      (the reason the book speaks of “prediction”): <a class="term" href="../atlas.html#term-mask">masked</a> off, committing nothing. Execution stays correct
-      because each lane only commits its own path, and the two paths
+      so the hardware fetches and issues one instruction for all of them. A CPU guesses a branch with
+      <a class="term" href="../atlas.html#term-branch-prediction">branch prediction</a> to keep its
+      <a class="term" href="../atlas.html#term-pipeline">deep pipeline</a> full; a GPU SM doesn't guess,
+      because here the "branch" isn't one thread's history — it is 32 independent lanes that may disagree.
+      So the hardware lets the then-lanes run while masking the others off, then swaps and runs the else-lanes.
+      Inactive lanes are silenced by <strong><a class="term" href="../atlas.html#term-predication">predication</a></strong>
+      (<a class="term" href="../atlas.html#term-mask">masked</a> off, committing nothing), and the two paths
       <strong><a class="term" href="../atlas.html#term-reconvergence">reconverge</a></strong> at the join
       point before the next instruction.</p>
       <p>Two honest subtleties, because this is where the intuition usually slips. First, the bill is
@@ -201,12 +173,10 @@
         <p class="act-narr-kicker" id="fork-narr-kicker">Beat 1 of 4 · <b>Compare</b> — one instruction, 32 lanes</p>
         <p class="act-narr-text" id="fork-narr-text" role="status" aria-live="polite" aria-atomic="true">Every lane runs the same compare on its own value; the colours already show who wants the then-path and who wants the else-path.</p>
       </div>
-      <figcaption>Fig. 1 — Thread divergence (PMPP §6.1). One predicate, one program counter: the lanes that
-      take the then path run under a mask (teal), everything else is hatched idle; then the roles swap and the
-      else path runs (coral). The warp pays T<sub>then</sub> + T<sub>else</sub> — twice the bar length of a
-      warp whose lanes all agree. That extra bar lands on <em>this</em> warp alone: neighbour warp 1, whose
-      lanes are uniform, keeps issuing its one pass the whole time. Masking and the join point are the book's
-      simple G80-era (2006 teaching-GPU) model; scrub back and forth freely (rendering is absolute).</figcaption>
+      <figcaption>Fig. 1 — Thread divergence (PMPP §6.1). One predicate, one program counter: the
+      then-lanes run under a mask (teal) while else-lanes sit hatched idle, then the roles swap (coral).
+      The divergent warp pays T<sub>then</sub> + T<sub>else</sub> while uniform neighbour warp 1 keeps
+      issuing one pass.</figcaption>
     </figure>
   </div>
 </section>
@@ -272,9 +242,9 @@
           <rect x="499" y="176" width="57"  height="22" class="d-stall" rx="3"/>
           <rect x="556" y="176" width="57"  height="22" class="d-ctl" rx="3"/>
           <rect x="613" y="176" width="57"  height="22" class="d-stall" rx="3"/>
-          <rect x="670" y="176" width="57"  height="22" class="d-ctl" rx="3"/>
+          <rect x="670" y="176" width="57"  height="22" class="d-stall" rx="3"/>
         </g>
-        <text x="150" y="226" class="d-num">teal = executes the loop body · blue = exit path · hatched = masked, idle — but the pass is spent anyway</text>
+        <text x="150" y="226" class="d-num">teal = executes the loop body · blue = leaves the loop · hatched = masked, waiting for the rest of the warp</text>
         <text x="150" y="246" class="d-lbl-sm" fill="var(--coral)">6 uniform passes + 4 divergence passes = 10 warp passes, to deliver 8 + 7 + 6 = 21 lane-iterations</text>
       </svg>
       <figcaption>Fig. 2 — A data-dependent <code>for</code> loop forks a warp with no <code>else</code>. All
@@ -429,24 +399,28 @@ warp time = T_then + T_else — a clean 2× on that instruction stream</code></p
     <p class="kicker">Checkpoint</p>
     <h2>Before you run it</h2>
     <div class="check">
-      <button class="check-btn" type="button">A 128-thread block runs the good reduction. At stride 4, which warps are active?</button>
+      <p><strong>1.</strong> A 128-thread block runs the good reduction. At stride 4, which warps are active?</p>
+      <button class="check-btn btn-ghost" type="button">Reveal</button>
       <div class="check-ans"><p>Threads 0–3 — all inside warp 0. Warp 0 runs the pass with 4 of 32 lanes active; warps 1–3
       skip the instruction entirely. One warp-execution instead of four.</p></div>
     </div>
     <div class="check">
-      <button class="check-btn" type="button">Is <code>if (threadIdx.x % 2 == 0)</code> divergence?</button>
+      <p><strong>2.</strong> Is <code>if (threadIdx.x % 2 == 0)</code> divergence?</p>
+      <button class="check-btn btn-ghost" type="button">Reveal</button>
       <div class="check-ans"><p>Yes — the worst kind. Even and odd lanes interleave across every warp, so each warp splits:
       the hardware runs the then-pass with 16 lanes masked, then the else-pass with the other 16 masked. Warp time =
       T<sub>then</sub> + T<sub>else</sub>, in all of them.</p></div>
     </div>
     <div class="check">
-      <button class="check-btn" type="button">Why is <code>if (blockIdx.x == 0)</code> NOT divergence?</button>
+      <p><strong>3.</strong> Why is <code>if (blockIdx.x == 0)</code> NOT divergence?</p>
+      <button class="check-btn btn-ghost" type="button">Reveal</button>
       <div class="check-ans"><p>All 32 threads of a warp share the same blockIdx, so every warp evaluates the predicate
       uniformly and takes one path as a unit. Different blocks branching differently is ordinary warp independence —
       divergence only exists when lanes within a single warp split.</p></div>
     </div>
     <div class="check">
-      <button class="check-btn" type="button">Warp 0 splits and pays two passes. What happens to warp 1?</button>
+      <p><strong>4.</strong> Warp 0 splits and pays two passes. What happens to warp 1?</p>
+      <button class="check-btn btn-ghost" type="button">Reveal</button>
       <div class="check-ans"><p>Nothing. Warps are independent instruction streams; warp 1 keeps issuing its own one pass
       while warp 0 serializes its two. Divergence is a <em>local</em> tax on the offending warp — the hardware's queue of
       other warps simply has one more entry to hide behind. It never becomes a machine-wide stall.</p></div>
@@ -461,8 +435,8 @@ warp time = T_then + T_else — a clean 2× on that instruction stream</code></p
     <h2>Poke the real thing</h2>
     <div class="runcard">
       <p>The lab's reduction bench runs both predicates across strides 256→1 and times the warps. Guess the gap, then measure it.</p>
-      <a class="btn" href="../lab.html">Open the lab</a>
-      <a class="btn-ghost" href="07-ruler.html">Next: 07 · Memory Coalescing →</a>
+      <a class="btn" href="07-ruler.html">Next: 07 · Memory Coalescing →</a>
+      <a class="btn-ghost" href="../lab.html">Open the lab</a>
     </div>
   </div>
 </section>
@@ -473,16 +447,21 @@ warp time = T_then + T_else — a clean 2× on that instruction stream</code></p
         data-prev="acts/05-tile.html|05 · Shared-Memory Tiling"
         data-next="acts/07-ruler.html|07 · Memory Coalescing"></script>
 <script>
-document.querySelectorAll('.check-btn').forEach(function(b){
-  b.addEventListener('click', function(){ b.closest('.check').classList.toggle('open'); });
+document.querySelectorAll('.check').forEach(function(card, i){
+  var b = card.querySelector('.check-btn'), a = card.querySelector('.check-ans');
+  if (!b || !a) { return; }
+  a.id = 'act06-check-' + i;
+  b.setAttribute('aria-controls', a.id);
+  function reveal(open){
+    card.classList.toggle('open', open);
+    b.setAttribute('aria-expanded', String(open));
+    a.setAttribute('aria-hidden', String(!open));
+  }
+  b.addEventListener('click', function(){ reveal(!card.classList.contains('open')); });
+  reveal(false);
 });
 
-/* Page-local transport clarification: the engine renders bare icon glyphs; these
-   pseudo-labels name Play/Pause, the two phase-step buttons and the speed face. */
-function clarifyTransport(ctrl){
-  if(ctrl&&ctrl.el){ctrl.el.classList.add('transport-clear');}
-  return ctrl;
-}
+function clarifyTransport(ctrl){ return ctrl; }
 
 /* ---- Fig. 3: two reduction predicates, 8 threads × 3 rounds, gold = executes the add ---- */
 (function(){
@@ -569,15 +548,15 @@ function clarifyTransport(ctrl){
   var sweepText = document.getElementById('sweep-narr-text');
   var sweepLast = -1;
   var SWEEP_NARR = [
-    {k:'Round 1 of 9 · <b>the split appears</b>', t:'Round 1 is the book’s own side-by-side. The bad kernel’s tid % (2·stride) == 0 keeps every other thread, so its single active lane is scattered one per warp — all sixteen warps split and pay two passes. The good kernel’s tid < stride keeps threads 0–255, which fill warps 0–7 exactly with no divergence, while warps 8–15 skip outright. Same number of adds — 256 — but very different pass bills.'},
-    {k:'Round 2 of 9 · <b>positions, not counts</b>', t:'Both kernels still do 128 adds, yet the survivors’ positions set the cost. The bad predicate scatters takers across all sixteen warps, each paying two passes; the good predicate packs threads 0–127 into warps 0–3, which run one pass each while warps 4–15 skip. Watch the coral strips — every one is a warp that split.'},
-    {k:'Round 3 of 9 · <b>whole warps agree</b>', t:'Round 3: 64 adds remain. The good kernel packs them into warps 0–1 (threads 0–63), so those warps agree with no masks; the bad kernel’s modulo keeps one taker per warp again, so all sixteen warps still split. Its pass count stays pinned at 32 while the good kernel’s keeps falling.'},
-    {k:'Round 4 of 9 · <b>the widest gap</b>', t:'Round 4: 32 adds. The good kernel’s threads 0–31 now sit exactly in warp 0 — still no split, warps 1–15 skip. The bad kernel’s shape is unchanged: one active lane in every warp. The gap between the panels is widest here, right where the early rounds do the most work.'},
-    {k:'Round 5 of 9 · <b>the good kernel finally splits</b>', t:'Round 5: 16 adds, and the two strides meet at 16. The bad taker lands one-per-warp as always. The good kernel now has only 16 active threads — half of warp 0 — so warp 0 finally splits (16 of 32 lanes) while warps 1–15 skip. This is the last round where the bad kernel is dramatically worse.'},
-    {k:'Round 6 of 9 · <b>both tails thin out</b>', t:'Round 6: 8 adds. The good kernel’s active threads fit inside warp 0, which splits into a small work group while every other warp skips. The bad kernel’s takers thin out too, but the modulo still sprinkles them across warps. The two pass ledgers begin to converge.'},
-    {k:'Round 7 of 9 · <b>warp 0 carries the tail</b>', t:'Round 7: 4 adds. Both kernels now split only warp 0 — the bad one because 4 scattered lanes disagree, the good one because 4 active threads are a partial warp. Every warp above skips. The per-round work is tiny now; the wide early rounds are what moved the total.'},
-    {k:'Round 8 of 9 · <b>two stragglers</b>', t:'Round 8: 2 adds. Same picture — warp 0 holds the last stragglers and splits; the other fifteen warps skip. The per-round difference has shrunk to a pass or two; the tail of the reduction is nearly free for both kernels.'},
-    {k:'Round 9 of 9 · <b>the final add</b>', t:'Round 9: a single add. One active lane splits warp 0; the fifteen other warps skip. Across all nine rounds the bad kernel spent ≈ 239 warp-passes against the good kernel’s ≈ 149 — and that gap was built in the thick early rounds, exactly where the reduction does most of its work.'}
+    {k:'Round 1 of 9 · <b>the split appears</b>', t:'Round 1 is the book’s own side-by-side (256 adds). The bad kernel’s tid % 2 == 0 keeps every even lane — 16 active lanes per warp — so all 16 warps split in half and pay two passes. The good kernel’s tid < 256 packs active threads into warps 0–7 (no split!), while warps 8–15 skip outright.'},
+    {k:'Round 2 of 9 · <b>positions, not counts</b>', t:'Both kernels do 128 adds, yet where the survivors sit sets the bill. The bad predicate keeps 8 scattered lanes in every warp, so all 16 warps still split; the good predicate packs threads 0–127 into warps 0–3, which run one pass each while warps 4–15 skip.'},
+    {k:'Round 3 of 9 · <b>whole warps agree</b>', t:'Round 3: 64 adds remain. The good kernel packs them into warps 0–1 (threads 0–63) with zero divergence; the bad kernel’s tid % 8 == 0 keeps 4 scattered lanes in every single warp, so all 16 warps still split (32 passes vs 16).'},
+    {k:'Round 4 of 9 · <b>the widest gap</b>', t:'Round 4: 32 adds. The good kernel’s threads 0–31 fill warp 0 completely — still zero splits, warps 1–15 skip. The bad kernel’s tid % 16 == 0 leaves 2 scattered lanes in every warp, keeping all 16 warps split.'},
+    {k:'Round 5 of 9 · <b>the good kernel finally splits</b>', t:'Round 5: 16 adds, and both strides meet at 16. The bad kernel now has 1 lone active lane in every warp (all 16 warps split!). The good kernel has 16 active threads — half of warp 0 — so only warp 0 splits while warps 1–15 skip.'},
+    {k:'Round 6 of 9 · <b>half the bad warps quiet down</b>', t:'Round 6: 8 adds. The good kernel’s 8 threads sit inside warp 0 (only 1 split warp). The bad kernel’s tid % 64 == 0 now lands 1 active lane in every second warp — 8 warps split, 8 skip.'},
+    {k:'Round 7 of 9 · <b>4 scattered warps vs 1</b>', t:'Round 7: 4 adds. The good kernel splits only warp 0 (4 of 32 lanes). The bad kernel’s tid % 128 == 0 still scatters those 4 threads across 4 different warps (warps 0, 4, 8, and 12), splitting four warps instead of one.'},
+    {k:'Round 8 of 9 · <b>2 warps vs 1</b>', t:'Round 8: 2 adds. The good kernel keeps both threads in warp 0 (1 split warp). The bad kernel’s tid % 256 == 0 puts thread 0 in warp 0 and thread 256 in warp 8 — splitting two warps for two adds.'},
+    {k:'Round 9 of 9 · <b>the final add</b>', t:'Round 9: a single add. Both kernels now split only warp 0 while warps 1–15 skip. Across all nine rounds, the bad kernel spent ≈ 239 warp-passes vs the good kernel’s ≈ 149 — and that gap was built in the thick early rounds where the work lives.'}
   ];
   function sweepNarrate(round){
     if (round === sweepLast || !SWEEP_NARR[round]){ return; }
@@ -687,7 +666,7 @@ function clarifyTransport(ctrl){
       eval: {k:'Beat 1 of 4 · <b>Compare</b> — one instruction, 32 lanes',
              t:'Every lane loads its own value (the teal and coral bars) and runs the single compare if (data[lane] > t) on that private value. The colour already tells you the verdict: teal lanes are above t and want the then-path, coral lanes are at or below t and want the else-path. The warp has one program counter — one instruction slot — arriving at a fork it cannot take both ways at once.'},
       then:  {k:'Beat 2 of 4 · <b>Then-pass</b> — half the lanes masked',
-             t:'The teal lanes work the then-path while the coral lanes are masked off, committing nothing. Such a warp-splitting choice is called <b>divergence</b>. The masked lanes still spend warp time — they just sit idle. The playhead sweeps only the then-pass segment of warp 0’s bar, so you can see the cost land on that one warp.'},
+             t:'The teal lanes work the then-path while the coral lanes are masked off, committing nothing. Such a warp-splitting choice is called divergence. The masked lanes still spend warp time — they just sit idle. The playhead sweeps only the then-pass segment of warp 0’s bar, so you can see the cost land on that one warp.'},
       else:  {k:'Beat 3 of 4 · <b>Else-pass</b> — the roles swap',
              t:'Now the coral lanes run the else-path while the teal lanes sit masked: the second serialized pass. This is why the divergent warp’s bar is twice as long — warp time = T_then + T_else, a clean 2× for the same 32 lanes. Crucially it is local: warp 1 below, whose lanes all agree, keeps issuing its one pass the whole time.'},
       conv:  {k:'Beat 4 of 4 · <b>Reconverge</b> — back on one stream',
@@ -791,13 +770,15 @@ function clarifyTransport(ctrl){
       setCell(p2cells[i], !then, 'var(--coral)');
     }
 
-    /* warp-time bars: a path's segment is bright only if any lane actually takes it.
-       Uniform → exactly one lit segment (the other skipped), i.e. ONE pass. */
+    /* warp-time bars: uniform else-only shifts left to x=180 so it aligns cleanly with warp 1. */
+    var elseOnly = !c.diverges && c.nt === 0;
     els.w0a.setAttribute('width', SEG);
-    els.w0a.setAttribute('opacity', c.nt > 0 ? '1' : '0.25');
-    els.w0at.setAttribute('opacity', c.nt > 0 ? '1' : '0.3');
-    els.w0b.setAttribute('opacity', c.ne > 0 ? '1' : '0.25');
-    els.w0bt.setAttribute('opacity', c.ne > 0 ? '1' : '0.3');
+    els.w0a.setAttribute('opacity', c.nt > 0 ? '1' : '0');
+    els.w0at.setAttribute('opacity', c.nt > 0 ? '1' : '0');
+    els.w0b.setAttribute('x', elseOnly ? 180 : 312);
+    els.w0bt.setAttribute('x', elseOnly ? 246 : 378);
+    els.w0b.setAttribute('opacity', c.ne > 0 ? '1' : '0');
+    els.w0bt.setAttribute('opacity', c.ne > 0 ? '1' : '0');
     els.w0lbl.setAttribute('fill', c.diverges ? 'var(--coral)' : 'var(--teal)');
     els.w0x.setAttribute('opacity', c.diverges ? '1' : '0');
 
@@ -858,16 +839,15 @@ function clarifyTransport(ctrl){
        single executing pass sits on whichever path the lanes actually take. */
     var WBX = 180;
     var thenX = WBX, elseX = WBX + SEG;
-    var execX = c.nt > 0 ? thenX : elseX;           // the path that runs on a uniform warp
     if (focus === 'then'){
-      var px = (c.diverges ? thenX : execX) + prog * SEG;
+      var px = thenX + prog * SEG;
       els.play.setAttribute('x1', px); els.play.setAttribute('x2', px);
       els.play.setAttribute('opacity', '1');
     } else if (focus === 'else' && c.diverges){
       els.play.setAttribute('x1', elseX + prog * SEG); els.play.setAttribute('x2', elseX + prog * SEG);
       els.play.setAttribute('opacity', '1');
     } else if (focus === 'conv'){
-      var ex = c.diverges ? WBX + 2 * SEG : execX + SEG;
+      var ex = c.diverges ? WBX + 2 * SEG : WBX + SEG;
       els.play.setAttribute('x1', ex); els.play.setAttribute('x2', ex);
       els.play.setAttribute('opacity', '0.5');
     } else {
@@ -901,6 +881,7 @@ function clarifyTransport(ctrl){
   function refresh(rebuild){
     render();
     if (rebuild || counts().diverges !== lastKind){ buildTimeline(); }
+    else if (ctrl) { ctrl.seek(0); }
     else { overlay('eval', 0); }
   }
 

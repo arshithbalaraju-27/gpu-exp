@@ -14,40 +14,21 @@
 <main>
 
 <style>
-  /* Act 03 only: make the existing scrubber captions teach, and make every
-     transport control understandable without changing the shared engine. */
-  .act03-transport { flex-wrap: wrap; border-radius: var(--radius-lg); }
-  .act03-transport .scrub-btn,
-  #fig-assign-controls .scrub-btn {
-    width: auto; min-width: 34px; padding: 0 11px; border-radius: 999px;
-    display: inline-flex; align-items: center; justify-content: center;
-    gap: 6px; white-space: nowrap;
-  }
-  .act03-transport .scrub-btn[aria-label="Play"]::after { content: "Play"; }
-  .act03-transport .scrub-btn[aria-label="Pause"]::after { content: "Pause"; }
-  .act03-transport .scrub-btn[aria-label="Previous phase"]::after { content: "Previous"; }
-  .act03-transport .scrub-btn[aria-label="Next phase"]::after { content: "Next"; }
-  .act03-transport .scrub-speed::before { content: "Speed "; }
-  .act03-transport .scrub-track { min-width: 110px; }
-  .act03-transport .scrub-step[aria-live="off"] { flex: 1 1 180px; }
+  /* Act 03 only: shared components.css owns transport labels and narration chrome. */
   .act03-narration {
-    display: block; box-sizing: border-box; margin: 12px 0 0; padding: 14px 16px;
-    border: 1px solid var(--pink); border-radius: var(--radius-lg);
+    display: block; box-sizing: border-box; margin: 12px 0 0; padding: 13px 16px;
+    border: 1px solid var(--line); border-radius: var(--radius-sm);
     background: var(--pink-soft); color: var(--ink);
     font-family: var(--font-body); font-size: 15px; line-height: 1.6;
-    white-space: normal; overflow: visible; text-overflow: clip;
+    max-width: 68ch; white-space: normal;
   }
-  .act03-transport .act03-narration { flex: 1 0 100%; order: 5; margin-top: 4px; }
+  .act03-transport .act03-narration { flex: 1 0 100%; order: 6; margin-top: 6px; max-width: none; }
   .act03-narration::before {
     content: attr(data-kicker); display: block; margin-bottom: 5px;
-    color: var(--pink); font-family: var(--font-mono); font-size: 10px;
-    font-weight: 700; letter-spacing: .12em; text-transform: uppercase;
+    color: var(--ink-2); font-family: var(--font-mono); font-size: 11px;
+    font-weight: 700; letter-spacing: .11em; text-transform: uppercase;
   }
   .act03-summary { margin: 8px 0 0; color: var(--ink-2); font-size: 12px; line-height: 1.5; }
-  @media (max-width: 620px) {
-    .act03-transport .scrub-track { flex: 1 0 100%; order: 4; margin: 4px 0; }
-    .act03-transport .scrub-step[aria-live="off"] { flex-basis: 100%; order: 5; white-space: normal; }
-  }
 </style>
 
 <!-- ============ HOOK ============ -->
@@ -785,19 +766,19 @@
     </div>
 
     <figure class="fig" style="margin-top:24px">
-      <div class="figrow">
+      <div class="figrow" style="grid-template-columns:minmax(0,1.22fr) minmax(0,1fr)">
         <div>
           <svg id="barrierSvg" class="diag" viewBox="0 0 460 260" width="100%" role="img"
                aria-describedby="barrierStatus"
                aria-label="Barrier rendezvous inside one block: three warps of block 1 race to the pink __syncthreads() ring, arrive at different times, and the early ones are held there until the last warp arrives — then all continue together. A coral arrow toward block 2 is stopped at the block wall: blocks never synchronize mid-kernel.">
             <!-- block 1 with barrier ring -->
-            <rect class="d-ctl" x="20" y="30" width="190" height="190" rx="10"/>
+            <rect class="d-ctl" x="20" y="30" width="190" height="194" rx="10"/>
             <text class="d-lbl" x="115" y="20" text-anchor="middle" fill="var(--ink-2)">block 1</text>
             <circle id="ring" cx="115" cy="125" r="54" fill="none" stroke="var(--pink)"
                     stroke-width="3" stroke-dasharray="7 6" data-bind="syncthreads"/>
             <text class="d-num" x="115" y="62" text-anchor="middle" fill="var(--pink)">__syncthreads()</text>
-            <text id="b-status" class="d-lbl-sm" x="115" y="194" text-anchor="middle">0/3 warps at the ring — racing</text>
-            <text class="d-lbl-sm" x="115" y="211" text-anchor="middle" style="font-size:10px">one pill = one warp (32 threads)</text>
+            <text id="b-status" class="d-lbl-sm" x="115" y="196" text-anchor="middle">0/3 warps at the ring — racing</text>
+            <text class="d-lbl-sm" x="115" y="213" text-anchor="middle" style="font-size:10px">one pill = one warp (32 threads)</text>
             <!-- the three warps of block 1: start → ring → exit, driven absolutely by the script below -->
             <g id="bw0" aria-hidden="true" transform="translate(24,83)">
               <rect width="32" height="14" rx="7" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.5"/>
@@ -812,33 +793,32 @@
               <text class="d-num" x="16" y="10.5" text-anchor="middle" style="font-size:10px">W2</text>
             </g>
             <!-- walls between blocks -->
-            <rect class="d-ctl" x="250" y="30" width="190" height="86" rx="10"/>
+            <rect class="d-ctl" x="250" y="30" width="190" height="78" rx="10"/>
             <text class="d-lbl" x="345" y="20" text-anchor="middle" fill="var(--ink-2)">block 2</text>
-            <rect class="d-ctl" x="250" y="134" width="190" height="86" rx="10"/>
-            <text class="d-lbl" x="345" y="124" text-anchor="middle" fill="var(--ink-2)">block 3</text>
-            <text class="d-lbl-sm" x="345" y="68" text-anchor="middle">no ring — no way in</text>
-            <text class="d-lbl-sm" x="345" y="172" text-anchor="middle">blocks never sync</text>
-            <text class="d-lbl-sm" x="345" y="189" text-anchor="middle">mid-kernel</text>
+            <text class="d-lbl-sm" x="345" y="73" text-anchor="middle">no ring — no way in</text>
+            <rect class="d-ctl" x="250" y="146" width="190" height="78" rx="10"/>
+            <text class="d-lbl" x="345" y="136" text-anchor="middle" fill="var(--ink-2)">block 3</text>
+            <text class="d-lbl-sm" x="345" y="180" text-anchor="middle">blocks never sync</text>
+            <text class="d-lbl-sm" x="345" y="196" text-anchor="middle">mid-kernel</text>
             <!-- attempted cross-block barrier: blocked at block 2's wall, never reaching inside -->
-            <path d="M212 73 H240" stroke="var(--coral)" stroke-width="2" stroke-dasharray="4 5"/>
-            <path d="M232 65 L240 73 L232 81" fill="none" stroke="var(--coral)" stroke-width="2"/>
-            <rect x="224" y="67" width="12" height="12" transform="rotate(45 230 73)" fill="var(--coral)"/>
-            <text class="d-lbl-sm" x="230" y="58" text-anchor="middle" style="font-size:10px" fill="var(--coral)">blocked</text>
+            <path d="M212 69 H240" stroke="var(--coral)" stroke-width="2" stroke-dasharray="4 5"/>
+            <path d="M232 61 L240 69 L232 77" fill="none" stroke="var(--coral)" stroke-width="2"/>
+            <rect x="224" y="63" width="12" height="12" transform="rotate(45 230 69)" fill="var(--coral)"/>
+            <text class="d-lbl-sm" x="230" y="54" text-anchor="middle" style="font-size:10px" fill="var(--coral)">blocked</text>
           </svg>
           <div id="barrierBar" style="margin-top:12px"></div>
         </div>
         <div>
-          <pre id="barrierCode" style="white-space:pre-wrap;overflow-wrap:anywhere"><code>__global__ <span class="tk-kw">void</span> <span class="tk-fn">kernel</span>(<span class="tk-kw">float</span>* g) {
+          <pre id="barrierCode" style="font-size:12.5px"><code>__global__ <span class="tk-kw">void</span> <span class="tk-fn">kernel</span>(<span class="tk-kw">float</span>* g) {
   <span class="tk-cm">// … block-local work …</span>
   <span class="tk-hl" data-bind="syncthreads">__syncthreads()</span>;
   <span class="tk-cm">// safe: every warp in THIS block</span>
-  <span class="tk-cm">// has arrived at the pink ring —</span>
-  <span class="tk-cm">// every thread reached the SAME</span>
-  <span class="tk-cm">// barrier (uniform control flow).</span>
+  <span class="tk-cm">// reached the same pink ring</span>
+  <span class="tk-cm">// (uniform control flow).</span>
 }</code></pre>
           <p id="barrierStatus" class="act03-narration" role="status" aria-live="polite" aria-atomic="true"
              data-kicker="What to watch · 1 / 4">Each blue pill is one warp — a team of 32 threads — racing toward the pink ring, which marks <code>__syncthreads()</code>, a meeting point inside this block. The warps do their earlier work at different speeds, so W0 can arrive before W1 and W2. Watch what happens to that early arrival instead of letting it run ahead.</p>
-          <p class="d-lbl-sm" style="font-size:12px">Hover the highlighted line ↔ the barrier ring.</p>
+          <p class="d-lbl-sm" style="font-size:12px">Hover or click the highlighted line ↔ the barrier ring.</p>
         </div>
       </div>
       <figcaption>Fig. 5 — <code>__syncthreads()</code> is a barrier <em>within one block</em>:
@@ -965,8 +945,8 @@ tid = threadIdx.x
     <div class="runcard">
       <p>In the lab, launch a kernel with a deliberately long global load, then watch which warp
       makes progress while it stalls. Try a 48-thread block and count the idle lanes.</p>
-      <p style="margin-bottom:0"><a class="btn" href="../lab.html">Open the Lab →</a>
-      <a class="btn-ghost" href="04-ladder.html">Next: 04 · The Memory Hierarchy →</a></p>
+      <p style="margin-bottom:0"><a class="btn" href="04-ladder.html">Next: 04 · The Memory Hierarchy →</a>
+      <a class="btn-ghost" href="../lab.html">Open the Lab</a></p>
     </div>
   </div>
 </section>

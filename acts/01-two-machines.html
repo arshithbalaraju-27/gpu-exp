@@ -10,82 +10,7 @@
 <link rel="stylesheet" href="../assets/base.css">
 <link rel="stylesheet" href="../assets/components.css">
 <style>
-  /* ---- phase narration panel (page-local; assets/diagrams.js untouched) ----
-     Pink annotation voice, matching .d-note / .kicker: the panel narrates
-     the phase the scrubber is on, updating forward, backward, and on load. */
-  .fig-narr {
-    margin: 14px 0 12px;
-    padding: 12px 16px 13px;
-    background: var(--pink-soft);
-    border-radius: 6px;
-  }
-  .fig-narr-k {
-    margin: 0 0 6px;
-    font-family: var(--font-mono);
-    font-size: 11px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: .12em;
-    color: var(--pink);
-  }
-  .fig-narr-t {
-    margin: 0;
-    font-size: 15px;
-    line-height: 1.6;
-    color: var(--ink);
-    max-width: 78ch;
-  }
-
-  /* ---- transport clarity: visible text on every scrubber control ----
-     The engine renders icon-only buttons; these page-local rules add text.
-     Play/Pause text follows the engine's aria-label swap, so it survives
-     every innerHTML rewrite the engine makes. */
-  .scrub-btn.tl-play,
-  .scrub-btn.tl-back,
-  .scrub-btn.tl-fwd {
-    width: auto;
-    min-width: 34px;
-    height: 34px;
-    padding: 0 13px;
-    border-radius: 999px;
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-  }
-  .scrub-btn.tl-play svg,
-  .scrub-btn.tl-back svg,
-  .scrub-btn.tl-fwd svg { flex: none; }
-  .scrub-btn.tl-play::after,
-  .scrub-btn.tl-back::after,
-  .scrub-btn.tl-fwd::after {
-    font-family: var(--font-mono);
-    font-size: 12px;
-    font-weight: 600;
-  }
-  .scrub-btn.tl-play {
-    background: var(--ink);
-    color: var(--paper);
-    border-color: var(--ink);
-  }
-  .scrub-btn.tl-play:hover { border-color: var(--ink); }
-  .scrub-btn.tl-play::after  { content: 'Play'; }
-  .scrub-btn.tl-play[aria-label='Pause']::after { content: 'Pause'; }
-  .scrub-btn.tl-back::after  { content: 'Restart phase'; }
-  .scrub-btn.tl-fwd::after   { content: 'Next phase'; }
-  .scrub-speed.tl-speed::before {
-    content: 'speed ';
-    font-family: var(--font-mono);
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--ink-3);
-  }
-  .scrub.tl::after {
-    content: 'drag the bar to jump between phases';
-    flex: none;
-    font-family: var(--font-mono);
-    font-size: 10px;
-    color: var(--ink-3);
-  }
+  /* Shared assets/components.css owns .fig-narr and .scrub styling. */
 </style>
 </head>
 <body>
@@ -97,15 +22,12 @@
     <p class="kicker">Act 01 · Latency vs. Throughput · PMPP Ch. 1–2</p>
     <h1>Why does your computer keep a second machine secret inside&nbsp;it?</h1>
     <p class="lede">Your silicon budget is finite. Every square millimeter of the <a class="term"
-    href="../atlas.html#term-die">die</a> — the rectangle of silicon a chip is printed on — must be
-    spent on <em>something</em>: control logic, cache, or arithmetic. The CPU devotes substantial
-    area to sophisticated control and large caches so that sequential code finishes quickly — so
-    one answer arrives as soon as possible: <a class="term"
-    href="../atlas.html#term-latency">latency</a> is the wait for that single answer. The GPU makes
-    a different bet: simpler control per thread, smaller caches, and far more chip area for
-    arithmetic. Its <a class="term" href="../atlas.html#term-throughput">throughput</a> — how many
-    answers per second the whole crowd finishes — comes from having many independent threads ready
-    to work. Two machines, two philosophies — and a CUDA program uses both.</p>
+    href="../atlas.html#term-die">die</a> must be spent on <em>something</em>: control logic, cache,
+    or arithmetic. The CPU invests in sophisticated control and large caches so sequential code
+    finishes quickly — optimizing for <a class="term" href="../atlas.html#term-latency">latency</a>.
+    The GPU makes the opposite bet: simpler shared control, smaller caches, and far more area for
+    arithmetic, optimizing for <a class="term" href="../atlas.html#term-throughput">throughput</a>
+    across thousands of ready threads. A CUDA program uses both.</p>
   </div>
 </section>
 
@@ -121,25 +43,20 @@
     illusion that instructions happen one at a time, in order. It is a machine built to get a
     single dependency chain to the finish line as early as possible.</p>
     <p>The GPU makes the opposite bet. Inside each <a class="term"
-    href="../atlas.html#term-sm">streaming multiprocessor</a> (SM — one of the GPU's many
-    identical worker rooms), the streaming processors (SPs — the small arithmetic units that
-    fill each room) <em>share</em> one control unit and one instruction cache — control
-    amortized across many threads (each thread: one independent worker stepping through the
-    same program on its own piece of the data), which frees the area those circuits would have
-    cost for floating-point datapaths instead. The price is paid twice: each individual thread waits
-    longer for memory, and there is little branch prediction to smooth its path. The bet only
-    pays off when many independent threads are ready at once, so one thread's wait can be
-    covered by another's work. Hand this machine a serial dependency chain and its extra
-    arithmetic sits idle — nothing arrives to fill the gaps.</p>
-    <p>That is the contract CUDA asks you to sign: sequential, control-heavy phases of your
-    program stay on the <a class="term" href="../atlas.html#term-host">host</a> — the CPU side
-    of the program, where the control machinery lives; data-parallel kernels (a <a class="term"
-    href="../atlas.html#term-kernel">kernel</a> — the one function you write for the GPU
-    crowd) move to the <a class="term" href="../atlas.html#term-device">device</a> — the GPU
-    side, where the arithmetic lives. Neither machine is "faster" — they are fast at
-    different things, and the craft of GPU programming is keeping each phase of your program
-    on the machine built for it. What the contract does not say yet is how you actually
-    <em>address</em> a million workers. That syntax — one strange line of C — is the next act.</p>
+    href="../atlas.html#term-sm">streaming multiprocessor (SM)</a>, the streaming processors (SPs)
+    <em>share</em> one control unit and one instruction cache. Sharing control across many threads
+    frees silicon for floating-point datapaths instead. The price is paid twice: each individual
+    thread waits longer for memory, and there is little branch prediction to smooth its path. The
+    bet pays off whenever many independent threads are ready at once, so one thread's wait is
+    covered by another's work. Hand this machine a serial dependency chain and its extra arithmetic
+    sits idle.</p>
+    <p>That is the contract CUDA asks you to sign: sequential, control-heavy phases stay on the
+    <a class="term" href="../atlas.html#term-host">host</a> (CPU); data-parallel
+    <a class="term" href="../atlas.html#term-kernel">kernels</a> run on the
+    <a class="term" href="../atlas.html#term-device">device</a> (GPU). Neither machine is
+    "faster" — they are fast at different shapes of work, and the craft of GPU programming is
+    keeping each phase on the machine built for it. Next act opens the one line of C that addresses
+    a million workers.</p>
   </div>
 </section>
 
@@ -238,20 +155,11 @@
         watch it wake up in phase 3.</p>
       </div>
       <div id="poke1-ui"></div>
-      <figcaption>Fig. 1 — A design sketch, not a timing benchmark: one sample SM holding two
-      sample warps (threads 0–31 and 32–63 of a block — a team of threads launched together; that
-      launch is Act 02's story). A real SM hosts many more warps, and nothing here is grid-wide
-      lockstep — no promise that every thread in the whole program steps in unison. Left: the CPU
-      spends control and cache to shorten one stream's wait. Right: warp 0 <a class="term"
-      href="../atlas.html#term-stall">stalls</a> — pauses, waiting for its data — on a global
-      load (a read of the GPU's big off-chip memory, which takes hundreds of clock cycles — the
-      chip's basic ticks — to answer); the SM does not wait — it issues warp 1's instruction
-      (issue: start an instruction on the arithmetic) in the next cycle (zero-overhead warp
-      scheduling: no save-and-restore ritual — warp 1 is already resident, parked on the SM with
-      its registers loaded, so the hardware just picks a ready warp), and warp 0 resumes when its
-      data returns from <a class="term" href="../atlas.html#term-gddr">GDDR</a> DRAM — long
-      latency, high bandwidth: slow to answer one request, yet many bytes per second in flight.
-      Enough ready warps and the arithmetic never idles: that is latency hiding.</figcaption>
+      <figcaption>Fig. 1 — Design sketch (not a timing benchmark): on the left, the CPU spends
+      control and cache to shorten one stream's wait. On the right, when warp 0 <a class="term"
+      href="../atlas.html#term-stall">stalls</a> on an off-chip <a class="term"
+      href="../atlas.html#term-gddr">GDDR</a> load, the SM switches at zero cost to resident warp 1
+      and resumes warp 0 once its data returns — latency hiding.</figcaption>
     </figure>
   </div>
 </section>
@@ -567,8 +475,8 @@
       <h2>Feel the second machine</h2>
       <p>Open the lab and watch a job split across the two machines — then come back and launch
       your first kernel in Act 02.</p>
-      <a class="btn" href="../lab.html">Open the lab →</a>
-      <a class="btn-ghost" href="02-launch.html">Next: 02 · Grids, Blocks &amp; Threads →</a>
+      <a class="btn" href="02-launch.html">Next: 02 · Grids, Blocks &amp; Threads →</a>
+      <a class="btn-ghost" href="../lab.html">Open the lab</a>
     </div>
   </div>
 </section>

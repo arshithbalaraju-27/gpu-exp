@@ -117,3 +117,18 @@ test('no page loads the archived engine/ tree (v2 is 2D-only)', () => {
     assert.ok(!/<script[^>]+gsap/.test(html), `${page} loads GSAP`);
   }
 });
+
+test('assets/glossary.js covers every atlas #term-* link used across all pages', () => {
+  const glossarySrc = readFileSync(join(ROOT, 'assets/glossary.js'), 'utf8');
+  const jsonStart = glossarySrc.indexOf('{');
+  const jsonEnd = glossarySrc.lastIndexOf('}');
+  assert.ok(jsonStart !== -1 && jsonEnd > jsonStart, 'assets/glossary.js must define GPUGlossary object');
+  const dict = JSON.parse(glossarySrc.slice(jsonStart, jsonEnd + 1));
+  const missing = [];
+  for (const [page, html] of SOURCE) {
+    for (const match of html.matchAll(/atlas\.html#(term-[a-z0-9-]+)/g)) {
+      if (!dict[match[1]]) missing.push(`${page} → ${match[1]}`);
+    }
+  }
+  assert.deepEqual(missing, []);
+});

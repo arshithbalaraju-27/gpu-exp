@@ -22,9 +22,9 @@
   .preset-row { display:flex; align-items:center; gap:7px; flex-wrap:wrap; margin:0 0 16px; }
   .preset-row button { padding:6px 10px; font-size:12px; }
   .svg-scroll { overflow-x:auto; overscroll-behavior-inline:contain; padding:2px; }
-  .svg-scroll .diag { max-height:none; }
+  .svg-scroll .diag { max-height:none; width:100%; height:auto; }
   .scroll-hint { display:none; margin:6px 0 10px; color:var(--ink-3); font-size:11px; }
-  #fig-bit-machine { min-width:790px; }
+  #fig-bit-machine { min-width:0; }
   .bit-cell { cursor:pointer; }
   .bit-cell:hover rect, .bit-cell:focus-visible rect { stroke:var(--pink); stroke-width:3; }
   .bit-cell:focus { outline:none; }
@@ -45,16 +45,16 @@
   .order-inputs { display:grid; grid-template-columns:repeat(4,minmax(150px,1fr)); gap:10px; flex:1 1 650px; min-width:0; }
   .order-inputs label, .order-inputs input { min-width:0; width:100%; }
   .figrow > * { min-width:0; }
-  #fig-order-plot { min-width:720px; }
+  #fig-order-plot { min-width:0; }
   .order-point { cursor:pointer; }
   .order-point:hover circle, .order-point:focus-visible circle { stroke:var(--pink); stroke-width:4; }
   .order-point:focus { outline:none; }
   .table-scroll { overflow-x:auto; }
   .order-table { width:100%; border-collapse:collapse; font-size:12px; margin-top:16px; }
   .order-table caption { text-align:left; color:var(--ink-3); margin-bottom:8px; }
-  .order-table th, .order-table td { padding:10px 12px; border-bottom:1px solid var(--line); vertical-align:top; text-align:left; }
-  .order-table th { color:var(--ink-2); font-weight:600; }
-  .order-table td:not(:first-child) { font-family:var(--font-mono); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+  .order-table th, .order-table td { padding:9px 10px; border-bottom:1px solid var(--line); vertical-align:top; text-align:left; }
+  .order-table th { color:var(--ink-2); font-weight:600; white-space:nowrap; }
+  .order-table td:not(:first-child) { font-family:var(--font-mono); font-size:11.5px; font-variant-numeric:tabular-nums; white-space:nowrap; }
   .order-table .rounded { color:var(--coral); }
   .order-table .exact { color:var(--teal); }
   .special-table { width:100%; border-collapse:collapse; margin:14px 0 22px; }
@@ -64,42 +64,12 @@
   .status-line { min-height:1.5em; color:var(--ink-2); font-size:12px; }
   .error-text { color:var(--coral) !important; }
 
-  /* Phase narration + transport clarity. Page-local: the shared engine is untouched. */
-  .phase-narration {
-    margin:12px 0 16px; padding:13px 16px 14px; border:1px solid var(--line);
-    border-radius:var(--radius-sm); background:var(--pink-soft);
-  }
-  .phase-narration-kicker {
-    margin:0 0 6px; color:var(--pink); font:700 11px/1.45 var(--font-mono);
-    letter-spacing:.11em; text-transform:uppercase;
-  }
-  .phase-narration-text { margin:0; max-width:80ch; color:var(--ink); font-size:15px; line-height:1.65; }
-  .lesson-transport { flex-wrap:wrap; row-gap:8px; padding:10px 12px; border-radius:var(--radius-lg); }
-  .lesson-transport .scrub-btn {
-    width:auto; min-width:34px; padding:0 11px; display:inline-flex; align-items:center;
-    justify-content:center; gap:6px; border-radius:999px; white-space:nowrap;
-  }
-  .lesson-transport .scrub-btn::after, .lesson-transport .scrub-speed::before {
-    font:600 11px var(--font-mono);
-  }
-  .lesson-transport .lesson-play::after { content:'Play'; }
-  .lesson-transport .lesson-play[aria-label='Pause']::after { content:'Pause'; }
-  .lesson-transport .lesson-restart::after { content:'Restart phase'; }
-  .lesson-transport .lesson-next::after { content:'Next phase'; }
-  .lesson-transport .scrub-speed::before { content:'Speed '; color:var(--ink-2); }
-  .lesson-transport .scrub-track { min-width:120px; }
-  .lesson-transport .scrub-step {
-    flex:1 0 100%; order:6; margin-top:2px; white-space:normal; overflow:visible;
-    text-overflow:clip; line-height:1.5;
-  }
-  .transport-help { margin:8px 0 0; color:var(--ink-2); font:11px/1.6 var(--font-mono); }
-  @media (max-width:700px) {
-    .lesson-transport .scrub-track { flex:1 0 100%; order:5; margin:4px 0; }
-  }
   @media (max-width:700px) {
     .decode-grid { grid-template-columns:1fr 1fr; }
     .order-inputs { grid-template-columns:repeat(2,minmax(0,1fr)); flex-basis:100%; }
     .figrow { grid-template-columns:minmax(0,1fr); }
+    #fig-bit-machine { min-width:680px; }
+    #fig-order-plot { min-width:640px; }
     .scroll-hint { display:block; }
     .neighbor-grid { grid-template-columns:1fr; }
   }
@@ -113,12 +83,12 @@
   <div class="wrap">
     <p class="kicker">Act 09 · Floating-Point Precision · PMPP Ch. 7</p>
     <h1>Four float32s. One exact sum. Three answers.</h1>
-    <p class="lede">Add 1, 2⁻²⁴, 2⁻²⁴, 2⁻²⁴ from left to right in
-    <a class="term" href="../atlas.html#term-float32">float32</a> and every half-ULP addition
-    — a <a class="term" href="../atlas.html#term-ulp">ULP</a> is the gap between two neighboring
-    representable floats — ties back to 1. Change only the parentheses and a small term survives:
-    the pairwise tree returns 1.00000011920928955078125. Reverse the list and it returns
-    1.0000002384185791015625.</p>
+    <p class="lede">On a CPU you add numbers left to right; on a GPU you add them in parallel pairs
+    (like Act 06’s reduction tree). In exact math those give the same sum — in
+    <a class="term" href="../atlas.html#term-float32">float32</a> they don’t. Add
+    <code>1</code> plus three tiny half-<a class="term" href="../atlas.html#term-ulp">ULP</a>
+    pieces (<code>2⁻²⁴</code>): left-to-right rounds every piece away and returns <code>1</code>,
+    a pairwise tree saves one step, and reversing the list saves two.</p>
   </div>
 </section>
 
@@ -277,7 +247,7 @@
             <tr><th scope="row">sequential · (((a+b)+c)+d)</th><td id="order-seq-value"></td><td id="order-seq-bits"></td><td id="order-seq-diff"></td></tr>
             <tr><th scope="row">pairwise tree · (a+b)+(c+d)</th><td id="order-tree-value"></td><td id="order-tree-bits"></td><td id="order-tree-diff"></td></tr>
             <tr><th scope="row">reversed · (((d+c)+b)+a)</th><td id="order-rev-value"></td><td id="order-rev-bits"></td><td id="order-rev-diff"></td></tr>
-            <tr><th scope="row"><a class="term" href="../atlas.html#term-kahan-summation">Kahan</a>, original order — compensated summation that carries what each addition rounds away (Trap &amp; Fix below)</th><td id="order-kahan-value"></td><td id="order-kahan-bits"></td><td id="order-kahan-diff"></td></tr>
+            <tr><th scope="row"><a class="term" href="../atlas.html#term-kahan-summation">Kahan</a> (compensated)</th><td id="order-kahan-value"></td><td id="order-kahan-bits"></td><td id="order-kahan-diff"></td></tr>
           </tbody>
         </table>
       </div>
@@ -737,10 +707,6 @@ G80 / GT200 inversion:     up to 2 ULP</code></pre>
         group.appendChild(el('rect',{x:xFor(index),y:54,width:22,height:48,rx:4,fill:style.fill,stroke:style.stroke,'stroke-width':1.5}));
         group.appendChild(el('text',{x:xFor(index)+11,y:74,'text-anchor':'middle','class':'d-lbl-sm','pointer-events':'none'},String(31-index)));
         group.appendChild(el('text',{x:xFor(index)+11,y:94,'text-anchor':'middle','class':'d-num','pointer-events':'none'},'0'));
-        if(index===0||index===8){
-          var endX=xFor(index)+32;
-          group.appendChild(el('path',{d:'M'+xFor(index)+' 42 V46 H'+endX+' V42',fill:'none',stroke:style.stroke,'stroke-width':1}));
-        }
         group.addEventListener('mouseenter',function(){announcePlace(index);});
         group.addEventListener('focus',function(){announcePlace(index);});
         group.addEventListener('click',function(){toggle(index);});
@@ -873,7 +839,7 @@ G80 / GT200 inversion:     up to 2 ULP</code></pre>
       if(pinned){ updateReadout(pinned); }
       else { readout.textContent=defaultMessage; }
     }
-    function markerX(value,lo,hi){ return 260+(value-lo)/(hi-lo)*620; }
+    function markerX(value,lo,hi){ return 260+(value-lo)/(hi-lo)*560; }
     function drawPlot(results,exactNumber){
       pointsRoot.textContent=''; axis.textContent=''; pinned=null; restoreReadout();
       var values=results.map(function(result){return valueOf(result.word);}).concat([exactNumber]);
@@ -883,22 +849,22 @@ G80 / GT200 inversion:     up to 2 ULP</code></pre>
         lo-=padding; hi+=padding;
       }
       var exactX=markerX(exactNumber,lo,hi);
-      axis.appendChild(el('line',{x1:250,y1:52,x2:890,y2:52,stroke:'var(--line-2)'}));
-      [250,390,530,670,810,890].forEach(function(x){
+      axis.appendChild(el('line',{x1:250,y1:52,x2:845,y2:52,stroke:'var(--line-2)'}));
+      [250,370,490,610,730,845].forEach(function(x){
         axis.appendChild(el('line',{x1:x,y1:48,x2:x,y2:52,stroke:'var(--line-2)'}));
       });
       axis.appendChild(el('line',{x1:exactX,y1:52,x2:exactX,y2:260,stroke:'var(--pink)','stroke-width':2,'stroke-dasharray':'5 4'}));
-      axis.appendChild(el('text',{x:Math.max(300,Math.min(850,exactX)),y:270,'text-anchor':'middle','class':'d-lbl-sm',fill:'var(--pink)'},'exact real · '+shortValue(exactNumber)));
-      var labels=['sequential','pairwise tree','reversed'];
-      var expressions=['(((a+b)+c)+d)','(a+b)+(c+d)','(((d+c)+b)+a)'];
+      axis.appendChild(el('text',{x:Math.max(300,Math.min(815,exactX)),y:270,'text-anchor':'middle','class':'d-lbl-sm',fill:'var(--pink)'},'exact real · '+shortValue(exactNumber)));
+      var labels=['sequential','pairwise tree','reversed','Kahan'];
+      var expressions=['(((a+b)+c)+d)','(a+b)+(c+d)','(((d+c)+b)+a)','compensated'];
       results.forEach(function(result,index){
-        var y=88+index*70, value=valueOf(result.word), x=markerX(value,lo,hi);
+        var y=78+index*54, value=valueOf(result.word), x=markerX(value,lo,hi);
         pointsRoot.appendChild(el('text',{x:20,y:y-7,'class':'d-lbl'},labels[index]));
         pointsRoot.appendChild(el('text',{x:20,y:y+10,'class':'d-num'},expressions[index]));
-        pointsRoot.appendChild(el('line',{x1:250,y1:y,x2:890,y2:y,stroke:'var(--line)'}));
+        pointsRoot.appendChild(el('line',{x1:250,y1:y,x2:845,y2:y,stroke:'var(--line)'}));
         var group=el('g',{tabindex:'0',role:'button','class':'order-point','aria-pressed':'false','aria-label':resultDescription(result)});
         group.appendChild(el('circle',{cx:x,cy:y,r:9,fill:result.diff===0n?'var(--teal)':'var(--coral)',stroke:'var(--card)','stroke-width':2}));
-        group.appendChild(el('text',{x:Math.max(270,Math.min(855,x)),y:y-16,'text-anchor':'middle','class':'d-num','pointer-events':'none'},shortValue(value)));
+        group.appendChild(el('text',{x:Math.max(280,Math.min(810,x)),y:y-16,'text-anchor':'middle','class':'d-num','pointer-events':'none'},shortValue(value)));
         group.addEventListener('mouseenter',function(){if(!pinned){updateReadout(result);}});
         group.addEventListener('mouseleave',restoreReadout);
         group.addEventListener('focus',function(){if(!pinned){updateReadout(result);}});
@@ -946,7 +912,7 @@ G80 / GT200 inversion:     up to 2 ULP</code></pre>
       var sum64=values[0]; for(var i=1;i<values.length;i++){ sum64+=values[i]; }
       document.getElementById('order-float64').textContent=Number.isFinite(sum64)?sum64.toPrecision(17):String(sum64);
       current={values:values.slice(),results:results,kahan:kahanResult,exact:exact};
-      drawPlot(results,scaledNumber(exact));
+      drawPlot(results.concat([kahanResult]),scaledNumber(exact));
       status.classList.remove('error-text');
       status.textContent='Inputs after float32 quantization: '+values.map(function(value,index){return String.fromCharCode(97+index)+'='+exactWord(wordOf(value));}).join(' · ');
     }
@@ -998,10 +964,10 @@ G80 / GT200 inversion:     up to 2 ULP</code></pre>
     }
     var steps=[
       {label:'Sequential · 2.0 + 0.25 — align to the big exponent',dur:3,at:function(t){
-        reset();if(t<=0){return;}cliff.setAttribute('opacity',1);
+        reset();cliff.setAttribute('opacity',1);
         l1.textContent='2.0   = 1.00₂ × 2¹   (register: 1 | 0 | 0)';
-        l2.textContent=t>0.3?'0.25  = 0.001₂ × 2¹   (right-shifted three positions)':'';
-        m3.textContent=t>0.5?'1':'';
+        l2.textContent=t===0||t>0.3?'0.25  = 0.001₂ × 2¹   (right-shifted three positions)':'';
+        m3.textContent=t>0.5&&t<=0.8?'1':'';
         l3.textContent=t>0.6?'exact sum = 1.001₂ × 2¹ — one position beyond storage':'';
         if(t>0.8){res.textContent='half-ULP tie → round-to-even → 1.00₂ × 2¹ = 2.0';m3.textContent='';}
       }},
@@ -1015,15 +981,15 @@ G80 / GT200 inversion:     up to 2 ULP</code></pre>
       {label:'Tree · smalls first: 0.25 + 0.25 = 0.5, exactly',dur:2.5,at:function(t){
         reset();
         l1.textContent='0.25 = 1.00₂ × 2⁻²   and   0.25 = 1.00₂ × 2⁻²';
-        l2.textContent=t>0.4?'equal exponents → no preshift → 1.00₂ × 2⁻¹ = 0.5 exactly':'';
+        l2.textContent=t===0||t>0.4?'equal exponents → no preshift → 1.00₂ × 2⁻¹ = 0.5 exactly':'';
         res.textContent=t>0.7?'the small values meet before either meets 2.0':'';
       }},
       {label:'Tree · 2.0 + 0.5 → every bit fits',dur:3,at:function(t){
         reset();cliff.setAttribute('opacity',1);
         l1.textContent='2.0 = 1.00₂ × 2¹   ·   0.5 = 0.01₂ × 2¹ (aligned)';
-        l2.textContent=t>0.35?'1.00₂ + 0.01₂ = 1.01₂ × 2¹':'';
-        m1.textContent=t>0.35?'1':'0';m2.textContent='0';
-        l3.textContent=t>0.6?'1.01₂ fits: hidden 1 plus two stored bits':'';
+        l2.textContent=t===0||t>0.35?'1.00₂ + 0.01₂ = 1.01₂ × 2¹':'';
+        m1.textContent='0';m2.textContent=(t===0||t>0.35)?'1':'0';
+        l3.textContent=t>0.6?'1.01₂ fits: hidden 1 plus two stored bits (1 | 0 | 1)':'';
         res.textContent=t>=0.8?'tree sum = 2.5 — exact in this five-bit format':'';
       }}
     ];
@@ -1031,27 +997,7 @@ G80 / GT200 inversion:     up to 2 ULP</code></pre>
       var original=step.at;
       step.at=function(t,i){narrate(i);original(t,i);};
     });
-    var transport=GPUScrubber.create(document.getElementById('fig-five-bit-scrub'),steps,{loop:true,autoplay:true,label:'Five-bit adder — four phases'});
-    if(transport){
-      transport.el.classList.add('lesson-transport');
-      var buttons=transport.el.querySelectorAll('.scrub-btn');
-      if(buttons[0]){buttons[0].classList.add('lesson-play');buttons[0].title='Play or pause the four-phase replay';}
-      if(buttons[1]){buttons[1].classList.add('lesson-restart');buttons[1].title='Restart the current phase';}
-      if(buttons[2]){buttons[2].classList.add('lesson-next');buttons[2].title='Advance exactly one phase';}
-      var speed=transport.el.querySelector('.scrub-speed');
-      var track=transport.el.querySelector('.scrub-track');
-      if(track){track.title='Timeline position — click, drag, or use the left and right arrow keys';}
-      function syncSpeed(){
-        if(!speed){return;}
-        var value=(speed.textContent||'').trim()||'1×';
-        speed.setAttribute('aria-label','Playback speed '+value+' — activate to change');
-        speed.title='Playback speed '+value+' — click to change';
-      }
-      if(speed&&window.MutationObserver){
-        new MutationObserver(syncSpeed).observe(speed,{childList:true,characterData:true,subtree:true});
-      }
-      syncSpeed();
-    }
+    GPUScrubber.create(document.getElementById('fig-five-bit-scrub'),steps,{loop:true,autoplay:false,prevStep:true,label:'Five-bit adder — four phases'});
   })();
 
   /* ---------- Fig. 5: sample ULP grids; dots are illustrative, formulas exact ---------- */

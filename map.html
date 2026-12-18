@@ -20,11 +20,11 @@
   .m-tag-lg { font-family: var(--font-mono); font-weight: 600; font-size: 18px; letter-spacing: .1em; fill: var(--ink); }
   .m-gpc    { fill: var(--teal); }
 
-  /* drill layers: cross-fade + zoom, origin set from JS */
+  /* drill layers: crisp cross-fade + zoom, origin set from JS */
   .m-lvl { transform-box: view-box; will-change: transform, opacity;
-           transition: opacity .5s var(--ease), transform .5s var(--ease), visibility 0s 0s; }
+           transition: opacity .24s var(--ease), transform .24s var(--ease), visibility 0s 0s; }
   .m-lvl[aria-hidden="true"] { opacity: 0; pointer-events: none; visibility: hidden;
-           transition: opacity .5s var(--ease), transform .5s var(--ease), visibility 0s .5s; }
+           transition: opacity .24s var(--ease), transform .24s var(--ease), visibility 0s .24s; }
 
   /* clickable regions */
   .m-click { cursor: pointer; }
@@ -53,10 +53,12 @@
                 color: var(--ink-3); margin-bottom: 18px; }
 
   /* the map stage — scrollable on narrow screens so labels stay ≥11px */
-  .map-stage { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .map-stage { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .map-svg { width: 100%; height: auto; display: block; }
+  #drill .fig { min-width: 0; max-width: 100%; overflow: hidden; }
+  #drill .figrow > * { min-width: 0; }
   @media (max-width: 640px) {
-    .map-stage .map-svg { min-width: 560px; }
+    .map-stage .map-svg { width: 100%; min-width: 0; }
     .crumb-up { margin-left: 0; }
   }
 
@@ -156,7 +158,7 @@
                  threaded streaming multiprocessors" (Ch 1). The 4×6 floorplan is illustrative. -->
             <g class="m-click" data-nav="gpc" data-gpc="0" role="button" tabindex="0"
                aria-label="Zoom into GPC 0, a district of six streaming multiprocessors">
-              <rect class="d-reg m-face" x="84" y="78" width="288" height="142" rx="10"/>
+              <rect class="d-reg m-face" data-bind="u-gpc" x="84" y="78" width="288" height="142" rx="10"/>
               <text class="m-tag-lg m-gpc" x="96" y="102">GPC 0</text>
               <text class="m-sub" x="360" y="102" text-anchor="end">6 SMs</text>
               <g>
@@ -178,7 +180,7 @@
             <!-- GPC 1 -->
             <g class="m-click" data-nav="gpc" data-gpc="1" role="button" tabindex="0"
                aria-label="Zoom into GPC 1, a district of six streaming multiprocessors">
-              <rect class="d-reg m-face" x="388" y="78" width="288" height="142" rx="10"/>
+              <rect class="d-reg m-face" data-bind="u-gpc" x="388" y="78" width="288" height="142" rx="10"/>
               <text class="m-tag-lg m-gpc" x="400" y="102">GPC 1</text>
               <text class="m-sub" x="664" y="102" text-anchor="end">6 SMs</text>
               <g>
@@ -200,7 +202,7 @@
             <!-- GPC 2 -->
             <g class="m-click" data-nav="gpc" data-gpc="2" role="button" tabindex="0"
                aria-label="Zoom into GPC 2, a district of six streaming multiprocessors">
-              <rect class="d-reg m-face" x="84" y="234" width="288" height="142" rx="10"/>
+              <rect class="d-reg m-face" data-bind="u-gpc" x="84" y="234" width="288" height="142" rx="10"/>
               <text class="m-tag-lg m-gpc" x="96" y="258">GPC 2</text>
               <text class="m-sub" x="360" y="258" text-anchor="end">6 SMs</text>
               <g>
@@ -222,7 +224,7 @@
             <!-- GPC 3 -->
             <g class="m-click" data-nav="gpc" data-gpc="3" role="button" tabindex="0"
                aria-label="Zoom into GPC 3, a district of six streaming multiprocessors">
-              <rect class="d-reg m-face" x="388" y="234" width="288" height="142" rx="10"/>
+              <rect class="d-reg m-face" data-bind="u-gpc" x="388" y="234" width="288" height="142" rx="10"/>
               <text class="m-tag-lg m-gpc" x="400" y="258">GPC 3</text>
               <text class="m-sub" x="664" y="258" text-anchor="end">6 SMs</text>
               <g>
@@ -253,16 +255,16 @@
 
             <!-- GDDR DRAM — off-chip, coral = slow/expensive -->
             <g class="m-click" data-unit="u-dram" role="button" tabindex="0"
-               aria-label="GDDR DRAM, off-chip — the book's global memory">
-              <rect class="d-shelf m-face" data-bind="u-dram" x="110" y="472" width="250" height="48" rx="10"/>
-              <text class="m-lbl" x="235" y="492" text-anchor="middle">GDDR DRAM</text>
-              <text class="m-sub" x="235" y="510" text-anchor="middle">off-chip · the book’s “global memory”</text>
+               aria-label="GDDR DRAM, off-chip — global memory">
+              <rect class="d-shelf m-face" data-bind="u-dram" x="84" y="472" width="288" height="48" rx="10"/>
+              <text class="m-lbl" x="228" y="492" text-anchor="middle">GDDR DRAM</text>
+              <text class="m-sub" x="228" y="510" text-anchor="middle">off-chip · global memory</text>
             </g>
             <g class="m-click" data-unit="u-dram" role="button" tabindex="0"
-               aria-label="GDDR DRAM, off-chip — the book's global memory">
-              <rect class="d-shelf m-face" data-bind="u-dram" x="400" y="472" width="250" height="48" rx="10"/>
-              <text class="m-lbl" x="525" y="492" text-anchor="middle">GDDR DRAM</text>
-              <text class="m-sub" x="525" y="510" text-anchor="middle">off-chip · the book’s “global memory”</text>
+               aria-label="GDDR DRAM, off-chip — global memory">
+              <rect class="d-shelf m-face" data-bind="u-dram" x="388" y="472" width="288" height="48" rx="10"/>
+              <text class="m-lbl" x="532" y="492" text-anchor="middle">GDDR DRAM</text>
+              <text class="m-sub" x="532" y="510" text-anchor="middle">off-chip · global memory</text>
             </g>
 
             <!-- pulses: DRAM shelves → L2 (coral, expensive) · L2 → SMs (gold, on-chip) -->
@@ -285,7 +287,7 @@
                   style="fill:var(--paper-2);stroke:var(--line-2);stroke-width:1.5"/>
 
             <g class="m-click" id="smG0" data-nav="sm" data-i="0" role="button" tabindex="0" aria-label="Open SM 0">
-              <rect class="d-reg m-face" x="82" y="90" width="188" height="126" rx="10"/>
+              <rect class="d-reg m-face" data-bind="u-sm" x="82" y="90" width="188" height="126" rx="10"/>
               <text class="m-lbl" id="smLabel0" x="176" y="124" text-anchor="middle">SM 0</text>
               <text class="m-sub" x="176" y="148" text-anchor="middle">warp scheduler</text>
               <text class="m-sub" x="176" y="166" text-anchor="middle">CUDA cores · shared mem</text>
@@ -293,7 +295,7 @@
               <circle cx="184" cy="190" r="4" style="fill:var(--teal)"/><circle cx="201" cy="190" r="4" style="fill:var(--teal)"/><circle cx="218" cy="190" r="4" style="fill:var(--teal)"/><circle cx="235" cy="190" r="4" style="fill:var(--teal)"/>
             </g>
             <g class="m-click" id="smG1" data-nav="sm" data-i="1" role="button" tabindex="0" aria-label="Open SM 1">
-              <rect class="d-reg m-face" x="286" y="90" width="188" height="126" rx="10"/>
+              <rect class="d-reg m-face" data-bind="u-sm" x="286" y="90" width="188" height="126" rx="10"/>
               <text class="m-lbl" id="smLabel1" x="380" y="124" text-anchor="middle">SM 1</text>
               <text class="m-sub" x="380" y="148" text-anchor="middle">warp scheduler</text>
               <text class="m-sub" x="380" y="166" text-anchor="middle">CUDA cores · shared mem</text>
@@ -301,7 +303,7 @@
               <circle cx="388" cy="190" r="4" style="fill:var(--teal)"/><circle cx="405" cy="190" r="4" style="fill:var(--teal)"/><circle cx="422" cy="190" r="4" style="fill:var(--teal)"/><circle cx="439" cy="190" r="4" style="fill:var(--teal)"/>
             </g>
             <g class="m-click" id="smG2" data-nav="sm" data-i="2" role="button" tabindex="0" aria-label="Open SM 2">
-              <rect class="d-reg m-face" x="490" y="90" width="188" height="126" rx="10"/>
+              <rect class="d-reg m-face" data-bind="u-sm" x="490" y="90" width="188" height="126" rx="10"/>
               <text class="m-lbl" id="smLabel2" x="584" y="124" text-anchor="middle">SM 2</text>
               <text class="m-sub" x="584" y="148" text-anchor="middle">warp scheduler</text>
               <text class="m-sub" x="584" y="166" text-anchor="middle">CUDA cores · shared mem</text>
@@ -309,7 +311,7 @@
               <circle cx="592" cy="190" r="4" style="fill:var(--teal)"/><circle cx="609" cy="190" r="4" style="fill:var(--teal)"/><circle cx="626" cy="190" r="4" style="fill:var(--teal)"/><circle cx="643" cy="190" r="4" style="fill:var(--teal)"/>
             </g>
             <g class="m-click" id="smG3" data-nav="sm" data-i="3" role="button" tabindex="0" aria-label="Open SM 3">
-              <rect class="d-reg m-face" x="82" y="238" width="188" height="126" rx="10"/>
+              <rect class="d-reg m-face" data-bind="u-sm" x="82" y="238" width="188" height="126" rx="10"/>
               <text class="m-lbl" id="smLabel3" x="176" y="272" text-anchor="middle">SM 3</text>
               <text class="m-sub" x="176" y="296" text-anchor="middle">warp scheduler</text>
               <text class="m-sub" x="176" y="314" text-anchor="middle">CUDA cores · shared mem</text>
@@ -317,7 +319,7 @@
               <circle cx="184" cy="338" r="4" style="fill:var(--teal)"/><circle cx="201" cy="338" r="4" style="fill:var(--teal)"/><circle cx="218" cy="338" r="4" style="fill:var(--teal)"/><circle cx="235" cy="338" r="4" style="fill:var(--teal)"/>
             </g>
             <g class="m-click" id="smG4" data-nav="sm" data-i="4" role="button" tabindex="0" aria-label="Open SM 4">
-              <rect class="d-reg m-face" x="286" y="238" width="188" height="126" rx="10"/>
+              <rect class="d-reg m-face" data-bind="u-sm" x="286" y="238" width="188" height="126" rx="10"/>
               <text class="m-lbl" id="smLabel4" x="380" y="272" text-anchor="middle">SM 4</text>
               <text class="m-sub" x="380" y="296" text-anchor="middle">warp scheduler</text>
               <text class="m-sub" x="380" y="314" text-anchor="middle">CUDA cores · shared mem</text>
@@ -325,7 +327,7 @@
               <circle cx="388" cy="338" r="4" style="fill:var(--teal)"/><circle cx="405" cy="338" r="4" style="fill:var(--teal)"/><circle cx="422" cy="338" r="4" style="fill:var(--teal)"/><circle cx="439" cy="338" r="4" style="fill:var(--teal)"/>
             </g>
             <g class="m-click" id="smG5" data-nav="sm" data-i="5" role="button" tabindex="0" aria-label="Open SM 5">
-              <rect class="d-reg m-face" x="490" y="238" width="188" height="126" rx="10"/>
+              <rect class="d-reg m-face" data-bind="u-sm" x="490" y="238" width="188" height="126" rx="10"/>
               <text class="m-lbl" id="smLabel5" x="584" y="272" text-anchor="middle">SM 5</text>
               <text class="m-sub" x="584" y="296" text-anchor="middle">warp scheduler</text>
               <text class="m-sub" x="584" y="314" text-anchor="middle">CUDA cores · shared mem</text>
@@ -334,12 +336,12 @@
             </g>
 
             <!-- context: what feeds the district -->
-            <g>
-              <rect class="d-box" x="70" y="420" width="620" height="40" rx="10"/>
+            <g class="m-click" data-unit="u-l2" role="button" tabindex="0" aria-label="L2 cache, shared across the whole die">
+              <rect class="d-box m-face" data-bind="u-l2" x="70" y="420" width="620" height="40" rx="10"/>
               <text class="m-lbl" x="380" y="445" text-anchor="middle">L2 CACHE — shared across the whole die</text>
             </g>
-            <g>
-              <rect class="d-shelf" x="260" y="484" width="240" height="42" rx="10"/>
+            <g class="m-click" data-unit="u-dram" role="button" tabindex="0" aria-label="GDDR DRAM, off-chip global memory">
+              <rect class="d-shelf m-face" data-bind="u-dram" x="260" y="484" width="240" height="42" rx="10"/>
               <text class="m-lbl" x="380" y="502" text-anchor="middle">GDDR DRAM</text>
               <text class="m-sub" x="380" y="518" text-anchor="middle">off-chip</text>
             </g>
@@ -567,29 +569,29 @@
       title: 'The whole die',
       hint: 'Click a district (GPC) to zoom in — or tap L2 / DRAM to read their stories.',
       items: [
-        { k: 'u-gpc',  n: 'GPC', t: 'general processing cluster — a district of SMs. The book simply says the GPU is “an array of highly threaded SMs” (Ch 1).' },
-        { k: 'u-l2',   n: 'L2 cache', t: 'the last on-chip stop before DRAM, shared by every SM on the die.' },
-        { k: 'u-dram', n: 'GDDR DRAM', t: 'off-chip “global memory” — huge bandwidth, hundreds of cycles of latency (Ch 1).' }
+        { k: 'u-gpc',  n: 'GPC', t: 'general processing cluster — a district of SMs. The book simply says the GPU is “an array of highly threaded SMs” (Ch 1).', act: 'acts/00-architecture.html', actLbl: 'Act 00 · Architecture' },
+        { k: 'u-l2',   n: 'L2 cache', t: 'the last on-chip stop before DRAM, shared by every SM on the die.', act: 'acts/04-ladder.html', actLbl: 'Act 04 · Memory Hierarchy' },
+        { k: 'u-dram', n: 'GDDR DRAM', t: 'off-chip “global memory” — huge bandwidth, hundreds of cycles of latency (Ch 1).', act: 'acts/07-ruler.html', actLbl: 'Act 07 · Memory Coalescing' }
       ]
     },
     gpc: {
       title: 'Inside the district',
       hint: 'Six streaming multiprocessors. Click one to open its interior.',
       items: [
-        { k: 'u-sm', n: 'Streaming multiprocessor (SM)', t: 'the runtime distributes blocks to SMs automatically, and one SM hosts several blocks at once while resources allow (Ch 4).' }
+        { k: 'u-sm', n: 'Streaming multiprocessor (SM)', t: 'the runtime distributes blocks to SMs automatically, and one SM hosts several blocks at once while resources allow (Ch 4).', act: 'acts/03-machine-room.html', actLbl: 'Act 03 · SMs & Warps' }
       ]
     },
     sm: {
       title: 'Inside one SM',
-      hint: 'Hover the inked parts — or the list — to see who does what.',
+      hint: 'Hover or click the inked parts — or the list — to see who does what.',
       items: [
-        { k: 'u-ic',     n: 'Instruction cache', t: 'all the SM’s streaming processors share one copy of the kernel’s instructions and control logic (Ch 1).' },
-        { k: 'u-sched',  n: 'Warp schedulers', t: 'pick a ready warp every cycle; when a warp stalls, they swap in another at zero overhead — latency hiding (Ch 4).' },
-        { k: 'u-reg',    n: 'Register file', t: 'each thread’s private variables — 8,192 entries in the book’s G80 example, dynamically split among resident blocks (Ch 6).' },
-        { k: 'u-cuda',   n: 'CUDA cores', t: 'the streaming processors (SPs) — the SIMT arithmetic lanes; eight share one SM in the book’s teaching example (Ch 1).' },
-        { k: 'u-tensor', n: 'Tensor cores', t: 'dedicated matrix-multiply engines for AI workloads (owner’s notes §3).' },
-        { k: 'u-sfu',    n: 'Special function units (SFUs)', t: 'fast approximate sin, reciprocal square root, interpolation (Ch 7).' },
-        { k: 'u-shared', n: 'Shared memory', t: 'on-chip, block-scoped scratchpad — ~1–2 cycles, vs 100–800 for DRAM (Ch 5).' }
+        { k: 'u-ic',     n: 'Instruction cache', t: 'all the SM’s streaming processors share one copy of the kernel’s instructions and control logic (Ch 1).', act: 'acts/01-two-machines.html', actLbl: 'Act 01 · Latency vs. Throughput' },
+        { k: 'u-sched',  n: 'Warp schedulers', t: 'pick a ready warp every cycle; when a warp stalls, they swap in another at zero overhead — latency hiding (Ch 4).', act: 'acts/03-machine-room.html', actLbl: 'Act 03 · SMs & Warps' },
+        { k: 'u-reg',    n: 'Register file', t: 'each thread’s private variables — 8,192 entries in the book’s G80 example, dynamically split among resident blocks (Ch 6).', act: 'acts/08-cliff.html', actLbl: 'Act 08 · Registers & Occupancy' },
+        { k: 'u-cuda',   n: 'CUDA cores', t: 'the streaming processors (SPs) — the SIMT arithmetic lanes; eight share one SM in the book’s teaching example (Ch 1).', act: 'acts/00-architecture.html', actLbl: 'Act 00 · Architecture' },
+        { k: 'u-tensor', n: 'Tensor cores', t: 'dedicated matrix-multiply engines added to newer GPUs for AI and matrix workloads (newer than the book’s G80).', act: 'acts/00-architecture.html', actLbl: 'Act 00 · Architecture' },
+        { k: 'u-sfu',    n: 'Special function units (SFUs)', t: 'fast approximate sin, reciprocal square root, interpolation (Ch 7).', act: 'acts/09-bit.html', actLbl: 'Act 09 · Floating-Point' },
+        { k: 'u-shared', n: 'Shared memory', t: 'on-chip, block-scoped scratchpad — ~1–2 cycles, vs 100–800 for DRAM (Ch 5).', act: 'acts/05-tile.html', actLbl: 'Act 05 · Shared-Memory Tiling' }
       ]
     }
   };
@@ -602,7 +604,19 @@
 
   function describe(key) {
     var it = DESC[key];
-    if (it) { selLine.textContent = it.n + ' — ' + it.t; }
+    if (!it) { return; }
+    selLine.textContent = '';
+    var strong = document.createElement('strong');
+    strong.textContent = it.n;
+    selLine.appendChild(strong);
+    selLine.appendChild(document.createTextNode(' — ' + it.t + ' '));
+    if (it.act) {
+      var a = document.createElement('a');
+      a.href = it.act;
+      a.textContent = 'Learn in ' + it.actLbl + ' →';
+      a.style.whiteSpace = 'nowrap';
+      selLine.appendChild(a);
+    }
   }
 
   /* ---- layer swap: hide zooms away from `o`, show zooms in from `start` ---- */
@@ -712,10 +726,8 @@
     if (nav) {
       if (nav.getAttribute('data-nav') === 'gpc') {
         goGpc(parseInt(nav.getAttribute('data-gpc'), 10), e.detail === 0);
-        describe('u-gpc');
       } else {
         goSm(parseInt(nav.getAttribute('data-i'), 10), e.detail === 0);
-        describe('u-sm');
       }
       return;
     }
@@ -725,15 +737,16 @@
 
   svg.addEventListener('keydown', function (e) {
     var t = e.target;
-    if (!t.closest || !t.closest('[data-nav]')) { return; }
+    var hit = t.closest ? (t.closest('[data-nav]') || t.closest('[data-unit]')) : null;
+    if (!hit) { return; }
     if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
       e.preventDefault();
-      if (typeof t.click === 'function') {
-        t.click(); // synthesizes a click with detail 0 → focus moves with the level
+      if (hit.hasAttribute('data-unit')) {
+        describe(hit.getAttribute('data-unit'));
+      } else if (typeof hit.click === 'function') {
+        hit.click();
       } else {
-        /* very old engines: click() is an HTMLElement method — dispatch a real
-           click instead (detail defaults to 0, so focus handling is unchanged) */
-        t.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        hit.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       }
     }
   });

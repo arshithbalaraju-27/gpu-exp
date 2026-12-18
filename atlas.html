@@ -6,7 +6,7 @@
   <link rel="icon" type="image/svg+xml" href="assets/icon.svg">
   <script>try{var t=localStorage.getItem('gpux2-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
   <title>The Atlas — a beginner’s CUDA dictionary · GPU Explorer</title>
-  <meta name="description" content="A plain-words CUDA dictionary for total beginners: 170 GPU terms with stable anchors, act links, related words, six mini-diagrams, an accessible live filter, and the course cheat sheet.">
+  <meta name="description" content="A plain-words CUDA dictionary for total beginners: 173 GPU terms with stable anchors, act links, related words, six mini-diagrams, an accessible live filter, and the course cheat sheet.">
   <link rel="stylesheet" href="assets/tokens.css">
   <link rel="stylesheet" href="assets/base.css">
   <link rel="stylesheet" href="assets/components.css">
@@ -42,6 +42,7 @@
     .alphabet { display:flex;flex-wrap:wrap;gap:5px; }
     .alphabet a { display:inline-flex;align-items:center;justify-content:center;min-width:30px;min-height:30px;padding:2px 7px;border:1px solid var(--line);border-radius:6px;background:var(--paper-2);font-family:var(--font-mono);font-size:12px;text-decoration:none; }
     .alphabet a:hover,.alphabet a:focus-visible { background:var(--blue-soft);border-color:var(--blue); }
+    .alphabet a.is-letter { background:var(--ink);color:var(--paper);border-color:var(--ink); }
 
     /* Dictionary cards: two columns normally; six mini lessons span both. */
     .term-group { border-top:1px solid var(--line); }
@@ -117,7 +118,7 @@
           <input type="search" id="atlas-search" aria-controls="dictionary-groups" aria-describedby="atlas-filter-help atlas-count" aria-keyshortcuts="/" placeholder="Try “warp”, “ULP”, “__shared__”, or “why wait”" autocomplete="off" spellcheck="false">
           <button class="btn-ghost" type="button" id="atlas-clear" aria-label="Clear dictionary filter" hidden>Clear</button>
         </div>
-        <span id="atlas-count" role="status" aria-live="polite" aria-atomic="true">170 words · 11 cheat cards</span>
+        <span id="atlas-count" role="status" aria-live="polite" aria-atomic="true">173 words · 11 cheat cards</span>
       </form>
       <p class="search-help" id="atlas-filter-help">Type to narrow the words and cheat cards. Use several words for an AND search. Tab moves through links; / focuses this field; Escape clears it.</p>
     </div>
@@ -130,17 +131,17 @@
       <div class="wrap">
         <span class="kicker">§ 1 — VOCABULARY · PMPP CH. 3–7 &amp; 9</span>
         <h2 id="vocabulary-title">The words, defined once</h2>
-        <p>170 entries, grouped by idea. Browse a group, jump alphabetically, or search above. Every card’s own address is simply <code>#term-</code> plus its lowercase name, so first-use links can come back here.</p>
+        <p>173 entries, grouped by idea. Browse a group, filter by first letter, or search above. Every card’s own address is simply <code>#term-</code> plus its lowercase name, so first-use links can come back here.</p>
         <div data-lookup-index>
           <nav class="group-links" aria-label="Dictionary groups">
-            <a href="#group-machine">The machine <span>21</span></a>
+            <a href="#group-machine">The machine <span>24</span></a>
             <a href="#group-launch">The launch <span>26</span></a>
             <a href="#group-memories">The memories <span>29</span></a>
             <a href="#group-execution">The execution <span>44</span></a>
             <a href="#group-arithmetic">The arithmetic <span>34</span></a>
             <a href="#group-measurements">The measurements <span>16</span></a>
           </nav>
-          <p class="alphabet-label">Alphabetical jump points</p>
+          <p class="alphabet-label">Filter by first letter</p>
           <nav class="alphabet" aria-label="Alphabetical dictionary index">
             <a href="#term-accumulator" aria-label="Jump to the first entry beginning with A">A</a>
             <a href="#term-bandwidth" aria-label="Jump to the first entry beginning with B">B</a>
@@ -171,7 +172,7 @@
     <div id="dictionary-groups">
       <section class="term-group" data-section id="group-machine" aria-labelledby="group-machine-title">
     <div class="wrap">
-      <span class="kicker">§ 1A — THE MACHINE · 21 WORDS</span>
+      <span class="kicker">§ 1A — THE MACHINE · 24 WORDS</span>
       <h2 id="group-machine-title">The machine</h2>
       <p class="term-group-note">The physical players: two processors, the GPU’s machine rooms, and the arithmetic and control hardware inside them.</p>
       <div class="vocab">
@@ -1453,7 +1454,7 @@
     <section data-section id="formulas">
       <div class="wrap">
         <span class="kicker">§ 3 — FORMULA CARDS · PMPP CH. 3–6</span>
-        <h2>Five cards, memorized by doing</h2>
+        <h2>Six cards, memorized by doing</h2>
         <div class="fgrid">
 
           <div class="fcard" data-filter-card style="--span:3" data-search="index math 1d global id blockidx blockdim threadidx flat index">
@@ -1614,6 +1615,15 @@ Col = blockIdx.x*blockDim.x + threadIdx.x</code></pre>
     var indexes = Array.prototype.slice.call(document.querySelectorAll('[data-lookup-index]'));
     var cheatHeading = document.getElementById('cheat-heading');
 
+    var letterLinks = Array.prototype.slice.call(document.querySelectorAll('.alphabet a'));
+    var activeLetter = '';
+
+    function termLetter(el) {
+      var h = el.querySelector('.term-title');
+      var txt = (h ? h.textContent : el.textContent).replace(/^[^a-zA-Z0-9]+/, '').trim();
+      return txt ? txt.charAt(0).toUpperCase() : '';
+    }
+
     function matches(el, tokens) {
       var haystack = (el.getAttribute('data-search') || el.textContent).toLowerCase();
       return tokens.every(function (token) { return haystack.indexOf(token) !== -1; });
@@ -1623,45 +1633,67 @@ Col = blockIdx.x*blockDim.x + threadIdx.x</code></pre>
       var raw = input.value.trim();
       var q = raw.toLowerCase();
       var tokens = q ? q.split(/\s+/) : [];
+      var filtering = !!q || !!activeLetter;
       var shownTerms = 0;
       var shownCards = 0;
 
       items.forEach(function (el) {
+        var isCard = el.hasAttribute('data-filter-card');
         var hit = !q || matches(el, tokens);
+        if (hit && activeLetter) {
+          hit = !isCard && termLetter(el) === activeLetter;
+        }
         el.hidden = !hit;
         if (hit) {
-          if (el.hasAttribute('data-filter-card')) { shownCards++; }
+          if (isCard) { shownCards++; }
           else { shownTerms++; }
         }
       });
       sections.forEach(function (section) {
         var any = section.querySelector('.term:not([hidden]), [data-filter-card]:not([hidden])');
-        section.hidden = !!q && !any;
+        section.hidden = filtering && !any;
       });
       indexes.forEach(function (el) { el.hidden = !!q; });
-      if (cheatHeading) { cheatHeading.hidden = !!q && shownCards === 0; }
+      if (cheatHeading) { cheatHeading.hidden = filtering && shownCards === 0; }
+      letterLinks.forEach(function (a) {
+        var on = activeLetter && a.textContent.trim().toUpperCase() === activeLetter;
+        a.classList.toggle('is-letter', !!on);
+        a.setAttribute('aria-pressed', String(!!on));
+      });
 
-      countEl.textContent = q
-        ? (shownTerms === 1 ? '1 word' : shownTerms + ' words') + ' · ' + (shownCards === 1 ? '1 cheat card' : shownCards + ' cheat cards')
+      countEl.textContent = filtering
+        ? (shownTerms === 1 ? '1 word' : shownTerms + ' words') +
+          (activeLetter ? ' starting with ' + activeLetter : '') +
+          (!activeLetter ? ' · ' + (shownCards === 1 ? '1 cheat card' : shownCards + ' cheat cards') : '')
         : terms.length + ' words · ' + cards.length + ' cheat cards';
-      clear.hidden = !q;
-      emptyEl.classList.toggle('show', !!q && shownTerms + shownCards === 0);
-      emptyEl.textContent = q && shownTerms + shownCards === 0
-        ? 'Nothing matches “' + raw + '” — try a shorter word, one token at a time, or “__” for CUDA declarations.'
+      clear.hidden = !filtering;
+      emptyEl.classList.toggle('show', filtering && shownTerms + shownCards === 0);
+      emptyEl.textContent = filtering && shownTerms + shownCards === 0
+        ? 'Nothing matches “' + (raw || activeLetter) + '” — try a shorter word, one token at a time, or “__” for CUDA declarations.'
         : '';
     }
 
     function reset(focus) {
       input.value = '';
+      activeLetter = '';
       update();
       if (focus) { input.focus(); }
     }
 
+    letterLinks.forEach(function (a) {
+      a.addEventListener('click', function (e) {
+        e.preventDefault();
+        var ch = a.textContent.trim().toUpperCase();
+        activeLetter = activeLetter === ch ? '' : ch;
+        update();
+      });
+    });
+
     form.addEventListener('submit', function (event) { event.preventDefault(); update(); });
-    input.addEventListener('input', update);
+    input.addEventListener('input', function () { activeLetter = ''; update(); });
     clear.addEventListener('click', function () { reset(true); });
     input.addEventListener('keydown', function (event) {
-      if (event.key === 'Escape' && input.value) {
+      if (event.key === 'Escape' && (input.value || activeLetter)) {
         event.preventDefault();
         event.stopPropagation();
         reset(false);

@@ -453,6 +453,29 @@ test('scrubber: autoplay starts playback; reduced motion would keep it paused', 
   h.ctrl.pause();
 });
 
+test('scrubber: jumpToPhase seeks directly to any phase boundary and clamps out-of-range indices', () => {
+  const h = harness([{ label: 'load', dur: 1 }, { label: 'sync', dur: 2 }, { label: 'compute', dur: 1 }]);
+  assert.equal(h.ctrl.jumpToPhase(2), 2);
+  assert.equal(h.calls[h.calls.length - 1].i, 2);
+  assert.equal(h.calls[h.calls.length - 1].t01, 0);
+  assert.equal(h.ctrl.jumpToPhase(-5), 0);
+  assert.equal(h.calls[h.calls.length - 1].i, 0);
+  assert.equal(h.ctrl.jumpToPhase(99), 2);
+  assert.equal(h.calls[h.calls.length - 1].i, 2);
+});
+
+test('scrubber: renders phase boundary tick marks and data-role hooks for native labels', () => {
+  const h = harness([{ label: 'a', dur: 1 }, { label: 'b', dur: 3 }, { label: 'c', dur: 4 }]);
+  const ticks = h.track.querySelectorAll('.scrub-tick');
+  assert.equal(ticks.length, 2);
+  assert.equal(ticks[0].style.left, '12.50%');
+  assert.equal(ticks[1].style.left, '50.00%');
+  assert.equal(h.btnPlay.getAttribute('data-role'), 'play');
+  assert.equal(h.btnBack.getAttribute('data-role'), 'back');
+  assert.equal(h.btnFwd.getAttribute('data-role'), 'fwd');
+  assert.equal(h.btnSpeed.getAttribute('data-role'), 'speed');
+});
+
 /* ------------------------------------------------------------- *
    GPUFlow.pulse
  * ------------------------------------------------------------- */
@@ -561,6 +584,33 @@ test('bindCode: binding is idempotent, null-safe, and returns a real unbind', ()
   const noop = window.GPUFlow.bindCode(null, null);
   assert.equal(typeof noop, 'function');
   noop();
+});
+
+test('flow.bindCode: click locks highlight on both sides and toggles off cleanly', () => {
+  const diagram = new FakeElement('svg');
+  const shape = new FakeElement('g');
+  shape.setAttribute('data-bind', 'tile');
+  diagram.appendChild(shape);
+
+  const code = new FakeElement('pre');
+  const token = new FakeElement('span');
+  token.setAttribute('data-bind', 'tile');
+  code.appendChild(token);
+
+  const unbind = window.GPUFlow.bindCode(diagram, code);
+  token.dispatch('click');
+  assert.equal(shape.classList.contains('lit'), true);
+  assert.equal(token.classList.contains('lit'), true);
+
+  // mouseout does not clear a locked binding
+  token.dispatch('mouseout');
+  assert.equal(shape.classList.contains('lit'), true);
+
+  // clicking again toggles the lock off
+  token.dispatch('click');
+  assert.equal(shape.classList.contains('lit'), false);
+  assert.equal(token.classList.contains('lit'), false);
+  unbind();
 });
 
 /* ------------------------------------------------------------- *

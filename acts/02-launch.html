@@ -10,84 +10,6 @@
 <link rel="stylesheet" href="../assets/base.css">
 <link rel="stylesheet" href="../assets/components.css">
 <style>
-  /* ---- phase narration panel (page-local; assets/diagrams.js untouched) ----
-     Pink annotation voice, matching .d-note / .kicker: the panel narrates
-     the phase the scrubber is on, updating forward, backward, and on load. */
-  .fig-narr {
-    margin: 14px 0 12px;
-    padding: 12px 16px 13px;
-    background: var(--pink-soft);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-  }
-  .fig-narr-k {
-    margin: 0 0 6px;
-    font-family: var(--font-mono);
-    font-size: 11px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: .12em;
-    color: var(--pink);
-  }
-  .fig-narr-t {
-    margin: 0;
-    font-size: 15px;
-    line-height: 1.6;
-    color: var(--ink);
-    max-width: 78ch;
-  }
-
-  /* ---- transport clarity: visible text on every scrubber control ----
-     The engine renders icon-only buttons; these page-local rules add text.
-     Play/Pause text follows the engine's aria-label swap, so it survives
-     every innerHTML rewrite the engine makes. */
-  .scrub-btn.tl-play,
-  .scrub-btn.tl-back,
-  .scrub-btn.tl-fwd {
-    width: auto;
-    min-width: 34px;
-    height: 34px;
-    padding: 0 13px;
-    border-radius: 999px;
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-  }
-  .scrub-btn.tl-play svg,
-  .scrub-btn.tl-back svg,
-  .scrub-btn.tl-fwd svg { flex: none; }
-  .scrub-btn.tl-play::after,
-  .scrub-btn.tl-back::after,
-  .scrub-btn.tl-fwd::after {
-    font-family: var(--font-mono);
-    font-size: 12px;
-    font-weight: 600;
-  }
-  .scrub-btn.tl-play {
-    background: var(--ink);
-    color: var(--paper);
-    border-color: var(--ink);
-  }
-  .scrub-btn.tl-play:hover { border-color: var(--ink); }
-  .scrub-btn.tl-play::after  { content: 'Play'; }
-  .scrub-btn.tl-play[aria-label='Pause']::after { content: 'Pause'; }
-  .scrub-btn.tl-back::after  { content: 'Restart phase'; }
-  .scrub-btn.tl-fwd::after   { content: 'Next phase'; }
-  .scrub-speed.tl-speed::before {
-    content: 'speed ';
-    font-family: var(--font-mono);
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--ink-3);
-  }
-  .scrub.tl::after {
-    content: 'drag the bar to jump between phases';
-    flex: none;
-    font-family: var(--font-mono);
-    font-size: 10px;
-    color: var(--ink-3);
-  }
-
   /* Keep long code inside its own scroller rather than widening a grid. */
   .pair > * { min-width: 0; }
 
@@ -526,17 +448,17 @@ add&lt;&lt;&lt;grid, block&gt;&gt;&gt;(d_a, d_b, d_c, n);</pre>
           <rect x="612" y="187" width="246" height="30" rx="4"/>
           <rect x="612" y="227" width="246" height="30" rx="4"/>
         </g>
-        <g id="copy-slot-a" opacity="0.16">
+        <g id="copy-slot-a" opacity="0.55">
           <rect id="copy-slot-a-bg" x="612" y="147" width="246" height="30" rx="4"
                 fill="var(--gold-soft)" stroke="var(--gold)" stroke-width="1.5"/>
           <text id="copy-slot-a-label" class="d-num" x="624" y="166">d_a · unallocated</text>
         </g>
-        <g id="copy-slot-b" opacity="0.16">
+        <g id="copy-slot-b" opacity="0.55">
           <rect id="copy-slot-b-bg" x="612" y="187" width="246" height="30" rx="4"
                 fill="var(--gold-soft)" stroke="var(--gold)" stroke-width="1.5"/>
           <text id="copy-slot-b-label" class="d-num" x="624" y="206">d_b · unallocated</text>
         </g>
-        <g id="copy-slot-c" opacity="0.16">
+        <g id="copy-slot-c" opacity="0.55">
           <rect id="copy-slot-c-bg" x="612" y="227" width="246" height="30" rx="4"
                 fill="var(--gold-soft)" stroke="var(--gold)" stroke-width="1.5"/>
           <text id="copy-slot-c-label" class="d-num" x="624" y="246">d_c · unallocated</text>
@@ -681,11 +603,11 @@ add&lt;&lt;&lt;grid, block&gt;&gt;&gt;(d_a, d_b, d_c, n);</pre>
         <!-- 4x4 grid, tinted by row -->
         <g id="lin-grid"><!-- injected --></g>
 
-        <!-- row-to-linear arrows -->
-        <path d="M 224 66 C 340 66 420 74 516 89" fill="none" stroke="var(--ink-3)" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#lm-arrow)"/>
-        <path d="M 224 102 C 360 102 480 82 604 89" fill="none" stroke="var(--ink-3)" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#lm-arrow)"/>
-        <path d="M 224 138 C 380 138 520 96 692 89" fill="none" stroke="var(--ink-3)" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#lm-arrow)"/>
-        <path d="M 224 174 C 420 174 560 108 780 89" fill="none" stroke="var(--ink-3)" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#lm-arrow)"/>
+        <!-- row-to-linear arrows (routed cleanly above the strip, clear of the address labels) -->
+        <path d="M 224 66 C 340 58 430 62 516 89" fill="none" stroke="var(--ink-3)" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#lm-arrow)"/>
+        <path d="M 224 102 C 350 74 490 66 604 89" fill="none" stroke="var(--ink-3)" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#lm-arrow)"/>
+        <path d="M 224 138 C 350 96 540 66 692 89" fill="none" stroke="var(--ink-3)" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#lm-arrow)"/>
+        <path d="M 224 174 C 340 120 570 68 780 89" fill="none" stroke="var(--ink-3)" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#lm-arrow)"/>
 
         <!-- linear strip -->
         <g id="lin-strip"><!-- injected: 16 focusable cells --></g>
@@ -888,8 +810,8 @@ d_c[i] = d_a[i] + d_b[i];   <span class="tk-cm">// no guard</span></pre>
       <h2>Launch your first grid</h2>
       <p>The lab wires up <code>cudaMalloc</code>, <code>cudaMemcpy</code> and a real
       <code>&lt;&lt;&lt;...&gt;&gt;&gt;</code> launch. Change the block size and watch the overhang change.</p>
-      <a class="btn" href="../lab.html">Open the lab →</a>
-      <a class="btn-ghost" href="03-machine-room.html">Next: 03 · SMs, Warps &amp; Latency Hiding →</a>
+      <a class="btn" href="03-machine-room.html">Next: 03 · SMs, Warps &amp; Latency Hiding →</a>
+      <a class="btn-ghost" href="../lab.html">Open the lab</a>
     </div>
   </div>
 </section>

@@ -77,42 +77,8 @@
 
     <figure class="fig">
       <style>
-        /* Scoped to this page's two narrated figures (Fig. 1 transport and
-           Fig. 2 vessel). The shared engine + components.css are untouched. */
-        #cliffScrub .scrub { flex-wrap: wrap; row-gap: 8px; border-radius: 16px; padding: 10px 12px; }
-        #cliffScrub .scrub-step { flex-basis: 100%; order: 9; white-space: normal;
-          overflow: visible; line-height: 1.45; padding-top: 2px; }
-        .gx-tr-txt { font-family: var(--font-mono); font-size: 11.5px; line-height: 1;
-          letter-spacing: .02em; }
-        .gx-scrub-wide { width: auto; padding: 0 11px; display: inline-flex;
-          align-items: center; gap: 5px; border-radius: 999px; }
-        .gx-status { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px;
-          border-radius: 999px; border: 1px solid var(--ink-3); color: var(--ink-3);
-          font-family: var(--font-mono); font-size: 10.5px; text-transform: uppercase;
-          letter-spacing: .1em; white-space: nowrap; }
-        .gx-status i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-        /* Text always --ink: pink-on-pink (2.54:1) and teal-on-teal (3.27:1)
-           would both fail AA on the light pastel grounds. The ink owns the
-           colour here; the border, panel and pips carry the annotation voice. */
-        .gx-status[data-playing="true"] { color: var(--ink); border-color: var(--teal);
-          background: var(--teal-soft); }
-        .gx-status[data-playing="true"] i { background: var(--teal);
-          animation: gx-pulse 1.1s ease-in-out infinite; }
-        @keyframes gx-pulse { 50% { opacity: .2; } }
-        @media (prefers-reduced-motion: reduce) { .gx-status[data-playing="true"] i { animation: none; } }
-        .gx-hint { margin: 8px 0 0; font-family: var(--font-mono); font-size: 11px;
-          line-height: 1.6; color: var(--ink-3); }
-        .gx-hint b { color: var(--ink-2); font-weight: 600; }
-        .gx-narr { margin: 12px 0 0; padding: 12px 14px 13px; border-radius: var(--radius-sm);
-          background: var(--pink-soft); border: 1.5px solid var(--pink); }
-        .gx-narr-k { margin: 0 0 6px; display: flex; align-items: center; gap: 10px;
-          flex-wrap: wrap; font-family: var(--font-mono); font-size: 11px;
-          text-transform: uppercase; letter-spacing: .12em; color: var(--ink); }
-        .gx-narr-t { margin: 0; font-size: 15px; line-height: 1.55; color: var(--ink);
-          max-width: 70ch; }
-        .gx-pips { display: inline-flex; gap: 4px; }
-        .gx-pips i { width: 16px; height: 4px; border-radius: 2px; background: var(--pink);
-          opacity: .3; }
+        .gx-pips { display: inline-flex; gap: 4px; margin-left: 8px; vertical-align: middle; }
+        .gx-pips i { width: 14px; height: 4px; border-radius: 2px; background: var(--pink); opacity: .28; }
         .gx-pips i.on { opacity: 1; }
       </style>
       <div id="cliffScrub"></div>
@@ -137,7 +103,7 @@
         <g id="cliffBlocks"></g>
         <!-- hatches only the registers past the end of the file (3 × 2,816 − 8,192 = 256) -->
         <rect id="cliffOverflow" class="d-stall" x="700" y="56" width="20" height="34" rx="2" opacity="0"/>
-        <text class="d-lbl-sm" x="720" y="120" text-anchor="end" fill="var(--coral)" opacity="0.9">256 registers that don’t exist</text>
+        <text id="cliffOverflowLbl" class="d-lbl-sm" x="720" y="120" text-anchor="end" fill="var(--coral)" opacity="0">256 registers that don’t exist</text>
 
         <text id="cliffVerdict" class="d-lbl" x="60" y="160"></text>
         <text id="cliffVerdict2" class="d-lbl" x="60" y="182"></text>
@@ -480,8 +446,7 @@
     <p>§6.7 closes with the receipts, and the fine print is the real lesson.
     On the book's G80, the whole campaign — tiling, unrolling, prefetching,
     granularity — took matrix multiplication from <strong>18 to 120
-    <a class="term" href="../atlas.html#term-gflops">GFLOPS</a></strong> (billion
-    floating-point operations per second — a rate, not a total). Below 16×16 tiles,
+    <a class="term" href="../atlas.html#term-gflops">GFLOPS</a></strong>. Below 16×16 tiles,
     neither unrolling nor prefetch helps;
     the memory system is still the limiter. At 16×16, completely unrolling the
     loop buys <strong>more than 20%</strong>. Prefetch is "very beneficial"
@@ -627,14 +592,14 @@
         <text class="d-lbl-sm" x="182" y="105" text-anchor="middle" fill="var(--coral)">left</text>
 
         <path d="M204 72 C 236 92, 250 116, 268 138" fill="none" stroke="var(--coral)" stroke-width="2" marker-end="url(#spill-arrow)"/>
-        <text class="d-num" x="216" y="112" fill="var(--coral)">spill</text>
+        <text class="d-num" x="242" y="102" fill="var(--coral)">spill</text>
 
         <rect class="d-reg" x="240" y="44" width="130" height="34" rx="6"/>
         <text class="d-lbl-sm" x="305" y="65" text-anchor="middle">the FMA needing x</text>
 
-        <rect class="d-shelf" x="240" y="142" width="250" height="46" rx="6"/>
-        <text class="d-lbl-sm" x="254" y="161">local memory — private per thread, but OFF-CHIP</text>
-        <text class="d-lbl-sm" x="254" y="177">DRAM speed · the ladder’s slow rung, fast name</text>
+        <rect class="d-shelf" x="232" y="142" width="272" height="46" rx="6"/>
+        <text class="d-lbl-sm" x="244" y="161">local memory — per-thread, OFF-CHIP</text>
+        <text class="d-lbl-sm" x="244" y="177">DRAM speed · the ladder’s slow rung, fast name</text>
 
         <path class="flow" data-dur="2.2" d="M305 140 C 305 118, 305 110, 305 82" stroke="var(--coral)"/>
         <text class="d-lbl-sm" x="316" y="112" fill="var(--coral)">every use of x pays DRAM latency</text>
@@ -651,11 +616,9 @@
 
         <text class="d-lbl-sm" x="16" y="232">forcing the register count down does not create registers — it re-homes values in DRAM and charges every access like a global load</text>
       </svg>
-      <figcaption>Fig. 7 — The spill (Ch. 5's declaration model; the
-      per-thread local-memory path in the book's memory figure; user notes,
-      Ch. 5 table). Squeezed past what the file can hold, a value moves from
-      the top rung of the ladder to the bottom one — private, per-thread,
-      and hundreds of cycles away.</figcaption>
+      <figcaption>Fig. 7 — Register spilling (PMPP Ch. 5). Squeezed past what the
+      register file can hold, a variable moves from the top rung of the ladder to
+      off-chip local memory — private to the thread, yet hundreds of cycles away.</figcaption>
     </figure>
   </div>
 </section>
@@ -744,8 +707,8 @@
       <h2>Find your own cliff</h2>
       <p>The lab's occupancy notebook walks the register ladder on a live kernel —
       add one register at a time and watch for the drop.</p>
-      <a class="btn" href="../lab.html">Open the Lab →</a>
-      <a class="btn-ghost" href="09-bit.html">Next: 09 · Floating-Point Precision →</a>
+      <a class="btn" href="09-bit.html">Next: 09 · Floating-Point Precision →</a>
+      <a class="btn-ghost" href="../lab.html">Open the Lab</a>
     </div>
   </div>
 </section>
@@ -848,73 +811,7 @@ document.querySelectorAll('.check').forEach(function(card, i){
     }
   }
 
-  /* ---- transport clarity (page-local; the engine is not edited) ----------
-     Icon-only buttons plus a bare "1×" pill get words: Back / Next, a
-     Play↔Pause label, a playing/paused chip, and "Speed 1×" on the pill's
-     face. The engine repaints its glyphs, so observers re-attach the words. */
-  function dressBar(host){
-    var root = host && host.querySelector('.scrub');
-    if (!root || root.getAttribute('data-gx-dressed')) { return; }
-    root.setAttribute('data-gx-dressed', '1');
-
-    var btns = root.querySelectorAll('.scrub-btn');
-    var play = btns[0], back = btns[1], fwd = btns[2];
-    var speed = root.querySelector('.scrub-speed');
-    var track = root.querySelector('.scrub-track');
-
-    var chip = document.createElement('span');
-    chip.className = 'gx-status';
-    chip.setAttribute('aria-hidden', 'true');   /* the button already says Play/Pause */
-    chip.innerHTML = '<i></i><span></span>';
-    root.insertBefore(chip, root.firstChild);
-    var chipTxt = chip.lastChild;
-
-    function label(btn, word, title){
-      if (!btn) { return; }
-      var span = btn.querySelector('.gx-tr-txt');
-      if (!span) {
-        btn.classList.add('gx-scrub-wide');
-        span = document.createElement('span');
-        span.className = 'gx-tr-txt';
-        btn.appendChild(span);
-      }
-      if (span.textContent !== word) { span.textContent = word; }
-      if (title && btn.getAttribute('title') !== title) { btn.setAttribute('title', title); }
-    }
-
-    label(back, 'Back', 'Back to the start of this phase');
-    label(fwd, 'Next', 'Step forward one phase');
-    if (track) { track.setAttribute('title', 'Timeline position — drag or click to scrub'); }
-
-    function syncPlay(){
-      if (!play) { return; }
-      var running = play.getAttribute('aria-label') === 'Pause';
-      label(play, running ? 'Pause' : 'Play',
-        running ? 'Pause the animation' : 'Play the animation');
-      chip.setAttribute('data-playing', running ? 'true' : 'false');
-      chipTxt.textContent = running ? 'playing' : 'paused';
-    }
-    function syncSpeed(){
-      if (!speed) { return; }
-      var raw = (speed.textContent || '').trim() || '1×';
-      if (!/^Speed/.test(raw)) { speed.textContent = 'Speed ' + raw; }
-      var rate = raw.replace(/^Speed\s*/, '');
-      speed.setAttribute('aria-label', 'Playback speed ' + rate + ' — click to change');
-      speed.setAttribute('title', 'Playback speed ' + rate + ' — click to change');
-    }
-    if (window.MutationObserver) {
-      if (play) {
-        new MutationObserver(syncPlay).observe(play,
-          { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-label'] });
-      }
-      if (speed) {
-        new MutationObserver(syncSpeed).observe(speed, { childList: true, subtree: true });
-      }
-    }
-    syncPlay();
-    syncSpeed();
-  }
-
+  var overLbl = document.getElementById('cliffOverflowLbl');
 
   /* widths: 2,560 regs = 200 px, 2,816 regs = 220 px */
   var steps = [
@@ -923,7 +820,7 @@ document.querySelectorAll('.check').forEach(function(card, i){
         narrateCliff(0);
         loss.textContent = '';
         verdict.textContent = '10 regs/thread · 2,560 regs/block';
-        var shown = Math.min(3, Math.ceil(t * 3));
+        var shown = t === 0 ? 3 : Math.min(3, Math.max(1, Math.ceil(t * 3)));
         for (var i = 0; i < 3; i++){
           var on = i < shown;
           blocks[i].rect.setAttribute('x', X + i * 2560 * pxPerReg);
@@ -939,6 +836,7 @@ document.querySelectorAll('.check').forEach(function(card, i){
           + (shown * 2560) + ' ≤ 8,192 ✔';
         count.textContent = 'resident threads: ' + shown * 256;
         over.setAttribute('opacity', 0);
+        if (overLbl) { overLbl.setAttribute('opacity', 0); }
       } },
     { label: 'add ONE register → 11 regs/thread → the third block falls', dur: 4,
       at: function(t){
@@ -959,7 +857,9 @@ document.querySelectorAll('.check').forEach(function(card, i){
         blocks[2].lbl.setAttribute('opacity', b3);
         blocks[2].lbl.textContent = t > 0.35 ? 'doesn\u2019t fit' : 'block 2';
         /* the 256 registers past the end of the file, hatched */
-        over.setAttribute('opacity', (t > 0.35 && t < 0.6) ? (0.4 + 0.4 * Math.sin(t * 40)) : (t >= 0.6 ? 0.9 : 0));
+        var ovOp = (t > 0.35 && t < 0.6) ? (0.4 + 0.4 * Math.sin(t * 40)) : (t >= 0.6 ? 0.9 : 0);
+        over.setAttribute('opacity', ovOp);
+        if (overLbl) { overLbl.setAttribute('opacity', t > 0.35 ? 0.9 : 0); }
         if (t >= 0.8){
           verdict2.textContent = '3 × 2,816 = 8,448 > 8,192 ✘  →  SM keeps 2 · 2 × 2,816 = 5,632 ✔';
           loss.textContent = 'the cliff: resident threads 768 → 512   ·   −33% parallelism';
@@ -971,8 +871,7 @@ document.querySelectorAll('.check').forEach(function(card, i){
       } }
   ];
 
-  GPUScrubber.create(document.getElementById('cliffScrub'), steps, { loop:true, autoplay:true, label:'Register partition' });
-  dressBar(document.getElementById('cliffScrub'));
+  GPUScrubber.create(document.getElementById('cliffScrub'), steps, { loop:true, autoplay:false, prevStep:true, label:'Register partition' });
   GPUFlow.pulse('#prefetchSvg');
   GPUFlow.pulse('#spillSvg');
 })();
@@ -1198,11 +1097,24 @@ document.querySelectorAll('.check').forEach(function(card, i){
       stroke:'var(--blue)', 'stroke-width':1.5, 'stroke-dasharray':'5 4' }));
     plotG.appendChild(mk('text', { x:PX1, y:(sy(14) - 5).toFixed(1), 'text-anchor':'end', fill:'var(--coral)', 'font-size':'9' },
       'd-lbl-sm', 'starved side \u2193'));
-    /* full-residency marker: floor(8192/768) = 10 regs */
-    plotG.appendChild(mk('line', { x1:rx(10).toFixed(1), y1:PY0 + 6, x2:rx(10).toFixed(1), y2:PY1,
-      stroke:'var(--gold)', 'stroke-width':1.5, 'stroke-dasharray':'4 4' }));
-    plotG.appendChild(mk('text', { x:(rx(10) + 5).toFixed(1), y:PY0 + 16, fill:'var(--gold)', 'font-size':'9' },
-      'd-lbl-sm', '10 regs = full residency'));
+    /* dynamic first register-cliff marker for current block & shared size */
+    var firstCliff = null;
+    for (var rc = RMIN; rc < RMAX; rc++){
+      if (warpsAt(rc + 1) < warpsAt(rc)){ firstCliff = rc; break; }
+    }
+    if (firstCliff !== null){
+      var cx = rx(firstCliff + 1);
+      var wAfter = warpsAt(firstCliff + 1);
+      var yDrop = sy(wAfter);
+      var lblRight = firstCliff > 23;
+      /* Anchor gold cliff line at the right edge of the last full-height bar (firstCliff -> firstCliff+1 drop) */
+      var goldY = (!lblRight && yDrop >= PY0 + 34) ? (PY0 + 22) : (PY0 - 6);
+      plotG.appendChild(mk('line', { x1:cx.toFixed(1), y1:PY0 + 2, x2:cx.toFixed(1), y2:PY1,
+        stroke:'var(--gold)', 'stroke-width':1.5, 'stroke-dasharray':'4 4' }));
+      plotG.appendChild(mk('text', { x:(cx + (lblRight ? -6 : 6)).toFixed(1), y:goldY.toFixed(1),
+        'text-anchor': lblRight ? 'end' : 'start', fill:'var(--gold)', 'font-size':'9' },
+        'd-lbl-sm', firstCliff + ' regs = max before cliff'));
+    }
     /* the steps */
     for (var r = RMIN; r <= RMAX; r++){
       var wv = warpsAt(r);
