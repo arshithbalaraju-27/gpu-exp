@@ -198,7 +198,7 @@
   #fig-translation .trans-head h3 { margin: 0 0 6px; font-size: clamp(20px, 3vw, 28px); }
   #fig-translation .trans-head p { margin: 0; color: var(--ink-2); font-size: 14px; line-height: 1.55; }
   #fig-translation .trans-config {
-    display: grid; grid-template-columns: minmax(190px, .8fr) repeat(2, minmax(0, 1fr));
+    display: grid; grid-template-columns: minmax(170px, .8fr) repeat(3, minmax(0, 1fr));
     gap: 12px; align-items: stretch; margin: 0 0 14px;
   }
   #fig-translation .trans-launch {
@@ -238,6 +238,24 @@
   #fig-translation .trans-pad { fill: var(--coral-soft); fill: url(#trans-hatch) var(--coral-soft); stroke: var(--coral); stroke-width: 1; }
   #fig-translation .trans-issue { fill: none; stroke: var(--blue); stroke-width: 1.5; }
   #fig-translation .trans-muted { opacity: .48; }
+  #fig-translation .trans-fit-wait { fill: var(--coral-soft); stroke: var(--coral); stroke-width: 1.4; }
+  #fig-translation .trans-fit-retired { fill: var(--teal-soft); stroke: var(--teal); stroke-width: 1.4; }
+  #fig-translation .trans-residency-readout {
+    margin: 0 0 8px; padding: 12px 14px; border: 1px solid var(--coral); border-radius: 8px;
+    background: var(--coral-soft); color: var(--ink); font: 600 13px/1.65 var(--font-mono);
+    font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+  }
+  #fig-translation .trans-residency-readout[hidden],
+  #fig-translation .trans-budget-note[hidden] { display: none; }
+  #fig-translation .trans-budget-note { margin: 0 0 9px; color: var(--ink-2); font-size: 12px; line-height: 1.55; }
+  .bridge-ledger { table-layout: fixed; border-collapse: collapse; margin: 16px 0 20px; background: var(--card); }
+  .bridge-ledger th, .bridge-ledger td { padding: 13px 15px; border-bottom: 1px solid var(--line); vertical-align: top; text-align: left; line-height: 1.55; }
+  .bridge-ledger th { background: var(--paper-2); color: var(--ink-2); font: 700 11px/1.45 var(--font-mono); letter-spacing: .04em; }
+  .bridge-ledger td { font-size: 14px; }
+  .bridge-ledger th:nth-child(1), .bridge-ledger td:nth-child(1) { width: 27%; }
+  .bridge-ledger th:nth-child(2), .bridge-ledger td:nth-child(2) { width: 29%; }
+  .bridge-ledger th:nth-child(3), .bridge-ledger td:nth-child(3) { width: 44%; }
+  .bridge-ledger td strong { color: var(--blue); }
   #fig-translation .trans-transport { margin-top: 12px; }
   #fig-translation .trans-transport .scrub { flex-wrap: wrap; border-radius: 12px; }
   #fig-translation .trans-transport .scrub-btn {
@@ -254,8 +272,16 @@
   #fig-translation .trans-transport .scrub-step { flex: 1 1 180px; white-space: normal; overflow: visible; text-overflow: clip; }
   #trans-narr .fig-narr-t { max-width: 90ch; }
   #fig-translation .trans-note { margin: 10px 0 0; color: var(--ink-2); font-size: 12px; line-height: 1.55; }
+  @media (max-width: 980px) {
+    #fig-translation .trans-config { grid-template-columns: 1fr 1fr; }
+  }
   @media (max-width: 760px) {
     #fig-translation .trans-config { grid-template-columns: 1fr; }
+    .bridge-ledger, .bridge-ledger tbody, .bridge-ledger tr, .bridge-ledger td { display: block; width: 100% !important; }
+    .bridge-ledger thead { display: none; }
+    .bridge-ledger tr { padding: 10px 14px; border-bottom: 1px solid var(--line); }
+    .bridge-ledger td { padding: 5px 0; border: 0; }
+    .bridge-ledger td::before { display: block; margin-bottom: 2px; color: var(--ink-3); font: 700 9px/1.4 var(--font-mono); letter-spacing: .06em; text-transform: uppercase; content: attr(data-label); }
     #fig-translation .trans-phase-map { flex-wrap: wrap; }
     #fig-translation .trans-phase-map li { flex: 1 1 42%; }
     #fig-translation .trans-transport .scrub-track { flex: 1 0 100%; order: 4; margin: 4px 0; }
@@ -973,25 +999,38 @@
       <p>Here is the mapping the rest of the site stands on. When you write CUDA, you speak
       <em>software</em>; when it runs, the chip only knows <em>hardware</em>. The two columns never
       touch directly — <strong>warps</strong> are the customs office between them.</p>
-      <table class="ledger" style="width:100%">
-        <thead><tr><th>You write (software)</th><th>It lands on (hardware)</th><th>The fine print</th></tr></thead>
+      <table class="ledger bridge-ledger" style="width:100%">
+        <thead><tr><th>You write (software)</th><th>It lands on (hardware)</th><th>The fine print — why it works this way</th></tr></thead>
         <tbody>
-          <tr><td><strong>grid</strong> — all workers of one <a class="term" href="../atlas.html#term-kernel">kernel</a> launch</td>
-              <td>the whole GPU — every SM</td><td>one grid may span every SM on the chip</td></tr>
-          <tr><td><strong>thread block</strong> — a cooperative team of threads</td>
-              <td>one SM (never split across SMs)</td><td>several blocks can share one SM</td></tr>
-          <tr><td><strong>thread</strong> — one worker, one set of indexes</td>
-              <td>lanes of that SM's SPs, over time</td><td>32 threads = one warp, the real unit of issue</td></tr>
-          <tr><td><strong>warp</strong> — hardware's packaging of 32 threads</td>
-              <td>the thing the SM actually schedules</td><td>you never write warps; the packer writes them for you</td></tr>
+          <tr><td data-label="Software"><strong>grid</strong> — every block in one <a class="term" href="../atlas.html#term-kernel">kernel</a> launch; the launch line’s complete cast list.</td>
+              <td data-label="Hardware reality">The GPU’s collection of SMs: whole blocks spread across whichever SMs have room, sometimes co-resident, sometimes waiting.</td>
+              <td data-label="Why"><strong>Why:</strong> blocks are independent teams, so the runtime can give each one a free home without consulting you or using every SM at once.</td></tr>
+          <tr><td data-label="Software"><strong>thread block</strong> — one cooperative team with its own <code>blockIdx</code>, shared-memory workspace, and block-wide barrier.</td>
+              <td data-label="Hardware reality">Exactly <strong>one SM</strong>, with all of that block’s warps together there; a block is never split across SMs, though different blocks may share its SM.</td>
+              <td data-label="Why"><strong>Why:</strong> <code>__syncthreads()</code> is a barrier inside one SM, and CUDA shared memory is block-scoped storage inside that SM. A split team could not meet at one curtain around one private workspace.</td></tr>
+          <tr><td data-label="Software"><strong>thread</strong> — one worker with private indexes and registers, running the kernel alongside its block-mates.</td>
+              <td data-label="Hardware reality">One of 32 positions in a warp. The warp’s threads reach the SM’s SP lanes together as warp-mates, not as 32 independently scheduled programs.</td>
+              <td data-label="Why"><strong>Why:</strong> the SM fetches and dispatches one instruction for a warp; shared control drives many lanes at once instead of giving every thread its own brain.</td></tr>
+          <tr><td data-label="Software"><strong>warp</strong> — not a CUDA word you declare: the hardware packs 32 consecutive thread IDs from one block.</td>
+              <td data-label="Hardware reality">The SM’s unit of scheduling: one warp instruction is issued through shared control, while other resident warps wait ready for a turn.</td>
+              <td data-label="Why"><strong>Why:</strong> warp-sized issue turns one instruction stream into many useful lane operations. That packaging is the customs office: software teams enter; hardware-scheduled warps emerge.</td></tr>
         </tbody>
       </table>
-      <p>You declare the software side in the launch line — <code>kernel&lt;&lt;&lt;grid, block&gt;&gt;&gt;()</code> —
-      choosing how many blocks and how many threads each block holds. The hardware then does two
-      things you never see: it <strong>packs</strong> each block's threads into warps of 32 (a partial
-      block still occupies a whole warp), and it <strong>scatters</strong> the blocks onto SMs, a few
-      per SM as resources allow. Which block lands on which SM is the scheduler's choice, not yours —
-      Act 03 shows exactly how free it is.</p>
+      <p>The one-SM rule is not administrative tidiness. A block’s <code>__syncthreads()</code> barrier
+      and its shared-memory workspace belong to that block on one SM. Split the team between SMs and
+      its members would be waiting at different curtains, around different workspaces — no longer the
+      cooperative team your kernel was promised. Several complete teams can share an SM, but one team
+      never spills across two.</p>
+      <p>Inside that home, the SM does not schedule every thread as a separate little program. It packs
+      consecutive IDs within each block into 32-thread warps, then shared fetch and dispatch issue a
+      warp instruction to many SP lanes. Your thread still owns its indexes and values; it simply reaches
+      the arithmetic hardware with its warp-mates. On the G80-era example below, eight SPs handle those
+      32 thread values over several cycles — the SP count is not a 32-lane seating chart.</p>
+      <p>The grid remains the launch line’s cast list: <code>kernel&lt;&lt;&lt;grid, block&gt;&gt;&gt;()</code>
+      says how many teams and how large each team is, not where anyone sits. The runtime assigns whole
+      blocks as resources allow, and a block without enough room waits for a home rather than failing.
+      That freedom is Act 03’s story; the finite-room part becomes occupancy in Act 08. For this prologue,
+      keep the chain: <strong>blocks stay together, threads travel as warps, and placement is not yours.</strong></p>
 
       <!-- OWNED-BY-C:BEGIN (stream C edits only inside this marker) -->
       <figure class="fig" id="fig-translation">
@@ -1022,17 +1061,29 @@
                 <button id="trans-block-256" class="trans-btn" type="button" data-block="256" aria-label="blockDim = 256 threads per block" aria-pressed="false" aria-controls="trans-stage trans-readout">256</button>
               </div>
             </fieldset>
+            <fieldset class="trans-choice">
+              <legend>shared memory / block</legend>
+              <div class="trans-buttons" role="group" aria-label="Shared memory requested by each block">
+                <button id="trans-shared-1" class="trans-btn" type="button" data-shared="1" aria-label="Shared memory = 1 kB per block" aria-pressed="false" aria-controls="trans-stage trans-residency-readout trans-binding-limit">1 kB</button>
+                <button id="trans-shared-2" class="trans-btn" type="button" data-shared="2" aria-label="Shared memory = 2 kB per block" aria-pressed="false" aria-controls="trans-stage trans-residency-readout trans-binding-limit">2 kB</button>
+                <button id="trans-shared-5" class="trans-btn" type="button" data-shared="5" aria-label="Shared memory = 5 kB per block" aria-pressed="true" aria-controls="trans-stage trans-residency-readout trans-binding-limit">5 kB</button>
+              </div>
+            </fieldset>
           </div>
           <p id="trans-readout" class="trans-readout" role="status" aria-live="polite" aria-atomic="true">4 × 64 = 256 threads → 4 blocks × ceil(64 / 32) warps = 8 warps total</p>
+          <p id="trans-residency-readout" class="trans-residency-readout" role="status" aria-live="polite" aria-atomic="true" hidden>SM 0 shared: 3 × 5 kB = 15 kB of 16 kB → 3 blocks resident, 1 waiting</p>
+          <p id="trans-binding-limit" class="trans-budget-note" hidden><strong>Shared memory binds:</strong> 3 blocks fit.</p>
+          <p id="trans-register-note" class="trans-budget-note" hidden><strong>Register annotation:</strong> this G80-era SM has 8,192 registers. Per-block register usage is not supplied, so this schematic cannot calculate a register capacity; real residency can be lower.</p>
           <p id="trans-placement" class="trans-placement">A plausible assignment appears in phase 3. The runtime—not the programmer—chooses every block’s SM.</p>
-          <ol id="trans-phase-map" class="trans-phase-map" aria-label="The four translation phases">
+          <ol id="trans-phase-map" class="trans-phase-map" aria-label="The five translation phases">
             <li class="is-active" data-phase-label="0" aria-current="step">1 · Draw the grid</li>
             <li data-phase-label="1">2 · Pack warps</li>
             <li data-phase-label="2">3 · Assign blocks</li>
             <li data-phase-label="3">4 · Issue in one SM</li>
+            <li data-phase-label="4">5 · Will it fit?</li>
           </ol>
           <svg id="trans-stage" class="diag" viewBox="0 0 1000 560" width="100%" role="img"
-               aria-label="Phase 1 of 4: a software grid of 4 blocks, each holding 64 threads. No warps or SM assignments have been made yet."
+               aria-label="Phase 1 of 5: a software grid of 4 blocks, each holding 64 threads. No warps or SM assignments have been made yet."
                aria-describedby="trans-readout trans-note trans-narr">
             <defs>
               <pattern id="trans-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
@@ -1048,14 +1099,15 @@
             <g id="trans-scene-packer"></g>
             <g id="trans-scene-scatter"></g>
             <g id="trans-scene-sm"></g>
+            <g id="trans-scene-fit"></g>
           </svg>
           <div id="trans-transport" class="trans-transport"></div>
-          <p id="trans-note" class="trans-note"><strong>Schematic, not a scheduling promise:</strong> six SMs are drawn for legibility (a full G80 has 16); the opened SM uses G80’s 8 SPs. Block placement is one plausible runtime choice, resident blocks are not necessarily executing, and the final view is conceptual topology—not a cycle timetable. <a href="03-machine-room.html#fig-assign">Act 03 examines arbitrary assignment in detail.</a></p>
+          <p id="trans-note" class="trans-note"><strong>Schematic, not a scheduling promise:</strong> six SMs are drawn for legibility (a full G80 has 16); the opened SM uses G80’s 8 SPs. Block placement is a runtime choice, resident blocks are not necessarily executing, and issue is conceptual—not a cycle timetable. Phase 5 is a separate single-SM co-residency check with illustrative G80-era limits, not a complete device occupancy model. <a href="03-machine-room.html#fig-assign">Act 03 examines arbitrary assignment in detail.</a> <a href="08-cliff.html">Act 08 develops occupancy.</a></p>
         </div>
-        <figcaption>Fig. 3 — From your launch line to their hardware: gridDim and blockDim become whole blocks, 32-thread warps, plausible SM homes, and finally one warp instruction shared across an SM’s SPs. Teal marks real threads/SP arithmetic, blue software/control, gold the on-chip SM, and pink the current annotation; coral hatching marks padding positions, never extra real threads.</figcaption>
+        <figcaption>Fig. 3 — From your launch line to their hardware: gridDim and blockDim become whole blocks, 32-thread warps, plausible SM homes, shared SP issue, and a finite-resource residency check. Teal marks real threads/SP arithmetic and retired resources, blue software/control, gold the on-chip SM, pink the current annotation, and coral hatching or outlines mark padding and blocks honestly waiting for room.</figcaption>
       </figure>
       <div id="trans-narr" class="fig-narr" role="status" aria-live="polite" aria-atomic="true">
-        <p class="fig-narr-k" id="trans-narr-k">Phase 1 of 4 · Draw the software grid</p>
+        <p class="fig-narr-k" id="trans-narr-k">Phase 1 of 5 · Draw the software grid</p>
         <p class="fig-narr-t" id="trans-narr-t">You choose 4 blocks and 64 threads in each block; that is 256 real threads in one grid. The grid is the whole launch, while each block is a team with its own blockIdx. Nothing has become a warp or chosen an SM yet.</p>
       </div>
       <!-- OWNED-BY-C:END -->
@@ -1929,17 +1981,19 @@ vecAdd&lt;&lt;&lt;grid, block&gt;&gt;&gt;(d_out, d_in, N);   <span class="tk-cm"
   var svg=byId('trans-stage'),transport=byId('trans-transport'),narr=byId('trans-narr');
   if(!svg||!transport||!narr||!window.GPUScrubber){return;}
 
-  var scenes=[byId('trans-scene-software'),byId('trans-scene-packer'),byId('trans-scene-scatter'),byId('trans-scene-sm')];
+  var scenes=[byId('trans-scene-software'),byId('trans-scene-packer'),byId('trans-scene-scatter'),byId('trans-scene-sm'),byId('trans-scene-fit')];
   var stepper=byId('trans-stepper'),readout=byId('trans-readout'),placement=byId('trans-placement');
+  var residencyReadout=byId('trans-residency-readout'),bindingLimit=byId('trans-binding-limit'),registerNote=byId('trans-register-note');
   var narrK=byId('trans-narr-k'),narrT=byId('trans-narr-t'),code=byId('trans-code');
   var phaseMap=Array.prototype.slice.call(document.querySelectorAll('#trans-phase-map [data-phase-label]'));
   var gridButtons=Array.prototype.slice.call(document.querySelectorAll('#fig-translation [data-grid]'));
   var blockButtons=Array.prototype.slice.call(document.querySelectorAll('#fig-translation [data-block]'));
-  var labels=['Draw the software grid','Pack each block into warps','Let the runtime assign whole blocks','Take turns inside one SM'];
-  var stepLabels=['1 · SOFTWARE GRID','2 · WARP CUSTOMS','3 · RUNTIME → SMs','4 · SHARED ISSUE'];
-  var state={grid:4,block:64,phase:0,t:0};
-  /* A deliberately non-ID arrival order and one plausible placement. At most
-     two blocks share an SM; even 2 × 256 threads fits G80's 768-thread SM. */
+  var sharedButtons=Array.prototype.slice.call(document.querySelectorAll('#fig-translation [data-shared]'));
+  var labels=['Draw the software grid','Pack each block into warps','Let the runtime assign whole blocks','Take turns inside one SM','Will it fit?'];
+  var stepLabels=['1 · SOFTWARE GRID','2 · WARP CUSTOMS','3 · RUNTIME → SMs','4 · SHARED ISSUE','5 · WILL IT FIT?'];
+  var state={grid:4,block:64,shared:5,phase:0,t:0};
+  /* A deliberately non-ID arrival order and one plausible, spread-out placement.
+     Phase 5 asks a separate what-if question about co-residency on the focus SM. */
   var ORDER=[2,5,0,7,3,1,6,4],HOME=[3,3,0,2,5,0,1,2];
   var ctrl=null,back=null,forward=null,speedButton=null,TOTAL=0,bounds=[0];
 
@@ -1953,7 +2007,7 @@ vecAdd&lt;&lt;&lt;grid, block&gt;&gt;&gt;(d_out, d_in, N);   <span class="tk-cm"
   function clear(node){while(node.firstChild){node.removeChild(node.firstChild);}}
   function whole(n){return n.toLocaleString('en-US');}
   function derive(){
-    var warpsPerBlock=Math.ceil(state.block/32),residents=[],i,id,w;
+    var warpsPerBlock=Math.ceil(state.block/32),residents=[],i,w;
     for(i=0;i<6;i++){residents.push([]);}
     var order=ORDER.filter(function(block){return block<state.grid;});
     order.forEach(function(block){residents[HOME[block]].push(block);});
@@ -1961,10 +2015,39 @@ vecAdd&lt;&lt;&lt;grid, block&gt;&gt;&gt;(d_out, d_in, N);   <span class="tk-cm"
     residents[focus].forEach(function(block){
       for(w=0;w<warpsPerBlock;w++){focusWarps.push({block:block,warp:w});}
     });
-    return {grid:state.grid,block:state.block,threads:state.grid*state.block,
+    /* A block is admitted whole or not at all. These are the book's G80-era
+       ceilings: 768 threads (= 24 warps), 8 blocks, and 16 kB shared per SM.
+       The 8,192-register ceiling is annotated but cannot be evaluated without
+       the compiler's per-thread register usage. */
+    var threadCap=Math.min(Math.floor(768/state.block),Math.floor(24/warpsPerBlock));
+    var blockCap=8,sharedCap=Math.floor(16/state.shared);
+    var capacity=Math.min(threadCap,blockCap,sharedCap);
+    var initialResident=order.slice(0,Math.min(capacity,state.grid));
+    var initialWaiting=order.slice(initialResident.length);
+    var binding=[];
+    if(threadCap===capacity){binding.push('768-thread limit');}
+    if(blockCap===capacity){binding.push('8-block limit');}
+    if(sharedCap===capacity){binding.push('shared memory');}
+    return {grid:state.grid,block:state.block,shared:state.shared,threads:state.grid*state.block,
       warpsPerBlock:warpsPerBlock,totalWarps:state.grid*warpsPerBlock,
       padded:warpsPerBlock*32-state.block,order:order,residents:residents,
-      focus:focus,focusWarps:focusWarps};
+      focus:focus,focusWarps:focusWarps,fit:{threadCap:threadCap,blockCap:blockCap,
+      sharedCap:sharedCap,capacity:capacity,binding:binding,initialResident:initialResident,
+      initialWaiting:initialWaiting}};
+  }
+  function fitNow(m){
+    var hasRetired=m.fit.initialWaiting.length>0&&state.t>=0.62;
+    var resident=m.fit.initialResident.slice(),waiting=m.fit.initialWaiting.slice(),retired=[];
+    if(hasRetired){
+      retired.push(resident.shift());
+      resident.push(waiting.shift());
+    }
+    return {resident:resident,waiting:waiting,retired:retired,sharedUsed:resident.length*m.shared};
+  }
+  function bindingSentence(m){
+    var names=m.fit.binding;
+    if(names.length===1){return names[0]+' binds';}
+    return names.slice(0,-1).join(', ')+' and '+names[names.length-1]+' bind together';
   }
   function sceneTitle(g,title,subtitle){
     add(g,'text',{'class':'d-lbl',x:28,y:82,style:'font-weight:700;font-size:16px'},title);
@@ -1972,17 +2055,17 @@ vecAdd&lt;&lt;&lt;grid, block&gt;&gt;&gt;(d_out, d_in, N);   <span class="tk-cm"
   }
   function paintStepper(){
     clear(stepper);
-    for(var i=0;i<4;i++){
-      var x=20+i*245;
-      if(i<3){add(stepper,'path',{d:'M'+(x+214)+' 31 H'+(x+237),stroke:'var(--ink-3)','stroke-width':1.2,'stroke-dasharray':'3 3'});}
+    for(var i=0;i<5;i++){
+      var x=18+i*194;
+      if(i<4){add(stepper,'path',{d:'M'+(x+181)+' 31 H'+(x+190),stroke:'var(--ink-3)','stroke-width':1.2,'stroke-dasharray':'3 3'});}
       var cls=i===state.phase?'d-note':(i<state.phase?'d-reg':'trans-card');
-      add(stepper,'rect',{'class':cls,x:x,y:13,width:210,height:36,rx:8,opacity:i<state.phase?'.65':'1'});
-      add(stepper,'text',{'class':'d-num',x:x+105,y:36,'text-anchor':'middle',style:'font-weight:700;font-size:10px'},stepLabels[i]);
+      add(stepper,'rect',{'class':cls,x:x,y:13,width:178,height:36,rx:8,opacity:i<state.phase?'.65':'1'});
+      add(stepper,'text',{'class':'d-num',x:x+89,y:36,'text-anchor':'middle',style:'font-weight:700;font-size:9px'},stepLabels[i]);
     }
   }
   function paintSoftware(m){
     var g=scenes[0];clear(g);
-    sceneTitle(g,'1 / 4 · You draw a grid of complete blocks',m.grid+' blocks × '+m.block+' threads each = '+whole(m.threads)+' real threads');
+    sceneTitle(g,'1 / 5 · You draw a grid of complete blocks',m.grid+' blocks × '+m.block+' threads each = '+whole(m.threads)+' real threads');
     var cols=m.grid<=4?2:4,cardW=cols===2?250:200,gap=cols===2?30:25;
     var totalW=cols*cardW+(cols-1)*gap,start=(1000-totalW)/2;
     for(var i=0;i<m.grid;i++){
@@ -2003,7 +2086,7 @@ vecAdd&lt;&lt;&lt;grid, block&gt;&gt;&gt;(d_out, d_in, N);   <span class="tk-cm"
   }
   function paintPacker(m){
     var g=scenes[1];clear(g);
-    sceneTitle(g,'2 / 4 · The warp customs office packs 32 consecutive IDs','each block packs separately · warps never mix blocks');
+    sceneTitle(g,'2 / 5 · The warp customs office packs 32 consecutive IDs','each block packs separately · warps never mix blocks');
     for(var b=0;b<m.grid;b++){
       var col=b%4,row=Math.floor(b/4),x=35+col*240,y=105+row*155;
       var card=add(g,'g',{'data-packed-block':b,'data-warps':m.warpsPerBlock});
@@ -2029,7 +2112,7 @@ vecAdd&lt;&lt;&lt;grid, block&gt;&gt;&gt;(d_out, d_in, N);   <span class="tk-cm"
   }
   function paintScatter(m){
     var g=scenes[2];clear(g);
-    sceneTitle(g,'3 / 4 · Whole blocks receive SM homes','a plausible assignment — assignment is up to the runtime');
+    sceneTitle(g,'3 / 5 · Whole blocks receive SM homes','a plausible assignment — assignment is up to the runtime');
     add(g,'rect',{'class':'trans-soft',x:25,y:105,width:250,height:375,rx:10});
     add(g,'text',{'class':'d-lbl',x:150,y:132,'text-anchor':'middle',style:'font-weight:700'},'one arbitrary arrival order');
     add(g,'text',{'class':'d-lbl-sm',x:150,y:152,'text-anchor':'middle'},'the runtime chooses · not block-ID order');
@@ -2071,7 +2154,7 @@ vecAdd&lt;&lt;&lt;grid, block&gt;&gt;&gt;(d_out, d_in, N);   <span class="tk-cm"
     var g=scenes[3];clear(g);
     var selected=Math.min(m.focusWarps.length-1,Math.floor(state.t*m.focusWarps.length));
     var active=m.focusWarps[selected];
-    sceneTitle(g,'4 / 4 · Inside SM '+m.focus+': resident warps take turns',m.residents[m.focus].length+' whole block'+(m.residents[m.focus].length===1?'':'s')+' · '+m.focusWarps.length+' resident warps');
+    sceneTitle(g,'4 / 5 · Inside SM '+m.focus+': resident warps take turns',m.residents[m.focus].length+' whole block'+(m.residents[m.focus].length===1?'':'s')+' · '+m.focusWarps.length+' resident warps');
     add(g,'rect',{'class':'d-box',x:20,y:95,width:960,height:420,rx:12});
     add(g,'rect',{'class':'trans-card',x:38,y:115,width:230,height:370,rx:9});
     add(g,'text',{'class':'d-lbl',x:153,y:141,'text-anchor':'middle',style:'font-weight:700'},'resident warps');
@@ -2100,6 +2183,72 @@ vecAdd&lt;&lt;&lt;grid, block&gt;&gt;&gt;(d_out, d_in, N);   <span class="tk-cm"
     add(g,'text',{'class':'d-lbl-sm',x:630,y:427,'text-anchor':'middle',style:'font-size:11px'},'Conceptual issue topology, not a cycle timetable; resident does not mean all are executing.');
     add(g,'text',{'class':'d-lbl-sm',x:630,y:454,'text-anchor':'middle',style:'font-size:11px'},'When one warp cannot proceed, Act 03 shows how another ready warp can use the SM.');
   }
+  function paintFit(m){
+    var g=scenes[4],fit=fitNow(m);clear(g);
+    sceneTitle(g,'5 / 5 · Will it fit? A what-if budget check on SM '+m.focus,
+      m.fit.capacity+'-block co-residency ceiling · separate from phase 3’s placement');
+    add(g,'rect',{'class':'trans-card',x:25,y:100,width:260,height:405,rx:11});
+    add(g,'text',{'class':'d-num',x:44,y:128,style:'font-weight:700;font-size:10px'},'PER-SM BUDGET · G80-ERA');
+    var rows=[
+      {y:151,h:76,title:'Threads + resident warps',main:'⌊768 / '+m.block+'⌋ = '+m.fit.threadCap+' blocks',sub:'also ⌊24 / '+m.warpsPerBlock+'⌋ = '+m.fit.threadCap+' blocks',bind:m.fit.threadCap===m.fit.capacity},
+      {y:235,h:61,title:'Block slots',main:'At most 8 blocks',sub:'complete blocks only',bind:m.fit.blockCap===m.fit.capacity},
+      {y:304,h:76,title:'Shared memory',main:'⌊16 / '+m.shared+'⌋ = '+m.fit.sharedCap+' blocks',sub:fit.sharedUsed+' kB used of 16 kB now',bind:m.fit.sharedCap===m.fit.capacity}
+    ];
+    rows.forEach(function(row){
+      add(g,'rect',{'class':row.bind?'d-note':'trans-card',x:40,y:row.y,width:230,height:row.h,rx:7});
+      add(g,'text',{'class':'d-lbl-sm',x:52,y:row.y+21,style:'font-weight:700;font-size:11px'},row.title+(row.bind?' · BINDS':''));
+      add(g,'text',{'class':'d-num',x:52,y:row.y+43,style:'font-size:10px'},row.main);
+      add(g,'text',{'class':'d-lbl-sm',x:52,y:row.y+61,style:'font-size:10px'},row.sub);
+    });
+    add(g,'rect',{'class':'trans-card',x:40,y:388,width:230,height:99,rx:7});
+    add(g,'text',{'class':'d-lbl-sm',x:52,y:410,style:'font-weight:700;font-size:11px'},'Registers · annotation only');
+    add(g,'text',{'class':'d-num',x:52,y:433,style:'font-size:11px'},'8,192 registers / SM');
+    add(g,'text',{'class':'d-lbl-sm',x:52,y:453,style:'font-size:10px'},'compiler usage is not supplied');
+    add(g,'text',{'class':'d-lbl-sm',x:52,y:472,style:'font-size:10px'},'real capacity can be lower');
+
+    add(g,'rect',{'class':'d-box',x:310,y:100,width:400,height:405,rx:11});
+    add(g,'text',{'class':'d-lbl',x:330,y:130,style:'font-weight:700;font-size:13px'},'SM '+m.focus+' · RESIDENT BLOCKS');
+    add(g,'text',{'class':'d-num',x:688,y:130,'text-anchor':'end',style:'font-size:10px'},fit.resident.length+' / '+m.fit.capacity+' now fit');
+    add(g,'text',{'class':'d-lbl-sm',x:330,y:151,style:'font-size:10px'},'every chip holds all warps of its whole block');
+    fit.resident.forEach(function(block,j){
+      var y=164+j*39;
+      add(g,'rect',{'class':'d-reg',x:330,y:y,width:350,height:32,rx:6,
+        'data-fit-block':block,'data-fit-status':'resident'});
+      add(g,'text',{'class':'d-num',x:344,y:y+20,style:'font-size:10px;font-weight:700'},'B'+block+' · '+m.warpsPerBlock+' warp'+(m.warpsPerBlock===1?'':'s')+' together');
+      add(g,'text',{'class':'d-num',x:664,y:y+20,'text-anchor':'end',style:'font-size:10px'},m.block+' thr · '+m.shared+' kB');
+    });
+    if(!fit.resident.length){add(g,'text',{'class':'d-lbl-sm',x:510,y:220,'text-anchor':'middle'},'No whole block fits this illustrative budget.');}
+
+    add(g,'rect',{'class':'trans-card',x:735,y:100,width:240,height:405,rx:11});
+    add(g,'text',{'class':'d-lbl',x:752,y:130,style:'font-weight:700;font-size:12px'},'WAITING · NOT FAILED');
+    add(g,'text',{'class':'d-lbl-sm',x:752,y:151,style:'font-size:10px'},'the runtime has not found room YET');
+    fit.waiting.forEach(function(block,j){
+      var y=164+j*42;
+      add(g,'rect',{'class':'trans-fit-wait',x:752,y:y,width:206,height:34,rx:6,
+        'data-fit-block':block,'data-fit-status':'waiting'});
+      add(g,'text',{'class':'d-num',x:855,y:y+21,'text-anchor':'middle',style:'font-size:10px'},'B'+block+' · waits for a home');
+    });
+    if(!fit.waiting.length&&!fit.retired.length){
+      add(g,'text',{'class':'d-lbl-sm',x:855,y:185,'text-anchor':'middle',style:'font-size:11px'},'No queue: every block fits.');
+      add(g,'text',{'class':'d-lbl-sm',x:855,y:205,'text-anchor':'middle',style:'font-size:10px'},'A smaller launch can have spare room.');
+    }
+    if(fit.retired.length){
+      add(g,'text',{'class':'d-lbl-sm',x:752,y:390,style:'font-weight:700;font-size:10px'},'A WHOLE BLOCK RETIRED');
+      fit.retired.forEach(function(block,j){
+        var y=402+j*40;
+        add(g,'rect',{'class':'trans-fit-retired',x:752,y:y,width:206,height:32,rx:6,
+          'data-fit-block':block,'data-fit-status':'retired'});
+        add(g,'text',{'class':'d-num',x:855,y:y+20,'text-anchor':'middle',style:'font-size:10px'},'B'+block+' · resources freed');
+      });
+      add(g,'path',{d:'M735 404 H716','class':'trans-issue','marker-end':'url(#trans-arrow)'});
+    }else if(fit.waiting.length){
+      add(g,'text',{'class':'d-lbl-sm',x:855,y:477,'text-anchor':'middle',style:'font-size:10px'},'Play: retirement frees a whole home.');
+    }
+    add(g,'text',{'class':'d-lbl',x:500,y:529,'text-anchor':'middle',style:'font-weight:600;font-size:11px'},
+      'One SM, one whole-block promise: waiting means not yet — never a dead or split block.');
+    add(g,'text',{'class':'d-lbl-sm',x:500,y:550,'text-anchor':'middle',style:'font-size:10px'},
+      'Schematic G80-era limits; registers and other real-device constraints may reduce this co-residency further.');
+  }
   function narration(m){
     if(state.phase===0){
       return 'You choose '+m.grid+' blocks and '+m.block+' threads in each block; that is '+whole(m.threads)+' real threads in one grid. The grid is the whole launch, while each block is a team with its own blockIdx. Nothing has become a warp or chosen an SM yet.';
@@ -2110,20 +2259,31 @@ vecAdd&lt;&lt;&lt;grid, block&gt;&gt;&gt;(d_out, d_in, N);   <span class="tk-cm"
     if(state.phase===2){
       return 'Now whole blocks—not individual warps—receive SM homes; a block is never split between two SMs. This picture uses one arbitrary arrival order and can place two blocks on one SM, but assignment is up to the runtime, not the programmer. Resident means the block has a home, not that it is executing at this instant.';
     }
-    return 'Open SM '+m.focus+': its '+m.focusWarps.length+' resident warp'+(m.focusWarps.length===1?' is':'s are')+' eligible to take turns, and the highlighted one is issuing through the single shared control path. One warp instruction is conceptually spread across the G80-era 8 SPs, four thread values per SP over several cycles; the SP boxes are not 32 lanes and this is not a cycle timetable. Other resident warps wait ready, which lets the SM choose another when one cannot proceed.';
+    if(state.phase===3){
+      return 'Open SM '+m.focus+': its '+m.focusWarps.length+' resident warp'+(m.focusWarps.length===1?' is':'s are')+' eligible to take turns, and the highlighted one is issuing through the single shared control path. One warp instruction is conceptually spread across the G80-era 8 SPs, four thread values per SP over several cycles; the SP boxes are not 32 lanes and this is not a cycle timetable. Other resident warps wait ready, which lets the SM choose another when one cannot proceed.';
+    }
+    var fit=fitNow(m),second;
+    if(fit.retired.length){
+      second='Block '+fit.retired[0]+' retired as a whole, freeing its warps and '+m.shared+' kB; waiting block '+fit.resident[fit.resident.length-1]+' could then use that home, leaving '+fit.waiting.length+' still waiting.';
+    }else{
+      second='The tightest modeled ceiling is '+m.fit.capacity+' whole block'+(m.fit.capacity===1?'':'s')+' ('+bindingSentence(m)+'), so '+fit.resident.length+' are resident and '+fit.waiting.length+' wait'+(fit.waiting.length===1?'s':'')+'; waiting means not yet, not dead, until a resident retires and the runtime can offer a home.';
+    }
+    return 'All '+m.warpsPerBlock+' warp'+(m.warpsPerBlock===1?'':'s')+' of a block must live together on one SM, whose G80-era budget here is 768 threads (24 warps), 8 blocks, and 16 kB of shared memory. '+second+' Compiler-chosen register usage can lower real residency and is not supplied here; Act 08 turns this budget into the occupancy story—how many warps can be resident decides how well latency hides.';
   }
   function ariaDescription(m){
-    if(state.phase===0){return 'Phase 1 of 4: a software grid of '+m.grid+' blocks, each holding '+m.block+' threads. No warps or SM assignments have been made yet.';}
-    if(state.phase===1){return 'Phase 2 of 4: each of '+m.grid+' blocks packs '+m.block+' threads into '+m.warpsPerBlock+' warps of 32, for '+m.totalWarps+' warps total. A 48-thread inset shows 16 hatched padding positions in its final warp.';}
+    if(state.phase===0){return 'Phase 1 of 5: a software grid of '+m.grid+' blocks, each holding '+m.block+' threads. No warps or SM assignments have been made yet.';}
+    if(state.phase===1){return 'Phase 2 of 5: each of '+m.grid+' blocks packs '+m.block+' threads into '+m.warpsPerBlock+' warps of 32, for '+m.totalWarps+' warps total. A 48-thread inset shows 16 hatched padding positions in its final warp.';}
     if(state.phase===2){
       var places=m.residents.map(function(blocks,i){return 'SM '+i+': '+(blocks.length?blocks.map(function(b){return 'block '+b;}).join(' and '):'empty');}).join('; ');
-      return 'Phase 3 of 4: one arbitrary runtime assignment with whole blocks. '+places+'. Assignment is not chosen by the programmer.';
+      return 'Phase 3 of 5: one arbitrary runtime assignment with whole blocks. '+places+'. Assignment is not chosen by the programmer.';
     }
-    return 'Phase 4 of 4: inside SM '+m.focus+', '+m.focusWarps.length+' resident warps take turns issuing through shared control to eight G80-era SPs. Four thread values per SP represent one 32-thread warp over several cycles; this is conceptual, not exact timing.';
+    if(state.phase===3){return 'Phase 4 of 5: inside SM '+m.focus+', '+m.focusWarps.length+' resident warps take turns issuing through shared control to eight G80-era SPs. Four thread values per SP represent one 32-thread warp over several cycles; this is conceptual, not exact timing.';}
+    var fit=fitNow(m);
+    return 'Phase 5 of 5: a separate single-SM co-residency check. On SM '+m.focus+', the tightest modeled ceiling is '+m.fit.capacity+' whole blocks, with '+bindingSentence(m)+'. '+fit.resident.length+' blocks are resident, '+fit.waiting.length+' are waiting, and '+fit.retired.length+' have retired to free their resources. Shared memory is '+fit.sharedUsed+' of 16 kB. Register usage is not supplied, so real residency can be lower.';
   }
   function updateTransport(){
     if(back){back.disabled=state.phase===0;}
-    if(forward){forward.disabled=state.phase===3;}
+    if(forward){forward.disabled=state.phase===4;}
   }
   function draw(){
     var m=derive(),i;
@@ -2134,19 +2294,26 @@ vecAdd&lt;&lt;&lt;grid, block&gt;&gt;&gt;(d_out, d_in, N);   <span class="tk-cm"
       : 'Plausible runtime placement → '+m.residents.map(function(blocks,sm){
           return 'SM '+sm+': '+(blocks.length?blocks.map(function(b){return 'B'+b;}).join('+')+' ('+(blocks.length*m.warpsPerBlock)+' warps)':'empty');
         }).join(' · ')+'. Neither the order nor the homes are guaranteed.';
+    var isFit=state.phase===4,fit=fitNow(m);
+    residencyReadout.hidden=!isFit;bindingLimit.hidden=!isFit;registerNote.hidden=!isFit;
+    residencyReadout.textContent='SM '+m.focus+' shared: '+fit.resident.length+' × '+m.shared+' kB = '+fit.sharedUsed+' kB of 16 kB → '+fit.resident.length+' blocks resident, '+fit.waiting.length+' waiting';
+    bindingLimit.textContent='Capacity: '+m.fit.capacity+' whole block'+(m.fit.capacity===1?'':'s')+' · '+bindingSentence(m)+'. Threads allow '+m.fit.threadCap+'; block slots allow '+m.fit.blockCap+'; shared memory allows '+m.fit.sharedCap+'.';
+    if(isFit){placement.textContent='Separate co-residency check → ask whether this launch’s arrival queue could share SM '+m.focus+' under an illustrative G80-era budget. It does not move the phase 3 snapshot. The runtime still chooses real placement; waiting blocks keep their whole warps together and are not failed.';}
     gridButtons.forEach(function(b){b.setAttribute('aria-pressed',String(Number(b.getAttribute('data-grid'))===m.grid));});
     blockButtons.forEach(function(b){b.setAttribute('aria-pressed',String(Number(b.getAttribute('data-block'))===m.block));});
+    sharedButtons.forEach(function(b){b.setAttribute('aria-pressed',String(Number(b.getAttribute('data-shared'))===m.shared));});
     phaseMap.forEach(function(li,index){
       li.classList.toggle('is-active',index===state.phase);li.classList.toggle('is-past',index<state.phase);
       if(index===state.phase){li.setAttribute('aria-current','step');}else{li.removeAttribute('aria-current');}
     });
-    for(i=0;i<4;i++){scenes[i].style.display=i===state.phase?'inline':'none';}
+    for(i=0;i<5;i++){scenes[i].style.display=i===state.phase?'inline':'none';}
     paintStepper();
     if(state.phase===0){paintSoftware(m);}
     else if(state.phase===1){paintPacker(m);}
     else if(state.phase===2){paintScatter(m);}
-    else{paintSM(m);}
-    narrK.textContent='Phase '+(state.phase+1)+' of 4 · '+labels[state.phase];
+    else if(state.phase===3){paintSM(m);}
+    else{paintFit(m);}
+    narrK.textContent='Phase '+(state.phase+1)+' of 5 · '+labels[state.phase];
     var text=narration(m);if(narrT.textContent!==text){narrT.textContent=text;}
     svg.setAttribute('aria-label',ariaDescription(m));
     updateTransport();
@@ -2156,7 +2323,8 @@ vecAdd&lt;&lt;&lt;grid, block&gt;&gt;&gt;(d_out, d_in, N);   <span class="tk-cm"
     {label:labels[0],dur:1.2,at:function(t,i){state.phase=i;state.t=t;draw();}},
     {label:labels[1],dur:1.6,at:function(t,i){state.phase=i;state.t=t;draw();}},
     {label:labels[2],dur:1.8,at:function(t,i){state.phase=i;state.t=t;draw();}},
-    {label:labels[3],dur:4.0,at:function(t,i){state.phase=i;state.t=t;draw();}}
+    {label:labels[3],dur:4.0,at:function(t,i){state.phase=i;state.t=t;draw();}},
+    {label:labels[4],dur:3.2,at:function(t,i){state.phase=i;state.t=t;draw();}}
   ];
   phases.forEach(function(p){bounds.push(bounds[bounds.length-1]+p.dur);});
   TOTAL=bounds[bounds.length-1];
@@ -2181,13 +2349,16 @@ vecAdd&lt;&lt;&lt;grid, block&gt;&gt;&gt;(d_out, d_in, N);   <span class="tk-cm"
   },true);
   forward.addEventListener('click',function(e){
     e.preventDefault();e.stopImmediatePropagation();
-    if(state.phase<3){ctrl.pause();ctrl.seek(bounds[state.phase+1]/TOTAL);}
+    if(state.phase<4){ctrl.pause();ctrl.seek(bounds[state.phase+1]/TOTAL);}
   },true);
   gridButtons.forEach(function(button){
     button.addEventListener('click',function(){ctrl.pause();state.grid=Number(button.getAttribute('data-grid'));draw();});
   });
   blockButtons.forEach(function(button){
     button.addEventListener('click',function(){ctrl.pause();state.block=Number(button.getAttribute('data-block'));draw();});
+  });
+  sharedButtons.forEach(function(button){
+    button.addEventListener('click',function(){ctrl.pause();state.shared=Number(button.getAttribute('data-shared'));draw();});
   });
   draw();
 })();
