@@ -152,6 +152,63 @@
     .btn-ghost.btn-sm { padding: 5px 14px; font-size: 13px; }
     figcaption.die-cap { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
 
+    /* two machines — interactive PMPP-style CPU vs GPU diagram */
+    .tm-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 8px;
+      margin-bottom: 14px;
+    }
+    .tm-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--line-2);
+      background: var(--paper-2);
+      color: var(--ink-2);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background .15s var(--ease), border-color .15s var(--ease), color .15s var(--ease);
+    }
+    .tm-btn:hover { border-color: var(--ink-2); color: var(--ink); }
+    .tm-btn[aria-pressed="true"] {
+      background: var(--card);
+      border-color: var(--ink);
+      color: var(--ink);
+      font-weight: 600;
+    }
+    .tm-sw {
+      width: 9px; height: 9px; border-radius: 3px; display: inline-block;
+      border: 1px solid transparent;
+    }
+    .tm-sw-ctl  { background: var(--blue-soft);  border-color: var(--blue); }
+    .tm-sw-alu  { background: var(--teal-soft);  border-color: var(--teal); }
+    .tm-sw-mem  { background: var(--gold-soft);  border-color: var(--gold); }
+    .tm-sw-dram { background: var(--coral-soft); border-color: var(--coral); }
+    #dies-svg [data-part] { cursor: pointer; transition: opacity .18s var(--ease); }
+    #dies-svg[data-hi] [data-part] { opacity: .22; }
+    #dies-svg[data-hi="ctl"]  [data-part="ctl"],
+    #dies-svg[data-hi="alu"]  [data-part="alu"],
+    #dies-svg[data-hi="mem"]  [data-part="mem"],
+    #dies-svg[data-hi="dram"] [data-part="dram"] { opacity: 1; }
+    .tm-note {
+      margin: 12px 0 0;
+      padding: 10px 14px;
+      background: var(--paper-2);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      font-size: 14px;
+      line-height: 1.5;
+      color: var(--ink-2);
+      min-height: 3.8em;
+    }
+    .tm-note strong { color: var(--ink); }
+
     /* from normal C to CUDA — side-by-side + live launch visualizer */
     .c-compare {
       display: grid;
@@ -461,89 +518,158 @@ matmulTiled<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §
 
       <div class="figrow">
         <figure class="fig">
-          <svg class="diag" id="dies-svg" viewBox="0 0 680 316" role="img"
-               aria-label="Two die floorplans side by side. The CPU die holds four large control-and-cache cores and a large last-level cache, threaded by one long blue control pulse. The GPU die holds four SM clusters of many small ALUs, swept by many short teal data pulses, with a coral pulse feeding in from off-chip GDDR DRAM.">
-            <!-- divider -->
-            <line x1="340" y1="40" x2="340" y2="264" stroke="var(--line)" stroke-width="1.5" stroke-dasharray="4 6"/>
+          <div class="tm-bar" role="group" aria-label="Highlight a chip component on both CPU and GPU">
+            <button type="button" class="tm-btn" data-tm="all" aria-pressed="true">Show all</button>
+            <button type="button" class="tm-btn" data-tm="ctl" aria-pressed="false"><span class="tm-sw tm-sw-ctl"></span>Control</button>
+            <button type="button" class="tm-btn" data-tm="alu" aria-pressed="false"><span class="tm-sw tm-sw-alu"></span>Math (ALU)</button>
+            <button type="button" class="tm-btn" data-tm="mem" aria-pressed="false"><span class="tm-sw tm-sw-mem"></span>Cache</button>
+            <button type="button" class="tm-btn" data-tm="dram" aria-pressed="false"><span class="tm-sw tm-sw-dram"></span>DRAM</button>
+          </div>
 
-            <!-- ======= CPU die ======= -->
-            <text x="172" y="24" text-anchor="middle" class="d-lbl">CPU — few deep pipelines</text>
-            <rect x="24" y="40" width="296" height="224" rx="16" style="fill:var(--paper-2);stroke:var(--line-2);stroke-width:1.5"/>
-            <!-- 4 big control+cache cores -->
-            <rect class="d-ctl" x="40"  y="58"  width="124" height="58" rx="10"/>
-            <rect class="d-ctl" x="168" y="58"  width="124" height="58" rx="10"/>
-            <rect class="d-ctl" x="40"  y="128" width="124" height="58" rx="10"/>
-            <rect class="d-ctl" x="168" y="128" width="124" height="58" rx="10"/>
-            <text x="102" y="78" text-anchor="middle" class="d-lbl-sm">control</text>
-            <!-- per-core cache strips -->
-            <rect class="d-box" x="52"  y="90"  width="100" height="14" rx="5"/>
-            <rect class="d-box" x="180" y="90"  width="100" height="14" rx="5"/>
-            <rect class="d-box" x="52"  y="160" width="100" height="14" rx="5"/>
-            <rect class="d-box" x="180" y="160" width="100" height="14" rx="5"/>
-            <text x="230" y="78" text-anchor="middle" class="d-lbl-sm">control + L1</text>
-            <!-- last-level cache -->
-            <rect class="d-box" x="40" y="200" width="252" height="36" rx="10"/>
-            <text x="166" y="222" text-anchor="middle" class="d-lbl-sm">last-level cache (big)</text>
-            <!-- one deep control pulse -->
-            <path class="flow" style="stroke:var(--blue); --flow-dur:3s" d="M 6 87 H 230 V 218 H 302"/>
-            <text x="172" y="286" text-anchor="middle" class="d-num">few wide cores · deep pipelines · big caches</text>
+          <svg class="diag" id="dies-svg" viewBox="0 0 740 390" width="100%" role="img"
+               aria-label="Side-by-side comparison of how a CPU and a GPU spend the same chip area (adapted from PMPP Fig. 1.1). The CPU dedicates most of its chip to a large Control block and a massive Cache around 4 large ALU math units, backed by off-chip DRAM. The GPU dedicates most of its chip to 4 rows of many small ALU math units (48 shown), each row sharing a tiny Control and Cache block, backed by wide-highway off-chip DRAM.">
+            <defs>
+              <marker id="tm-arr" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                <path d="M 1 2 L 9 5 L 1 8 Z" fill="var(--ink-3)"/>
+              </marker>
+            </defs>
 
-            <!-- ======= GPU die ======= -->
-            <text x="508" y="24" text-anchor="middle" class="d-lbl">GPU — a sea of shallow ones</text>
-            <rect x="360" y="40" width="296" height="224" rx="16" style="fill:var(--paper-2);stroke:var(--line-2);stroke-width:1.5"/>
+            <!-- center divider -->
+            <line x1="370" y1="18" x2="370" y2="374" stroke="var(--line)" stroke-width="1.5" stroke-dasharray="4 6"/>
 
-            <!-- SM cluster 1 -->
-            <g>
-              <text x="440" y="57" text-anchor="middle" class="d-lbl-sm" style="font-size:10px">one SM</text>
-              <rect class="d-ctl" x="376" y="62" width="128" height="16" rx="6"/>
-              <rect class="d-reg" x="381" y="84"  width="26" height="14" rx="4"/><rect class="d-reg" x="413" y="84"  width="26" height="14" rx="4"/><rect class="d-reg" x="445" y="84"  width="26" height="14" rx="4"/><rect class="d-reg" x="477" y="84"  width="26" height="14" rx="4"/>
-              <rect class="d-reg" x="381" y="102" width="26" height="14" rx="4"/><rect class="d-reg" x="413" y="102" width="26" height="14" rx="4"/><rect class="d-reg" x="445" y="102" width="26" height="14" rx="4"/><rect class="d-reg" x="477" y="102" width="26" height="14" rx="4"/>
-              <rect class="d-box" x="381" y="122" width="118" height="14" rx="5"/>
-              <path class="flow" style="stroke:var(--blue); --flow-dur:2.4s" d="M 381 70 H 499"/>
-              <path class="flow" style="stroke:var(--teal)" d="M 381 91 H 498"/>
-              <path class="flow" style="stroke:var(--teal); --flow-dur:1.6s" d="M 381 109 H 498"/>
-            </g>
-            <!-- SM cluster 2 -->
-            <g>
-              <rect class="d-ctl" x="512" y="62" width="128" height="16" rx="6"/>
-              <rect class="d-reg" x="517" y="84"  width="26" height="14" rx="4"/><rect class="d-reg" x="549" y="84"  width="26" height="14" rx="4"/><rect class="d-reg" x="581" y="84"  width="26" height="14" rx="4"/><rect class="d-reg" x="613" y="84"  width="26" height="14" rx="4"/>
-              <rect class="d-reg" x="517" y="102" width="26" height="14" rx="4"/><rect class="d-reg" x="549" y="102" width="26" height="14" rx="4"/><rect class="d-reg" x="581" y="102" width="26" height="14" rx="4"/><rect class="d-reg" x="613" y="102" width="26" height="14" rx="4"/>
-              <rect class="d-box" x="517" y="122" width="118" height="14" rx="5"/>
-              <path class="flow" style="stroke:var(--blue); --flow-dur:2.4s" d="M 517 70 H 635"/>
-              <path class="flow" style="stroke:var(--teal)" d="M 517 91 H 634"/>
-              <path class="flow" style="stroke:var(--teal); --flow-dur:1.6s" d="M 517 109 H 634"/>
-            </g>
-            <!-- SM cluster 3 -->
-            <g>
-              <rect class="d-ctl" x="376" y="156" width="128" height="16" rx="6"/>
-              <rect class="d-reg" x="381" y="178" width="26" height="14" rx="4"/><rect class="d-reg" x="413" y="178" width="26" height="14" rx="4"/><rect class="d-reg" x="445" y="178" width="26" height="14" rx="4"/><rect class="d-reg" x="477" y="178" width="26" height="14" rx="4"/>
-              <rect class="d-reg" x="381" y="196" width="26" height="14" rx="4"/><rect class="d-reg" x="413" y="196" width="26" height="14" rx="4"/><rect class="d-reg" x="445" y="196" width="26" height="14" rx="4"/><rect class="d-reg" x="477" y="196" width="26" height="14" rx="4"/>
-              <rect class="d-box" x="381" y="216" width="118" height="14" rx="5"/>
-              <path class="flow" style="stroke:var(--blue); --flow-dur:2.4s" d="M 381 164 H 499"/>
-              <path class="flow" style="stroke:var(--teal); --flow-dur:1.6s" d="M 381 185 H 498"/>
-              <path class="flow" style="stroke:var(--teal)" d="M 381 203 H 498"/>
-            </g>
-            <!-- SM cluster 4 -->
-            <g>
-              <rect class="d-ctl" x="512" y="156" width="128" height="16" rx="6"/>
-              <rect class="d-reg" x="517" y="178" width="26" height="14" rx="4"/><rect class="d-reg" x="549" y="178" width="26" height="14" rx="4"/><rect class="d-reg" x="581" y="178" width="26" height="14" rx="4"/><rect class="d-reg" x="613" y="178" width="26" height="14" rx="4"/>
-              <rect class="d-reg" x="517" y="196" width="26" height="14" rx="4"/><rect class="d-reg" x="549" y="196" width="26" height="14" rx="4"/><rect class="d-reg" x="581" y="196" width="26" height="14" rx="4"/><rect class="d-reg" x="613" y="196" width="26" height="14" rx="4"/>
-              <rect class="d-box" x="517" y="216" width="118" height="14" rx="5"/>
-              <path class="flow" style="stroke:var(--blue); --flow-dur:2.4s" d="M 517 164 H 635"/>
-              <path class="flow" style="stroke:var(--teal); --flow-dur:1.6s" d="M 517 185 H 634"/>
-              <path class="flow" style="stroke:var(--teal)" d="M 517 203 H 634"/>
+            <!-- ==================== CPU SIDE ==================== -->
+            <text x="186" y="24" text-anchor="middle" class="d-lbl" style="font-weight:700;font-size:15px">CPU</text>
+            <text x="186" y="42" text-anchor="middle" class="d-lbl-sm">Built to finish 1 task as fast as possible</text>
+
+            <!-- CPU silicon die border -->
+            <rect x="26" y="56" width="320" height="232" rx="14" style="fill:var(--paper-2);stroke:var(--line-2);stroke-width:1.5"/>
+
+            <!-- CPU Control (big!) -->
+            <g data-part="ctl" tabindex="0">
+              <rect class="d-ctl" x="42" y="72" width="136" height="92" rx="9"/>
+              <text x="110" y="112" text-anchor="middle" class="d-lbl" style="font-weight:600">Control</text>
+              <text x="110" y="129" text-anchor="middle" class="d-lbl-sm">branch logic &amp;</text>
+              <text x="110" y="143" text-anchor="middle" class="d-lbl-sm">scheduling</text>
             </g>
 
-            <text x="492" y="286" text-anchor="middle" class="d-num">many small ALUs · shallow pipelines · shared control</text>
-            <!-- off-chip DRAM feeding the GPU (clear of caption text) -->
-            <path class="flow" style="stroke:var(--coral); --flow-dur:2s" d="M 656 244 H 674 V 302 H 592"/>
-            <text x="584" y="306" text-anchor="end" class="d-num" style="fill:var(--coral)">off-chip GDDR DRAM →</text>
+            <!-- CPU 4 big ALUs -->
+            <g data-part="alu" tabindex="0">
+              <rect class="d-reg" x="190" y="72"  width="66" height="41" rx="7"/>
+              <text x="223" y="96"  text-anchor="middle" class="d-num" style="font-weight:600">ALU</text>
+              <rect class="d-reg" x="264" y="72"  width="66" height="41" rx="7"/>
+              <text x="297" y="96"  text-anchor="middle" class="d-num" style="font-weight:600">ALU</text>
+              <rect class="d-reg" x="190" y="123" width="66" height="41" rx="7"/>
+              <text x="223" y="147" text-anchor="middle" class="d-num" style="font-weight:600">ALU</text>
+              <rect class="d-reg" x="264" y="123" width="66" height="41" rx="7"/>
+              <text x="297" y="147" text-anchor="middle" class="d-num" style="font-weight:600">ALU</text>
+            </g>
+
+            <!-- CPU massive Cache -->
+            <g data-part="mem" tabindex="0">
+              <rect class="d-box" x="42" y="176" width="288" height="96" rx="9"/>
+              <text x="186" y="218" text-anchor="middle" class="d-lbl" style="font-weight:600">Cache (L1 / L2 / L3)</text>
+              <text x="186" y="237" text-anchor="middle" class="d-lbl-sm">huge on-chip memory — avoids slow trips to DRAM</text>
+            </g>
+
+            <!-- CPU narrow connector to DRAM -->
+            <line x1="186" y1="292" x2="186" y2="314" stroke="var(--ink-3)" stroke-width="2" marker-start="url(#tm-arr)" marker-end="url(#tm-arr)"/>
+
+            <!-- CPU DRAM -->
+            <g data-part="dram" tabindex="0">
+              <rect class="d-shelf" x="26" y="318" width="320" height="40" rx="9"/>
+              <text x="186" y="342" text-anchor="middle" class="d-lbl" style="font-size:12.5px">DRAM · system RAM (off-chip)</text>
+            </g>
+
+            <text x="186" y="378" text-anchor="middle" class="d-lbl-sm">Mostly control &amp; cache · a few fast math units</text>
+
+            <!-- ==================== GPU SIDE ==================== -->
+            <text x="554" y="24" text-anchor="middle" class="d-lbl" style="font-weight:700;font-size:15px">GPU</text>
+            <text x="554" y="42" text-anchor="middle" class="d-lbl-sm">Built to run thousands of tasks at once</text>
+
+            <!-- GPU silicon die border (exact same size as CPU!) -->
+            <rect x="394" y="56" width="320" height="232" rx="14" style="fill:var(--paper-2);stroke:var(--line-2);stroke-width:1.5"/>
+
+            <!-- 4 SM rows, each with tiny shared Control + Cache + 12 small ALUs (48 total) -->
+            <!-- Row 1 -->
+            <rect x="408" y="70" width="292" height="46" rx="8" fill="none" stroke="var(--line)" stroke-width="1"/>
+            <g data-part="ctl" tabindex="0">
+              <rect class="d-ctl" x="414" y="76" width="44" height="15" rx="3.5"/>
+              <text x="436" y="87" text-anchor="middle" class="d-lbl-sm" style="font-size:8.5px;fill:var(--ink)">Ctrl</text>
+            </g>
+            <g data-part="mem" tabindex="0">
+              <rect class="d-box" x="414" y="95" width="44" height="15" rx="3.5"/>
+              <text x="436" y="106" text-anchor="middle" class="d-lbl-sm" style="font-size:8px;fill:var(--ink)">Cache</text>
+            </g>
+            <g data-part="alu" tabindex="0">
+              <rect class="d-reg" x="466" y="76" width="34" height="15" rx="3.5"/><rect class="d-reg" x="504" y="76" width="34" height="15" rx="3.5"/><rect class="d-reg" x="542" y="76" width="34" height="15" rx="3.5"/><rect class="d-reg" x="580" y="76" width="34" height="15" rx="3.5"/><rect class="d-reg" x="618" y="76" width="34" height="15" rx="3.5"/><rect class="d-reg" x="656" y="76" width="36" height="15" rx="3.5"/>
+              <rect class="d-reg" x="466" y="95" width="34" height="15" rx="3.5"/><rect class="d-reg" x="504" y="95" width="34" height="15" rx="3.5"/><rect class="d-reg" x="542" y="95" width="34" height="15" rx="3.5"/><rect class="d-reg" x="580" y="95" width="34" height="15" rx="3.5"/><rect class="d-reg" x="618" y="95" width="34" height="15" rx="3.5"/><rect class="d-reg" x="656" y="95" width="36" height="15" rx="3.5"/>
+            </g>
+
+            <!-- Row 2 -->
+            <rect x="408" y="123" width="292" height="46" rx="8" fill="none" stroke="var(--line)" stroke-width="1"/>
+            <g data-part="ctl" tabindex="0">
+              <rect class="d-ctl" x="414" y="129" width="44" height="15" rx="3.5"/>
+              <text x="436" y="140" text-anchor="middle" class="d-lbl-sm" style="font-size:8.5px;fill:var(--ink)">Ctrl</text>
+            </g>
+            <g data-part="mem" tabindex="0">
+              <rect class="d-box" x="414" y="148" width="44" height="15" rx="3.5"/>
+              <text x="436" y="159" text-anchor="middle" class="d-lbl-sm" style="font-size:8px;fill:var(--ink)">Cache</text>
+            </g>
+            <g data-part="alu" tabindex="0">
+              <rect class="d-reg" x="466" y="129" width="34" height="15" rx="3.5"/><rect class="d-reg" x="504" y="129" width="34" height="15" rx="3.5"/><rect class="d-reg" x="542" y="129" width="34" height="15" rx="3.5"/><rect class="d-reg" x="580" y="129" width="34" height="15" rx="3.5"/><rect class="d-reg" x="618" y="129" width="34" height="15" rx="3.5"/><rect class="d-reg" x="656" y="129" width="36" height="15" rx="3.5"/>
+              <rect class="d-reg" x="466" y="148" width="34" height="15" rx="3.5"/><rect class="d-reg" x="504" y="148" width="34" height="15" rx="3.5"/><rect class="d-reg" x="542" y="148" width="34" height="15" rx="3.5"/><rect class="d-reg" x="580" y="148" width="34" height="15" rx="3.5"/><rect class="d-reg" x="618" y="148" width="34" height="15" rx="3.5"/><rect class="d-reg" x="656" y="148" width="36" height="15" rx="3.5"/>
+            </g>
+
+            <!-- Row 3 -->
+            <rect x="408" y="176" width="292" height="46" rx="8" fill="none" stroke="var(--line)" stroke-width="1"/>
+            <g data-part="ctl" tabindex="0">
+              <rect class="d-ctl" x="414" y="182" width="44" height="15" rx="3.5"/>
+              <text x="436" y="193" text-anchor="middle" class="d-lbl-sm" style="font-size:8.5px;fill:var(--ink)">Ctrl</text>
+            </g>
+            <g data-part="mem" tabindex="0">
+              <rect class="d-box" x="414" y="201" width="44" height="15" rx="3.5"/>
+              <text x="436" y="212" text-anchor="middle" class="d-lbl-sm" style="font-size:8px;fill:var(--ink)">Cache</text>
+            </g>
+            <g data-part="alu" tabindex="0">
+              <rect class="d-reg" x="466" y="182" width="34" height="15" rx="3.5"/><rect class="d-reg" x="504" y="182" width="34" height="15" rx="3.5"/><rect class="d-reg" x="542" y="182" width="34" height="15" rx="3.5"/><rect class="d-reg" x="580" y="182" width="34" height="15" rx="3.5"/><rect class="d-reg" x="618" y="182" width="34" height="15" rx="3.5"/><rect class="d-reg" x="656" y="182" width="36" height="15" rx="3.5"/>
+              <rect class="d-reg" x="466" y="201" width="34" height="15" rx="3.5"/><rect class="d-reg" x="504" y="201" width="34" height="15" rx="3.5"/><rect class="d-reg" x="542" y="201" width="34" height="15" rx="3.5"/><rect class="d-reg" x="580" y="201" width="34" height="15" rx="3.5"/><rect class="d-reg" x="618" y="201" width="34" height="15" rx="3.5"/><rect class="d-reg" x="656" y="201" width="36" height="15" rx="3.5"/>
+            </g>
+
+            <!-- Row 4 -->
+            <rect x="408" y="229" width="292" height="46" rx="8" fill="none" stroke="var(--line)" stroke-width="1"/>
+            <g data-part="ctl" tabindex="0">
+              <rect class="d-ctl" x="414" y="235" width="44" height="15" rx="3.5"/>
+              <text x="436" y="246" text-anchor="middle" class="d-lbl-sm" style="font-size:8.5px;fill:var(--ink)">Ctrl</text>
+            </g>
+            <g data-part="mem" tabindex="0">
+              <rect class="d-box" x="414" y="254" width="44" height="15" rx="3.5"/>
+              <text x="436" y="265" text-anchor="middle" class="d-lbl-sm" style="font-size:8px;fill:var(--ink)">Cache</text>
+            </g>
+            <g data-part="alu" tabindex="0">
+              <rect class="d-reg" x="466" y="235" width="34" height="15" rx="3.5"/><rect class="d-reg" x="504" y="235" width="34" height="15" rx="3.5"/><rect class="d-reg" x="542" y="235" width="34" height="15" rx="3.5"/><rect class="d-reg" x="580" y="235" width="34" height="15" rx="3.5"/><rect class="d-reg" x="618" y="235" width="34" height="15" rx="3.5"/><rect class="d-reg" x="656" y="235" width="36" height="15" rx="3.5"/>
+              <rect class="d-reg" x="466" y="254" width="34" height="15" rx="3.5"/><rect class="d-reg" x="504" y="254" width="34" height="15" rx="3.5"/><rect class="d-reg" x="542" y="254" width="34" height="15" rx="3.5"/><rect class="d-reg" x="580" y="254" width="34" height="15" rx="3.5"/><rect class="d-reg" x="618" y="254" width="34" height="15" rx="3.5"/><rect class="d-reg" x="656" y="254" width="36" height="15" rx="3.5"/>
+            </g>
+
+            <!-- GPU wide connector (3 parallel arrows = higher bandwidth) -->
+            <line x1="518" y1="292" x2="518" y2="314" stroke="var(--ink-3)" stroke-width="2" marker-start="url(#tm-arr)" marker-end="url(#tm-arr)"/>
+            <line x1="554" y1="292" x2="554" y2="314" stroke="var(--ink-3)" stroke-width="2" marker-start="url(#tm-arr)" marker-end="url(#tm-arr)"/>
+            <line x1="590" y1="292" x2="590" y2="314" stroke="var(--ink-3)" stroke-width="2" marker-start="url(#tm-arr)" marker-end="url(#tm-arr)"/>
+
+            <!-- GPU DRAM -->
+            <g data-part="dram" tabindex="0">
+              <rect class="d-shelf" x="394" y="318" width="320" height="40" rx="9"/>
+              <text x="554" y="342" text-anchor="middle" class="d-lbl" style="font-size:12.5px">DRAM · video RAM (wider highway)</text>
+            </g>
+
+            <text x="554" y="378" text-anchor="middle" class="d-lbl-sm">Mostly math · each row (SM) shares tiny control &amp; cache</text>
           </svg>
+
+          <p class="tm-note" id="tm-note" aria-live="polite">
+            <strong>Same silicon budget, opposite bets.</strong> Click a pill above (or any colored block inside either chip) to compare how the CPU and GPU spend their space.
+          </p>
           <figcaption>
-            Two ways to spend the same silicon. The CPU makes one instruction stream
-            fast — deep pipeline, big caches. The GPU runs thousands of shallow
-            streams at once and hides each one's slowness behind the others. Drawn
-            impressionistically; not to scale.
+            How a CPU and GPU divide the same chip area (adapted from PMPP Fig. 1.1; conceptual, not to scale).
+            Each of the four GPU rows is one streaming multiprocessor (SM): one small shared controller and cache driving many simple math units together.
           </figcaption>
         </figure>
 
@@ -1000,8 +1126,45 @@ matmulTiled<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §
       });
     }
 
-    /* start the die-floorplan pulses (engine pauses them for reduced motion) */
-    if (window.GPUFlow) { window.GPUFlow.pulse('#dies-svg'); }
+    /* ---- two machines: interactive CPU vs GPU component spotlight ---- */
+    var diesSvg = document.getElementById('dies-svg');
+    var tmNote = document.getElementById('tm-note');
+    var tmBtns = Array.prototype.slice.call(document.querySelectorAll('[data-tm]'));
+    var TM_COPY = {
+      all:  '<strong>Same silicon budget, opposite bets.</strong> Click a pill above (or any colored block inside either chip) to compare how the CPU and GPU spend their space.',
+      ctl:  '<strong>Control (blue):</strong> The CPU spends huge area guessing branches and steering one tricky task. The GPU puts one tiny controller in charge of an entire row of math units — so they all march to the same instruction.',
+      alu:  '<strong>Math / ALU (teal):</strong> The CPU has a few big, complex calculators. The GPU packs dozens of smaller, simpler calculators (48 shown vs. 4) into the exact same chip area.',
+      mem:  '<strong>Cache (gold):</strong> The CPU builds massive fast memory right on the chip so one task rarely stops to wait on RAM. The GPU keeps caches small and hides waits by switching to another ready group of threads.',
+      dram: '<strong>DRAM (coral):</strong> Both chips keep big datasets in slower off-chip RAM. The CPU avoids going there with huge caches; the GPU builds a much wider memory highway to keep all its math units fed.'
+    };
+    if (diesSvg && tmBtns.length) {
+      function setTm(part) {
+        var key = TM_COPY[part] ? part : 'all';
+        if (key === 'all') { diesSvg.removeAttribute('data-hi'); }
+        else { diesSvg.setAttribute('data-hi', key); }
+        tmBtns.forEach(function (b) {
+          b.setAttribute('aria-pressed', String(b.getAttribute('data-tm') === key));
+        });
+        if (tmNote) { tmNote.innerHTML = TM_COPY[key]; }
+      }
+      tmBtns.forEach(function (b) {
+        b.addEventListener('click', function () { setTm(b.getAttribute('data-tm')); });
+      });
+      diesSvg.addEventListener('click', function (e) {
+        var g = e.target && e.target.closest ? e.target.closest('[data-part]') : null;
+        if (!g) { setTm('all'); return; }
+        var p = g.getAttribute('data-part');
+        setTm(diesSvg.getAttribute('data-hi') === p ? 'all' : p);
+      });
+      diesSvg.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter' && e.key !== ' ') { return; }
+        var g = e.target && e.target.closest ? e.target.closest('[data-part]') : null;
+        if (!g) { return; }
+        e.preventDefault();
+        var p = g.getAttribute('data-part');
+        setTm(diesSvg.getAttribute('data-hi') === p ? 'all' : p);
+      });
+    }
 
     /* ---- from normal C to CUDA: live launch grid ---- */
     var lcBlocksEl = document.getElementById('lc-blocks');
