@@ -22,7 +22,28 @@
     }
     .hero-grid > * { min-width: 0; }
     .hero-cta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-top: 24px; }
-    .hero-start { margin-top: 18px; font-size: 15px; color: var(--ink-2); }
+    .hero-route {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px;
+      margin-top: 18px;
+      font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-3);
+    }
+    .hero-route a {
+      padding: 3px 9px; border-radius: 999px;
+      background: var(--paper-2); border: 1px solid var(--line);
+      color: var(--ink-2); text-decoration: none; white-space: nowrap;
+      transition: border-color .15s var(--ease), color .15s var(--ease);
+    }
+    .hero-route a:hover { border-color: var(--blue); color: var(--blue); }
+    .hero-route a:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+    .route-arrow { color: var(--ink-3); font-size: 11px; }
+    .section-next {
+      margin: 22px 0 0;
+      font-size: 14.5px;
+      color: var(--ink-2);
+    }
+    .section-next a { font-weight: 600; text-decoration: none; border-bottom: 1px solid var(--line-2); padding-bottom: 1px; }
+    .section-next a:hover { color: var(--blue); border-bottom-color: var(--blue); }
+    .hero-start { margin-top: 14px; font-size: 15px; color: var(--ink-2); }
     .hero-start a { font-weight: 600; }
     .kernel-pre { font-size: 12.2px; line-height: 1.65; padding: 16px 18px; }
     .kernel-meta {
@@ -557,23 +578,31 @@
           <h1>One kernel, read ten&nbsp;ways.</h1>
           <p class="lede">
             GPU Explorer is an interactive course on how GPUs are built and how CUDA puts
-            them to work. Start from the hardware words in the prologue, then follow ten
-            acts anchored to one small tiled matrix multiply — lifting the black bars off
-            the kernel on the right until every line makes intuitive sense.
+            them to work. Start with the two-minute intro right below — CPU vs. GPU, then
+            normal C to CUDA — before diving into the prologue and ten acts anchored to one
+            small tiled matrix multiply.
           </p>
           <div class="hero-cta">
-            <a class="btn" id="hero-resume" href="acts/00-architecture.html">Start with Act 00 · Architecture →</a>
-            <a class="btn-ghost" href="map.html">Explore the Machine</a>
+            <a class="btn" id="hero-resume" href="#two-machines">Start here: CPU vs. GPU ↓</a>
+            <a class="btn-ghost" href="#path">Skip to The Path</a>
           </div>
+          <nav class="hero-route" aria-label="Recommended reading order">
+            <a href="#two-machines">1 · CPU vs. GPU</a>
+            <span class="route-arrow" aria-hidden="true">→</span>
+            <a href="#from-c">2 · C → CUDA</a>
+            <span class="route-arrow" aria-hidden="true">→</span>
+            <a href="#prereqs">3 · Prerequisites</a>
+            <span class="route-arrow" aria-hidden="true">→</span>
+            <a href="#path">4 · Acts 00–10</a>
+          </nav>
           <p class="hero-start">
             Grounded in Kirk &amp; Hwu's <strong>Programming Massively Parallel
             Processors</strong> — no GPU, no install, works completely offline.
           </p>
-          <p class="hero-start" style="margin-top:10px;">
-            <a href="#prereqs">Prerequisites</a> ·
-            <a href="#path">The Path</a> ·
-            <a href="lab.html">The Lab</a> ·
-            <a href="atlas.html">The Atlas (173 words)</a>
+          <p class="hero-start" style="margin-top:8px;">
+            <a href="lab.html">The Lab (6 Colab notebooks)</a> ·
+            <a href="atlas.html">The Atlas (173 words)</a> ·
+            <a href="map.html">The Machine</a>
           </p>
         </div>
 
@@ -805,7 +834,7 @@ matmulTiled<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §
             the prologue follows from that trade.
           </p>
           <p style="margin-top:14px;">
-            <a href="acts/01-two-machines.html">Read Act 01 · Latency vs. Throughput →</a>
+            <a href="#from-c">Next: Normal C → CUDA ↓</a>
           </p>
         </aside>
       </div>
@@ -928,6 +957,7 @@ matmulTiled<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §
           how arrays are copied from CPU memory to the GPU.
         </figcaption>
       </figure>
+      <p class="section-next"><a href="#prereqs">Next: Check prerequisites &amp; start The Path (Acts 00–10) ↓</a></p>
     </div>
   </section>
 
@@ -1161,8 +1191,8 @@ cudaMalloc(&amp;d_a, <span class="tk-num">50</span> * <span class="tk-num">4</sp
         else if (!nextUnread) { nextUnread = ACTS[i]; }
       }
       if (doneCount === 0) {
-        btn.href = ACTS[0].href;
-        btn.textContent = 'Start with Act 00 · Architecture →';
+        btn.href = '#two-machines';
+        btn.textContent = 'Start here: CPU vs. GPU ↓';
       } else if (nextUnread) {
         btn.href = nextUnread.href;
         btn.textContent = 'Continue: Act ' + nextUnread.n + ' · ' + nextUnread.title + ' →';
