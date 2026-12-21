@@ -173,6 +173,77 @@
     .btn-ghost.btn-sm { padding: 5px 14px; font-size: 13px; }
     figcaption.die-cap { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
 
+    /* covered / up-next summary under the die */
+    .cov-panel {
+      margin-top: 22px;
+      padding-top: 18px;
+      border-top: 1px dashed var(--line-2);
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px 28px;
+    }
+    .cov-col h3 {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .1em;
+      color: var(--ink-3);
+      margin: 0 0 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .cov-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .cov-item a {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      padding: 7px 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--line);
+      background: var(--paper-2);
+      text-decoration: none;
+      color: inherit;
+      transition: border-color .15s var(--ease), background .15s var(--ease);
+    }
+    .cov-item a:hover { border-color: var(--ink-2); }
+    .cov-item a:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+    .cov-item.is-done a { background: var(--teal-soft); border-color: var(--teal); }
+    .cov-num {
+      flex: none;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ink-3);
+      min-width: 22px;
+    }
+    .cov-item.is-done .cov-num { color: var(--ink); }
+    .cov-copy { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+    .cov-title { font-size: 13.5px; font-weight: 600; color: var(--ink); line-height: 1.3; }
+    .cov-idea { font-size: 12.5px; color: var(--ink-2); line-height: 1.35; }
+    .cov-empty {
+      margin: 0;
+      padding: 12px 14px;
+      border: 1px dashed var(--line-2);
+      border-radius: var(--radius-sm);
+      font-size: 13.5px;
+      line-height: 1.5;
+      color: var(--ink-2);
+    }
+    .cov-empty a { font-weight: 600; }
+    @media (max-width: 820px) {
+      .cov-panel { grid-template-columns: 1fr; gap: 18px; }
+    }
+
     /* two machines — interactive PMPP-style CPU vs GPU diagram */
     .tm-bar {
       display: flex;
@@ -1139,6 +1210,17 @@ cudaMalloc(&amp;d_a, <span class="tk-num">50</span> * <span class="tk-num">4</sp
           <span id="die-progress">Fig. 1 — your progress, drawn as silicon. Click any numbered cell to jump to that act.</span>
           <button type="button" class="btn-ghost btn-sm" id="reset-progress">reset progress</button>
         </figcaption>
+
+        <div class="cov-panel" id="cov-panel" aria-live="polite">
+          <div class="cov-col">
+            <h3><span>Covered so far</span><span id="cov-done-count">0 / 11</span></h3>
+            <ul class="cov-list" id="cov-done-list"></ul>
+          </div>
+          <div class="cov-col">
+            <h3><span>Up next</span><span id="cov-todo-count">11 left</span></h3>
+            <ul class="cov-list" id="cov-todo-list"></ul>
+          </div>
+        </div>
       </figure>
     </div>
   </section>
@@ -1152,17 +1234,17 @@ cudaMalloc(&amp;d_a, <span class="tk-num">50</span> * <span class="tk-num">4</sp
     var P = window.GPUProgress;
 
     var ACTS = [
-      { id: 'act00', n: '00', href: 'acts/00-architecture.html', title: 'Hardware, Software & the Words Between' },
-      { id: 'act01', n: '01', href: 'acts/01-two-machines.html', title: 'Latency vs. Throughput' },
-      { id: 'act02', n: '02', href: 'acts/02-launch.html',       title: 'Grids, Blocks & Threads' },
-      { id: 'act03', n: '03', href: 'acts/03-machine-room.html', title: 'SMs, Warps & Latency Hiding' },
-      { id: 'act04', n: '04', href: 'acts/04-ladder.html',       title: 'The Memory Hierarchy' },
-      { id: 'act05', n: '05', href: 'acts/05-tile.html',         title: 'Shared-Memory Tiling' },
-      { id: 'act06', n: '06', href: 'acts/06-fork.html',         title: 'Warp Divergence' },
-      { id: 'act07', n: '07', href: 'acts/07-ruler.html',        title: 'Memory Coalescing' },
-      { id: 'act08', n: '08', href: 'acts/08-cliff.html',        title: 'Registers & Occupancy' },
-      { id: 'act09', n: '09', href: 'acts/09-bit.html',          title: 'Floating-Point Precision' },
-      { id: 'act10', n: '10', href: 'acts/10-capstone.html',     title: 'The DCS Case Study' }
+      { id: 'act00', n: '00', href: 'acts/00-architecture.html', title: 'Hardware, Software & the Words Between', idea: 'CPU, GPU, SM, SP, warp & the host↔device lifecycle.' },
+      { id: 'act01', n: '01', href: 'acts/01-two-machines.html', title: 'Latency vs. Throughput',                 idea: 'Why CPUs optimize one task and GPUs optimize thousands.' },
+      { id: 'act02', n: '02', href: 'acts/02-launch.html',       title: 'Grids, Blocks & Threads',                idea: '<<<grid, block>>> launches, bounds guards & global ID math.' },
+      { id: 'act03', n: '03', href: 'acts/03-machine-room.html', title: 'SMs, Warps & Latency Hiding',            idea: '32-thread warps, __syncthreads() & hiding DRAM stalls.' },
+      { id: 'act04', n: '04', href: 'acts/04-ladder.html',       title: 'The Memory Hierarchy',                   idea: 'Registers, shared, constant & global memory + CGMA ceiling.' },
+      { id: 'act05', n: '05', href: 'acts/05-tile.html',         title: 'Shared-Memory Tiling',                   idea: 'Stage tiles on-chip once to cut DRAM traffic from 2N³ to 2N³/16.' },
+      { id: 'act06', n: '06', href: 'acts/06-fork.html',         title: 'Warp Divergence',                        idea: 'When lanes inside a warp disagree, both branch paths run.' },
+      { id: 'act07', n: '07', href: 'acts/07-ruler.html',        title: 'Memory Coalescing',                      idea: 'Keep adjacent threads on adjacent addresses for 1 DRAM burst.' },
+      { id: 'act08', n: '08', href: 'acts/08-cliff.html',        title: 'Registers & Occupancy',                  idea: 'One extra register can drop a whole block (cliff) or spill to DRAM.' },
+      { id: 'act09', n: '09', href: 'acts/09-bit.html',          title: 'Floating-Point Precision',               idea: 'IEEE-754 bits, ULPs & why addition order changes float32 sums.' },
+      { id: 'act10', n: '10', href: 'acts/10-capstone.html',     title: 'The DCS Case Study',                     idea: 'Full replay from 186 → 863 GFLOPS + G80 → H100 bridge.' }
     ];
     var ACT_MAP = {};
     ACTS.forEach(function (a) { ACT_MAP[a.id] = a; });
@@ -1294,6 +1376,68 @@ cudaMalloc(&amp;d_a, <span class="tk-num">50</span> * <span class="tk-num">4</sp
       var cap = document.getElementById('die-progress');
       if (cap) {
         cap.textContent = 'Fig. 1 — ' + doneCount + ' of ' + ACTS.length + ' sections read. Click any numbered SM to jump right in.';
+      }
+      renderCovered();
+    }
+
+    function renderCovered() {
+      var doneList = document.getElementById('cov-done-list');
+      var todoList = document.getElementById('cov-todo-list');
+      var doneCnt  = document.getElementById('cov-done-count');
+      var todoCnt  = document.getElementById('cov-todo-count');
+      if (!doneList || !todoList) { return; }
+
+      doneList.textContent = '';
+      todoList.textContent = '';
+      var doneItems = [], todoItems = [];
+      for (var i = 0; i < ACTS.length; i++) {
+        if (P && P.isDone(ACTS[i].id)) { doneItems.push(ACTS[i]); }
+        else { todoItems.push(ACTS[i]); }
+      }
+
+      if (doneCnt) { doneCnt.textContent = doneItems.length + ' / ' + ACTS.length; }
+      if (todoCnt) { todoCnt.textContent = todoItems.length ? todoItems.length + ' left' : 'all read'; }
+
+      function makeRow(a, isDone) {
+        var li = document.createElement('li');
+        li.className = 'cov-item' + (isDone ? ' is-done' : '');
+        var link = document.createElement('a');
+        link.href = a.href;
+        var num = document.createElement('span');
+        num.className = 'cov-num';
+        num.textContent = isDone ? '✓ ' + a.n : a.n;
+        var copy = document.createElement('span');
+        copy.className = 'cov-copy';
+        var title = document.createElement('span');
+        title.className = 'cov-title';
+        title.textContent = a.title;
+        var idea = document.createElement('span');
+        idea.className = 'cov-idea';
+        idea.textContent = a.idea;
+        copy.appendChild(title);
+        copy.appendChild(idea);
+        link.appendChild(num);
+        link.appendChild(copy);
+        li.appendChild(link);
+        return li;
+      }
+
+      if (doneItems.length === 0) {
+        var empty = document.createElement('li');
+        empty.className = 'cov-empty';
+        empty.innerHTML = 'Nothing opened yet. Start with the intro above, then jump into <a href="acts/00-architecture.html">Act 00 · Architecture →</a>';
+        doneList.appendChild(empty);
+      } else {
+        doneItems.forEach(function (a) { doneList.appendChild(makeRow(a, true)); });
+      }
+
+      if (todoItems.length === 0) {
+        var allDone = document.createElement('li');
+        allDone.className = 'cov-empty';
+        allDone.innerHTML = 'Every act is lit up! Next stop: run the real kernels in <a href="lab.html">The Lab (6 Colab notebooks) →</a>';
+        todoList.appendChild(allDone);
+      } else {
+        todoItems.forEach(function (a) { todoList.appendChild(makeRow(a, false)); });
       }
     }
 
