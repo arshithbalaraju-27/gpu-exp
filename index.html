@@ -398,11 +398,128 @@
       min-height: 1.5em;
     }
 
+    /* prerequisites + 60-second C refresher */
+    .prereq-box {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 22px 24px;
+      margin: 28px 0 36px;
+      max-width: 860px;
+      margin-inline: auto;
+    }
+    .prereq-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .prereq-head h3 { margin: 0; font-size: 1.2rem; }
+    .prereq-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px 26px;
+    }
+    .prereq-col h4 {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .1em;
+      color: var(--ink-3);
+      margin: 0 0 10px;
+    }
+    .prereq-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      font-size: 14.5px;
+      line-height: 1.5;
+      color: var(--ink-2);
+    }
+    .prereq-list li {
+      display: flex;
+      align-items: baseline;
+      gap: 9px;
+    }
+    .prereq-list strong { color: var(--ink); }
+    .pq-mark {
+      flex: none;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 5px;
+    }
+    .pq-yes { background: var(--teal-soft); color: var(--ink); border: 1px solid var(--teal); }
+    .pq-no  { background: var(--blue-soft); color: var(--ink); border: 1px solid var(--blue); }
+    .prereq-refresh {
+      margin-top: 16px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      background: var(--paper-2);
+    }
+    .prereq-refresh summary {
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 14px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink);
+      user-select: none;
+    }
+    .prereq-refresh summary::-webkit-details-marker { display: none; }
+    .prereq-refresh summary::after {
+      content: 'open refresher ▾';
+      font-size: 11px;
+      color: var(--ink-3);
+      white-space: nowrap;
+    }
+    .prereq-refresh[open] summary::after { content: 'close ▴'; }
+    .prereq-refresh[open] summary { border-bottom: 1px solid var(--line); }
+    .refresh-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      padding: 14px 16px 16px;
+    }
+    .refresh-card { min-width: 0; }
+    .refresh-card h5 {
+      font-family: var(--font-body);
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--ink);
+      margin: 0 0 6px;
+    }
+    .refresh-card p {
+      font-size: 13.5px;
+      line-height: 1.5;
+      color: var(--ink-2);
+      margin: 0 0 8px;
+      max-width: none;
+    }
+    .refresh-card pre {
+      margin: 0;
+      padding: 10px 12px;
+      font-size: 11.5px;
+      line-height: 1.55;
+      overflow-x: auto;
+    }
+
     @media (max-width: 900px) {
       .hero-grid { grid-template-columns: 1fr; gap: 32px; }
     }
     @media (max-width: 820px) {
-      .c-compare { grid-template-columns: 1fr; }
+      .c-compare, .prereq-grid, .refresh-grid { grid-template-columns: 1fr; }
     }
     @media (max-width: 520px) {
       .launch-blocks { grid-template-columns: minmax(0, 1fr); }
@@ -453,7 +570,8 @@
             Processors</strong> — no GPU, no install, works completely offline.
           </p>
           <p class="hero-start" style="margin-top:10px;">
-            <a href="#path">Browse The Path</a> ·
+            <a href="#prereqs">Prerequisites</a> ·
+            <a href="#path">The Path</a> ·
             <a href="lab.html">The Lab</a> ·
             <a href="atlas.html">The Atlas (173 words)</a>
           </p>
@@ -824,6 +942,52 @@ matmulTiled<span class="tk-kw redacted" data-act="act02" data-tip="unlocks in §
         walking Kirk &amp; Hwu's arc in order, from the premise to the capstone replay.
         Finish an act and its share of the kernel above declassifies.
       </p>
+
+      <aside class="prereq-box" id="prereqs" aria-labelledby="prereq-title">
+        <div class="prereq-head">
+          <h3 id="prereq-title">Before you begin — what you should know</h3>
+          <span class="c-badge">~15 min of basic C is enough</span>
+        </div>
+        <div class="prereq-grid">
+          <div class="prereq-col">
+            <h4>What helps to have</h4>
+            <ul class="prereq-list">
+              <li><span class="pq-mark pq-yes">✓</span><span><strong>Variables, loops &amp; functions:</strong> reading a basic <code>for</code> loop, an <code>if</code> check, and a function call in C, Python, Java, or JS.</span></li>
+              <li><span class="pq-mark pq-yes">✓</span><span><strong>Arrays &amp; C pointers:</strong> knowing that <code>float *a</code> holds the starting memory address of an array, and <code>a[i]</code> reads element <code>i</code>.</span></li>
+              <li><span class="pq-mark pq-yes">✓</span><span><strong>Flat 2D indexing:</strong> storing a 2D table of width <code>N</code> in one flat 1D array so cell <code>(row, col)</code> lives at <code>row * N + col</code> (used from Act 02 &amp; Act 05 onward).</span></li>
+              <li><span class="pq-mark pq-yes">✓</span><span><strong>Powers of two:</strong> basic exponents like <code>2⁵ = 32</code> (and binary place value when you reach Act 09).</span></li>
+            </ul>
+          </div>
+          <div class="prereq-col">
+            <h4>What you do NOT need</h4>
+            <ul class="prereq-list">
+              <li><span class="pq-mark pq-no">0</span><span><strong>No prior GPU or hardware knowledge:</strong> Act 00 builds CPU, GPU, SM, warp, and bus from zero, and every dashed term opens a definition on hover or click.</span></li>
+              <li><span class="pq-mark pq-no">0</span><span><strong>No C++ templates or graphics shaders:</strong> every kernel here is plain C plus five CUDA keywords (<code>__global__</code>, <code>__shared__</code>, <code>&lt;&lt;&lt;…&gt;&gt;&gt;</code>, <code>threadIdx</code>, <code>__syncthreads</code>).</span></li>
+              <li><span class="pq-mark pq-no">0</span><span><strong>No NVIDIA GPU or local install:</strong> every diagram runs offline in your browser, and all six Lab notebooks run free in Google Colab.</span></li>
+            </ul>
+          </div>
+        </div>
+
+        <details class="prereq-refresh">
+          <summary>Coming from Python or JavaScript? Quick 60-second refresher on C pointers &amp; flat 2D arrays</summary>
+          <div class="refresh-grid">
+            <div class="refresh-card">
+              <h5>1. Pointers (<code>float *a</code> and <code>&amp;d_a</code>)</h5>
+              <p>A pointer is just a variable that stores a memory address instead of a number. When CUDA allocates memory on the GPU, you hand it <code>&amp;d_a</code> (where your pointer variable lives) so it can write the new GPU address into <code>d_a</code>:</p>
+<pre><code><span class="tk-id">float</span> *d_a;                    <span class="tk-cm">// will hold a GPU address</span>
+cudaMalloc(&amp;d_a, <span class="tk-num">50</span> * <span class="tk-num">4</span>);      <span class="tk-cm">// reserve 50 floats (4 B each)</span>
+<span class="tk-cm">// inside a kernel: d_a[i] reads the i-th float at that address</span></code></pre>
+            </div>
+            <div class="refresh-card">
+              <h5>2. Flat 2D arrays (<code>row * Width + col</code>)</h5>
+              <p>Computer memory is one long 1D strip of slots. To store a 2D matrix of width <code>4</code>, we lay row 0, then row 1, then row 2 end-to-end. Stepping down one row skips <code>4</code> slots:</p>
+<pre><code><span class="tk-cm">// 3×4 grid (Width = 4) laid flat in memory:</span>
+<span class="tk-cm">// row 0: [0, 1, 2, 3]  |  row 1: [4, 5, 6, 7]  |  row 2: [8, 9, 10, 11]</span>
+<span class="tk-id">int</span> index = row * <span class="tk-num">4</span> + col;     <span class="tk-cm">// (row=1, col=2) → 1*4 + 2 = slot 6</span></code></pre>
+            </div>
+          </div>
+        </details>
+      </aside>
 
       <nav class="pathmap" aria-label="The prologue and ten acts">
         <a class="prow" data-act-link="act00" href="acts/00-architecture.html">

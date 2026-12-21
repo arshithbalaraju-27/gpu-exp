@@ -132,3 +132,22 @@ test('assets/glossary.js covers every atlas #term-* link used across all pages',
   }
   assert.deepEqual(missing, []);
 });
+
+test('lab.html wires all six cumulative .ipynb notebooks and each parses as valid nbformat 4', () => {
+  const labHtml = SOURCE.get('lab.html');
+  const expected = [
+    'notebooks/n1-first-light.ipynb',
+    'notebooks/n2-coordinates.ipynb',
+    'notebooks/n3-tiled-matmul.ipynb',
+    'notebooks/n4-divergence-coalescing.ipynb',
+    'notebooks/n5-occupancy-precision.ipynb',
+    'notebooks/n6-capstone-dcs.ipynb',
+  ];
+  for (const relPath of expected) {
+    assert.ok(labHtml.includes(relPath), `lab.html does not link ${relPath}`);
+    const nb = JSON.parse(readFileSync(join(ROOT, relPath), 'utf8'));
+    assert.equal(nb.nbformat, 4, `${relPath} must be nbformat 4`);
+    assert.equal(nb.metadata?.accelerator, 'GPU', `${relPath} must request Colab GPU accelerator`);
+    assert.ok(Array.isArray(nb.cells) && nb.cells.length >= 4, `${relPath} must contain guided cells`);
+  }
+});

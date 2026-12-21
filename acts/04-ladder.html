@@ -56,26 +56,18 @@
     through the same finite pipe. The scheduler can hide <em>latency</em>; it cannot conjure
     <em><a class="term" href="../atlas.html#term-bandwidth">bandwidth</a></em> — the bytes that
     pipe can deliver per second.</p>
-    <p>CUDA’s answer is unusual: it hands the memory system to you. Instead of one uniform
-    memory, every variable declaration chooses a storage class — the kind of storage selected by
-    that declaration — such as registers at the thread’s fingertips, shared memory one step away
-    for the whole block, constant memory behind a small on-chip
-    <a class="term" href="../atlas.html#term-constant-cache">constant cache</a> (a nearby holding
-    area for copied values), and global memory out in DRAM, three rooms away. The ladder stacks
-    by distance, and distance is real. But the sharper axis is
-    <strong><a class="term" href="../atlas.html#term-scope">scope</a></strong> — who is allowed to
-    see the value. A register cannot serve the block; a block’s shared allocation — its reserved
-    chunk of memory — cannot serve the grid; only global and constant storage outlive the kernel
-    launch. Distance is latency; scope is the contract you sign with the declaration.</p>
-    <p>The contract has fine print. Fast storage is small and private: automatic
-    <em>arrays</em> normally land in per-thread
-    <strong><a class="term" href="../atlas.html#term-local-memory">local memory</a></strong> —
-    “local” means private to one thread, not nearby; this storage is off-chip, with global
-    storage’s long delays — unless every index is a compile-time constant. The
-    escape is <em>reuse</em>: stage a heavily used slice of global data in
-    <code>__shared__</code> memory, synchronize its producers and consumers, and serve the
-    repeated accesses on-chip. The next act turns that one move into tiled matrix
-    multiplication.</p>
+    <p>CUDA hands the memory system directly to you. Every variable declaration
+    chooses a storage class: private registers, block-wide shared memory,
+    cached read-only constant memory, or off-chip global DRAM.</p>
+    <p>The ladder stacks by distance — and distance is latency. But the sharper
+    axis is <strong><a class="term" href="../atlas.html#term-scope">scope</a></strong>
+    (who can see the value): a register serves one thread, shared memory serves
+    one block, and only global/constant memory outlive the kernel launch.</p>
+    <p>Fast storage is small and private, and automatic <em>arrays</em> land in
+    per-thread <strong><a class="term" href="../atlas.html#term-local-memory">local memory</a></strong>
+    (off-chip DRAM!) unless every index is a compile-time constant. The escape
+    is <em>reuse</em>: stage hot data in <code>__shared__</code> memory once,
+    then serve repeated reads on-chip — the exact trick Act 05 turns into tiled matmul.</p>
   </div>
 </section>
 

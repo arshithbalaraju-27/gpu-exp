@@ -29,33 +29,22 @@
     <p class="kicker">From the last act</p>
     <h2>The fastest rung of the ladder is also the smallest room</h2>
     <p>From the last act you left the DRAM controllers satisfied: coalesced
-    bursts, one transaction per warp, traffic arranged so the machine is fed
-    with the fewest possible trips off-chip. But every trick since Act 04 has
-    quietly assumed something the ladder only whispered: that a thread has
-    somewhere <em>close</em> to keep its work. Registers — the top rung,
-    private to each thread, on-chip, roughly a cycle away (one tick of the
-    chip&rsquo;s clock) — are that place.
-    They are also the tiniest storage the machine owns.</p>
-    <p>And Act 03 made a bet that stands on them.
-    <a class="term" href="../atlas.html#term-latency-hiding">Latency hiding</a> needs a
-    <em>reserve</em> of <a class="term" href="../atlas.html#term-resident">resident</a>
-    warps: when one warp stalls (sits idle, waiting for its data) on a 200-cycle
-    global load, the scheduler needs about <strong>14 more warps</strong> of
-    useful work to keep the execution units fed. Where do those warps stand
-    while they wait? On the <a class="term" href="../atlas.html#term-register-file">register file</a>.
-    A thread's registers are allocated
-    for its entire residency — that allocation is exactly what makes switching
-    between warps free. So the file is the floor of the machine room: on the
-    G80 — the 2006 NVIDIA GPU the book measures on —
-    <strong>8,192 32-bit registers per SM</strong>, shared by every
-    resident block. Divide by the <strong>768 threads</strong> an SM can host
-    and full residency buys each thread just <strong>10 registers</strong>.
-    The SM's four pantries — registers, thread slots, block slots, shared
-    memory — are partitioned dynamically, <strong>whole blocks at a
-    time</strong> (§6.3). Residency therefore drains in blocks, not threads:
-    one register past the line and a 256-thread block falls away, taking a
-    third of your latency-hiding cover with it. The book's name for that step
-    is a <strong><a class="term" href="../atlas.html#term-performance-cliff">performance cliff</a></strong>.</p>
+    bursts, one transaction per warp. But every trick since Act 04 assumed a
+    thread has somewhere <em>close</em> to keep its work. That place is the
+    <strong>register</strong> — private, on-chip, ~1 cycle away — and it is
+    also the smallest room on the chip.</p>
+    <p>Act 03's <a class="term" href="../atlas.html#term-latency-hiding">latency hiding</a>
+    stands directly on those registers. To cover a 200-cycle global load, an SM
+    needs a reserve of ~<strong>14 <a class="term" href="../atlas.html#term-resident">resident</a> warps</strong>
+    waiting in the <a class="term" href="../atlas.html#term-register-file">register file</a>.
+    Because registers stay reserved for a warp's whole lifetime (making warp
+    switches free), G80's <strong>8,192 registers ÷ 768 threads</strong> gives
+    each thread just <strong>10 registers</strong> at full residency.</p>
+    <p>Because the SM partitions its four budgets — registers, thread slots,
+    block slots, shared memory — <strong>whole blocks at a time</strong> (§6.3),
+    residency drops in steps, not smoothly. One register past the line knocks
+    off an entire 256-thread block: a
+    <strong><a class="term" href="../atlas.html#term-performance-cliff">performance cliff</a></strong>.</p>
     <p>This act hands you the pitcher. Below, a scripted replay of the book's
     own 10-versus-11 register example; then a live vessel where you pour
     registers per thread into a block and watch residency drain, warp by
@@ -379,18 +368,14 @@
     <p class="kicker">Deep Dive · PMPP Ch. 6, §6.6</p>
     <h2>Thread coarsening: fewer threads, each doing more</h2>
 
-    <p>The book's name for the third lever is <strong><a class="term" href="../atlas.html#term-thread-granularity">thread
-    granularity</a></strong> (§6.6 opens: "An important algorithmic decision in
-    performance tuning is the <em>granularity of threads</em>"). Granularity is
-    simply <strong>how much work each thread does</strong>. The default tiling
-    assigns one thread per output element; <strong>coarsening</strong> is the
-    deliberate move in the other direction — put more work into each thread and
-    launch fewer threads. It pays off exactly "when some redundant work exists
-    between threads," and tiled matmul is full of it: adjacent blocks
-    <strong>redundantly load the same rows of the M tile</strong>. Merge two
-    neighbouring blocks and each thread computes two Pd elements — a
-    <strong>1×2 rectangular tile</strong> — so every Md row is fetched once and
-    used twice: <strong>global memory access drops by 1/4</strong>.</p>
+    <p><strong><a class="term" href="../atlas.html#term-thread-granularity">Thread granularity</a></strong>
+    (§6.6) is simply how much work each thread does. Default tiling assigns one
+    thread per output; <strong>coarsening</strong> gives each thread more
+    outputs and launches fewer threads.</p>
+    <p>It pays off whenever neighbouring blocks load the same data twice. In
+    tiled matmul, adjacent blocks redundantly load the same row of M. Merge
+    two blocks into a <strong>1×2 rectangular tile</strong> and each row is
+    fetched once and reused twice — cutting <strong>global memory traffic by 1/4</strong>.</p>
 
     <figure class="fig">
       <svg class="diag" viewBox="0 0 720 244" width="100%" role="img" aria-label="Fine versus coarse mapping: two blocks each load the same Md row, versus one merged block where each thread computes two outputs">
@@ -420,20 +405,12 @@
       <figcaption>Fig. 5 — Thread coarsening: merge blocks that redundantly load the same tile row; each thread then computes a 1×2 (or 1×4) rectangular tile.</figcaption>
     </figure>
 
-    <p>Why not coarsen everything? Because <strong>three forces pull against
-    each other</strong>, and §6.6 names all three. First, overhead and traffic
-    go <em>down</em>: redundant loads vanish, address arithmetic amortises over
-    several outputs, and each extra output is another independent
-    multiply-add — exactly the long unrolled expression §6.5 wants
-    (<strong>coarsening and loop unrolling pair naturally</strong>; §6.7's
-    measured sweep always shows the two stacked inside the same granularity
-    bracket). Second, <strong>parallelism to hide latency goes down</strong>:
-    merging blocks halves the block count, so for smaller matrices the grid
-    "may result in insufficient amount of parallelism" — fewer warps in flight
-    to cover DRAM stalls. Third, <strong>load balance and occupancy go
-    down</strong>: the coarser kernel "now uses even more registers and shared
-    memory," so fewer blocks fit per SM — the register cliff you just watched
-    in Fig.&nbsp;1, arriving from the algorithm side this time.</p>
+    <p>Why not coarsen everything? <strong>Three forces pull against each other</strong> (§6.6):</p>
+    <ul>
+      <li><strong>Traffic &amp; overhead drop:</strong> redundant loads vanish, address math is shared across outputs, and each extra output adds independent work that pairs naturally with loop unrolling (§6.5).</li>
+      <li><strong>Parallelism drops:</strong> merging blocks cuts the block count — on smaller matrices you may run out of warps to hide DRAM stalls.</li>
+      <li><strong>Occupancy drops:</strong> each coarser thread needs more registers and shared memory, pulling you right back toward the Fig.&nbsp;1 cliff.</li>
+    </ul>
 
     <p>The book's measurements (§6.7, Fig.&nbsp;6.16) show the sweet spot is
     empirical: merging two blocks cuts traffic by 1/4, four blocks by 3/8 —
@@ -554,21 +531,15 @@
   <div class="wrap">
     <p class="kicker">The Safety Valve · what happens past the edge</p>
     <h2>Spill: too few registers is also a cliff</h2>
-    <p>The cliff has a mirror image. Squeeze a kernel's register count below
-    what its live values need — the values it still has to use later — chase
-    occupancy by clamping registers with
-    <code>-maxrregcount</code> or <code>__launch_bounds__</code> — and the
-    compiler does not magic registers into existence. It parks the overflow
-    (the <a class="term" href="../atlas.html#term-spill">spill</a>) in
-    per-thread <strong><a class="term" href="../atlas.html#term-local-memory">local memory</a></strong>. "Local" sounds on-chip; it is
-    not: local memory is <strong>off-chip DRAM</strong>, the bottom rung of
-    Act 04's ladder wearing the fastest name in the table. The book's
-    declaration model already showed the door — automatic arrays live in
-    local memory, which is why the MRI case study's footnote warns that
-    declaring per-thread arrays "would create private copies … in the local
-    memory of every thread." So register pressure fails in two directions,
-    and both land on DRAM: <strong>too many registers and the block falls
-    off the SM</strong> (the cliff); <strong>too few and the values fall off
+    <p>Squeeze a kernel's register limit below what it needs (with
+    <code>-maxrregcount</code> or <code>__launch_bounds__</code>) and the
+    compiler does not invent registers — it parks the overflow (a
+    <a class="term" href="../atlas.html#term-spill">spill</a>) in
+    <strong><a class="term" href="../atlas.html#term-local-memory">local memory</a></strong>.</p>
+    <p>"Local" sounds on-chip, but it is actually <strong>off-chip DRAM</strong>
+    — the slowest rung of Act 04's ladder wearing a fast-sounding name. So
+    register pressure fails both ways: <strong>too many registers and a block
+    falls off the SM</strong> (the cliff); <strong>too few and values fall off
     the chip</strong> (the spill).</p>
 
     <figure class="fig">

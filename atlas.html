@@ -118,7 +118,7 @@
           <input type="search" id="atlas-search" aria-controls="dictionary-groups" aria-describedby="atlas-filter-help atlas-count" aria-keyshortcuts="/" placeholder="Try “warp”, “ULP”, “__shared__”, or “why wait”" autocomplete="off" spellcheck="false">
           <button class="btn-ghost" type="button" id="atlas-clear" aria-label="Clear dictionary filter" hidden>Clear</button>
         </div>
-        <span id="atlas-count" role="status" aria-live="polite" aria-atomic="true">173 words · 11 cheat cards</span>
+        <span id="atlas-count" role="status" aria-live="polite" aria-atomic="true">173 words · 12 cheat cards</span>
       </form>
       <p class="search-help" id="atlas-filter-help">Type to narrow the words and cheat cards. Use several words for an AND search. Tab moves through links; / focuses this field; Escape clears it.</p>
     </div>
@@ -1454,7 +1454,7 @@
     <section data-section id="formulas">
       <div class="wrap">
         <span class="kicker">§ 3 — FORMULA CARDS · PMPP CH. 3–6</span>
-        <h2>Six cards, memorized by doing</h2>
+        <h2>Seven cards, memorized by doing</h2>
         <div class="fgrid">
 
           <div class="fcard" data-filter-card style="--span:3" data-search="index math 1d global id blockidx blockdim threadidx flat index">
@@ -1503,6 +1503,20 @@ Col = blockIdx.x*blockDim.x + threadIdx.x</code></pre>
             <p>A 100×100 matrix in 16×16 tiles launches 7×7 blocks = 112×112 threads.
             The overhang must be harmless — zero-padding is invisible to a dot
             product, because x·0 = 0.</p>
+          </div>
+
+          <div class="fcard" data-filter-card style="--span:6" data-search="g80 h100 modern gpu then now 2006 2022 warp 32 threads per block 1024 shared memory 228 registers 65536 bandwidth spec sheet">
+            <h3>Book numbers → today's numbers</h3>
+            <pre class="formula"><code>              G80 (2006)   H100 (2022)
+warp size         32           32      ← unchanged
+threads/block    512        1,024
+threads/SM       768        2,048
+registers/SM   8,192       65,536
+shared/SM      16 kB    ≤ 228 kB
+bandwidth   86.4 GB/s  ≈ 3,350 GB/s</code></pre>
+            <p>Sizes grew; the rules did not. Warps, tiling, coalescing, and the occupancy caps
+            all work as taught — just plug in your GPU's numbers. Full table in
+            <a href="acts/10-capstone.html#then-now">Act 10</a>.</p>
           </div>
 
         </div>

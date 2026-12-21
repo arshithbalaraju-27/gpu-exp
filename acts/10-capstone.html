@@ -42,22 +42,19 @@
     that we want fast enough to be interactive. This is a
     <strong>throughput</strong> workload of the exact shape Act 01 described: massively parallel,
     the same tiny arithmetic repeated on different data.</p>
-    <p style="max-width: 64ch;">The book's first decision sets the whole ladder: when a thread
-    finishes, does it <em><a class="term" href="../atlas.html#term-scatter">scatter</a></em> its
-    atom's contribution out to every grid point
-    (<a class="term" href="../atlas.html#term-atomic-operation">atomics</a>,
-    conflicts, write storms), or does each thread
-    <strong><a class="term" href="../atlas.html#term-gather">gather</a></strong> all atoms into one
-    output it privately owns (no atomics) (PMPP §9.2)? It gathers — and from there
-    the ladder is a tour of every lens you've already read. Act 02's grid decides who computes
-    what. Act 03's warps are what the scheduler hides latency with. Act 04's hierarchy says which
-    memory a fast kernel may touch and how often. Act 05's reuse instinct says a loaded value
-    should be worked many times before it's discarded. Act 06's divergence tax says a branch is
-    not free. Act 07's <a class="term" href="../atlas.html#term-coalescing">coalescing</a> rule
-    says the fastest-changing index must run along the
-    row. Act 08's register count decides how many blocks stay resident. Act 09's floating-point
-    order decides whether the sum is even the one you meant. Every rung below names the act it
-    came from — and the bill it charged.</p>
+    <p style="max-width: 64ch;">The book's first decision sets the whole ladder:
+    should each atom <em><a class="term" href="../atlas.html#term-scatter">scatter</a></em>
+    its force to every grid point (requiring
+    <a class="term" href="../atlas.html#term-atomic-operation">atomics</a> and
+    write conflicts), or should each thread
+    <strong><a class="term" href="../atlas.html#term-gather">gather</a></strong>
+    all atoms into one private grid point? It gathers (PMPP §9.2) — no atomics needed.</p>
+    <p style="max-width: 64ch;">From there, every optimization rung below pulls
+    one lever you already own: grid shape (Act 02), warp latency hiding (Act 03),
+    memory hierarchy (Act 04), reuse (Act 05), branch cost (Act 06),
+    <a class="term" href="../atlas.html#term-coalescing">coalescing</a> (Act 07),
+    register occupancy (Act 08), and float32 order (Act 09). Scrub the ladder
+    to watch each fix — and the bill it paid.</p>
   </div>
 </section>
 
@@ -507,6 +504,50 @@ GPU launch floor            <span class="tk-num">~110 ms</span>      <span class
       (10's gather discipline), and the store waits until the end (08). Same ladder, different
       workload. This is the site's redacted kernel, fully legible.</figcaption>
     </figure>
+  </div>
+</section>
+
+<!-- ============ BRIDGE: G80 → TODAY ============ -->
+<section class="sec-2" id="then-now">
+  <div class="wrap">
+    <p class="kicker">After the book · 2006 → today</p>
+    <h2>The numbers grew. The rules didn't.</h2>
+    <p>Every number on this site comes from the book's 2006 GeForce 8800 GTX (G80), on purpose:
+    small numbers make the rules easy to see. When you open a modern spec sheet, the sizes will
+    look very different — but every idea you learned still applies. Here is the translation.</p>
+    <style>
+      .tn-table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 8px; }
+      .tn-table th, .tn-table td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+      .tn-table th { font-family: var(--font-mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); font-weight: 600; }
+      .tn-table td:nth-child(2), .tn-table td:nth-child(3) { font-family: var(--font-mono); font-size: 13px; white-space: nowrap; }
+      .tn-table td:last-child { color: var(--ink-2); }
+      .tn-same td:nth-child(3) { color: var(--teal); font-weight: 600; }
+      .tn-scroll { overflow-x: auto; }
+    </style>
+    <figure class="fig">
+      <div class="tn-scroll">
+        <table class="tn-table">
+          <thead><tr><th>Idea</th><th>G80 (book, 2006)</th><th>H100 (2022)</th><th>What still holds</th></tr></thead>
+          <tbody>
+            <tr class="tn-same"><td>Warp size</td><td>32</td><td>32</td><td>Unchanged. Divergence (Act 06) and coalescing (Act 07) work exactly as taught.</td></tr>
+            <tr><td>SMs on the chip</td><td>16</td><td>132</td><td>More rooms, same room design: blocks still land on SMs whole (Act 03).</td></tr>
+            <tr><td>Arithmetic units per SM</td><td>8 SPs</td><td>128 FP32 cores + tensor cores</td><td>Still one shared controller driving many simple units (Act 00).</td></tr>
+            <tr><td>Max threads per block</td><td>512</td><td>1,024</td><td>Still a hard cap — bigger problems still need more blocks.</td></tr>
+            <tr><td>Resident threads per SM</td><td>768</td><td>2,048</td><td>Occupancy math (Act 08) uses the same four caps; only the numbers change.</td></tr>
+            <tr><td>Registers per SM</td><td>8,192</td><td>65,536</td><td>The register cliff still exists, just further out.</td></tr>
+            <tr><td>Shared memory per SM</td><td>16 kB</td><td>up to 228 kB</td><td>Tiling (Act 05) is still the main way to reuse data on-chip.</td></tr>
+            <tr><td>Caches for global memory</td><td>none</td><td>L1 per SM + 50 MB L2</td><td>Caches soften bad access patterns, but coalesced reads are still fastest.</td></tr>
+            <tr><td>Memory bandwidth</td><td>86.4 GB/s</td><td>≈ 3,350 GB/s</td><td>Arithmetic grew faster still — CGMA (Act 04) matters more today, not less.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <figcaption>Book-era G80 figures as used throughout this site; H100 figures are NVIDIA's
+      published SXM5 specifications. Your own GPU's limits can be printed in Colab with
+      <code>nvidia-smi</code> or <code>cudaGetDeviceProperties</code> — try it in notebook n·1.</figcaption>
+    </figure>
+    <p style="margin-top:20px">What's genuinely new since the book — tensor cores, thread-block
+    clusters, asynchronous copies, unified memory — sits <em>on top of</em> this foundation. Each
+    one is easier to learn once you already think in grids, warps, tiles, and coalesced bursts.</p>
   </div>
 </section>
 
